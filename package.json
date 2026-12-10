@@ -28,25 +28,25 @@
     "vitest:integration": "vitest run -c vitest.integration.config.ts"
   },
   "dependencies": {
-    "spacetimedb": "2.15.0",
+    "spacetimedb": "2.17.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@ariadne-thread/clew": "0.3.0",
-    "@commitlint/config-conventional": "21.2.4",
-    "@types/node": "26.6.6",
-    "@vitest/coverage-v8": "5.1.0",
-    "commitlint": "21.2.4",
+    "@commitlint/config-conventional": "21.3.0",
+    "@types/node": "26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
+    "commitlint": "21.3.0",
     "esbuild": "0.28.2",
     "husky": "9.1.7",
-    "lint-staged": "17.6.1",
-    "markdownlint-cli": "0.50.0",
+    "lint-staged": "17.6.3",
+    "markdownlint-cli": "0.50.1",
     "markdownlint-sentences-per-line": "0.1.7",
     "npm-check-updates": "23.1.1",
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "prettier-plugin-packagejson": "3.1.0",
     "typescript": "5.9.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "packageManager": "pnpm@11.25.0"
 }
