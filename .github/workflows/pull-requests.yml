@@ -40,6 +40,8 @@ jobs:
         run: pnpm lint:markdown
       - name: Check license headers
         run: node scripts/ensure-license-header.mjs --check
+      - name: Check SpacetimeDB image tag matches the SDK
+        run: node scripts/ensure-spacetime-image-pin.mjs
   ci:
     name: Build and Test
     runs-on: ubuntu-latest
