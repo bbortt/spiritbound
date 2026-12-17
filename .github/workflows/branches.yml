@@ -54,6 +54,9 @@ jobs:
       - name: Check license headers
         if: github.ref == 'refs/heads/main' || steps.check.outputs.pr_found == 'false'
         run: node scripts/ensure-license-header.mjs --check
+      - name: Check SpacetimeDB image tag matches the SDK
+        if: github.ref == 'refs/heads/main' || steps.check.outputs.pr_found == 'false'
+        run: node scripts/ensure-spacetime-image-pin.mjs
       - name: Unit tests
         if: github.ref == 'refs/heads/main' || steps.check.outputs.pr_found == 'false'
         run: pnpm run vitest
