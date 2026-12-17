@@ -7,7 +7,7 @@
   "type": "module",
   "scripts": {
     "db:restart": "pnpm run db:stop && pnpm run db:start",
-    "db:start": "docker run -d --name spiritbound-local -p 3000:3000 clockworklabs/spacetime:v2.14.1 start --in-memory",
+    "db:start": "docker run -d --name spiritbound-local -p 3000:3000 clockworklabs/spacetime:v2.17.0 start --in-memory",
     "db:stop": "docker rm -f spiritbound-local",
     "lint:markdown": "markdownlint --rules markdownlint-sentences-per-line -d -- **/*.md",
     "prepare": "husky",
@@ -18,35 +18,35 @@
     "site:dev": "pnpm run site:sync-cards && cd site && bundle exec jekyll serve",
     "site:sync-cards": "node -e \"require('fs').copyFileSync('content/cards.json','site/_data/cards.json')\"",
     "spacetime:bundle": "esbuild spacetimedb/src/index.ts --bundle --platform=neutral --format=esm \"--external:spacetime:sys@*\" --external:node:fs --external:node:path --external:node:url --outfile=spacetimedb/dist/bundle.js",
-    "spacetime:generate": "pnpm spacetime:bundle && docker run --rm -v \"./:/project\" clockworklabs/spacetime:v2.14.1 generate --lang typescript -j /project/spacetimedb/dist/bundle.js -o /project/client/src/generated -y --include-private",
-    "spacetime:login": "docker run --rm -it -v spiritbound-cli-config:/home/spacetime/.config/spacetime clockworklabs/spacetime:v2.14.1 login",
-    "spacetime:publish": "pnpm spacetime:bundle && docker run --rm -v \"./:/project\" -v spiritbound-cli-config:/home/spacetime/.config/spacetime clockworklabs/spacetime:v2.14.1 publish --no-config -j /project/spacetimedb/dist/bundle.js --server maincloud spiritbound",
-    "spacetime:publish:local": "pnpm run db:restart && pnpm spacetime:bundle && docker run --rm -v \"./:/project\" clockworklabs/spacetime:v2.14.1 publish --anonymous --no-config -j /project/spacetimedb/dist/bundle.js --server http://host.docker.internal:3000 spiritbound --yes",
+    "spacetime:generate": "pnpm spacetime:bundle && docker run --rm -v \"./:/project\" clockworklabs/spacetime:v2.17.0 generate --lang typescript -j /project/spacetimedb/dist/bundle.js -o /project/client/src/generated -y --include-private",
+    "spacetime:login": "docker run --rm -it -v spiritbound-cli-config:/home/spacetime/.config/spacetime clockworklabs/spacetime:v2.17.0 login",
+    "spacetime:publish": "pnpm spacetime:bundle && docker run --rm -v \"./:/project\" -v spiritbound-cli-config:/home/spacetime/.config/spacetime clockworklabs/spacetime:v2.17.0 publish --no-config -j /project/spacetimedb/dist/bundle.js --server maincloud spiritbound",
+    "spacetime:publish:local": "pnpm run db:restart && pnpm spacetime:bundle && docker run --rm -v \"./:/project\" clockworklabs/spacetime:v2.17.0 publish --anonymous --no-config -j /project/spacetimedb/dist/bundle.js --server http://host.docker.internal:3000 spiritbound --yes",
     "ui:start": "pnpm -C client dev",
     "vitest": "vitest run",
     "vitest:coverage": "vitest run --coverage",
     "vitest:integration": "vitest run -c vitest.integration.config.ts"
   },
   "dependencies": {
-    "spacetimedb": "2.15.0",
+    "spacetimedb": "2.17.0",
     "zod": "4.6.7"
   },
   "devDependencies": {
     "@ariadne-thread/clew": "0.3.0",
-    "@commitlint/config-conventional": "21.2.4",
-    "@types/node": "26.6.6",
-    "@vitest/coverage-v8": "5.1.0",
-    "commitlint": "21.2.4",
+    "@commitlint/config-conventional": "21.3.0",
+    "@types/node": "26.6.11",
+    "@vitest/coverage-v8": "5.1.2",
+    "commitlint": "21.3.0",
     "esbuild": "0.28.2",
     "husky": "9.1.7",
-    "lint-staged": "17.6.1",
-    "markdownlint-cli": "0.50.0",
+    "lint-staged": "17.6.3",
+    "markdownlint-cli": "0.50.1",
     "markdownlint-sentences-per-line": "0.1.7",
     "npm-check-updates": "23.1.1",
-    "prettier": "3.10.1",
+    "prettier": "3.10.2",
     "prettier-plugin-packagejson": "3.1.0",
     "typescript": "5.9.3",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "packageManager": "pnpm@11.25.0"
 }
