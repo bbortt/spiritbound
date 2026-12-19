@@ -296,6 +296,12 @@ level:
 | level 10 |    51 |
 | level 50 |   936 |
 
+The level-50 row is the curve's arithmetic, not a reachable route: zone
+mastery (`SW-050`) zeroes XP at or above a zone's `maxLevel`, and Hollow Vale
+— the only zone content ships — caps at 10.
+Progression therefore stops at
+~51 kills until a second zone exists.
+
 It was 25, which put level 2 at 12 kills and level 10 at 211 — level 1-10 was
 supposed to be the fast stretch and was the slowest thing in the game.
 Note
