@@ -23,7 +23,7 @@ export interface LevelDiffTuning {
 /** Mirrors content/config.json → xp. Re-copy when an operator retunes it. */
 export const XP_CONFIG: { baseMonsterXp: number; levelDiff: LevelDiffTuning } =
   {
-    baseMonsterXp: 25,
+    baseMonsterXp: 105,
     levelDiff: {
       fullXpWithinLevels: 2,
       zeroXpBeyondLevels: 8,

@@ -8,7 +8,11 @@ import {
   killXpLabel,
   type ZoneMasteryInfo,
 } from './zoneMastery';
+import { XP_CONFIG } from './xpReward';
 import { verifies, SwTraceables } from '../../src/clew/traceables/clew';
+
+/** An even-level kill pays exactly the base reward, whatever it is retuned to. */
+const EVEN_LEVEL_REWARD = XP_CONFIG.baseMonsterXp;
 
 /** Hollow Vale as content/zones.json authors it. */
 const TUTORIAL_ZONE: ZoneMasteryInfo = {
@@ -42,7 +46,7 @@ verifies(
       it('reports the granted amount when the kill actually pays', () => {
         expect(classifyKillXp(9, 9, TUTORIAL_ZONE)).toEqual({
           kind: 'granted',
-          amount: 25,
+          amount: EVEN_LEVEL_REWARD,
         });
       });
 
@@ -56,7 +60,7 @@ verifies(
         expect(classifyKillXp(2, 40, undefined)).toEqual({ kind: 'noXp' });
         expect(classifyKillXp(40, 40, undefined)).toEqual({
           kind: 'granted',
-          amount: 25,
+          amount: EVEN_LEVEL_REWARD,
         });
       });
     });

@@ -30,4 +30,4 @@ that a non-owner's sacrifice attempt is rejected.
 
 **Related**
 
-- [SW-024](SW-024-spirit-level-is-a-log-shaped-curve-over-bond-xp.md) — the spirit bond-XP curve this action feeds
+- [SW-024](SW-024-spirit-level-is-a-power-curve-over-bond-xp.md) — the spirit bond-XP curve this action feeds
