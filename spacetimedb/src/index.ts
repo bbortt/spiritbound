@@ -1183,6 +1183,53 @@ export const markPrologueSeen = realizes(
   }),
 );
 
+/**
+ * The highest tutorial-hint id this module will record.
+ *
+ * The hint content is the client's (`client/src/tutorialHints.ts`); the server
+ * deliberately does not know how many hints exist, because it would have to be
+ * redeployed to add one. What it does enforce is a ceiling, so a public
+ * reducer taking a `u32` cannot grow `unlockedMilestoneIds` without bound — at
+ * worst the array holds this many entries.
+ */
+const MILESTONE_ID_MAX = 64;
+
+/**
+ * Record that this account has been shown a tutorial hint.
+ *
+ * Idempotent by id: the client calls this the moment it draws a hint, and a
+ * duplicate call (a second trigger firing before the subscription catches up,
+ * or a replayed connection) must not append twice.
+ */
+export const markMilestoneSeen = concerns(
+  ConTraceables.CON_038_A_MILESTONE_ID_OUTSIDE_THE_SERVERS_CEILING_IS_REJECTED,
+  realizes(
+    SwTraceables.SW_061_MARK_MILESTONE_SEEN_RECORDS_AN_ID_ONCE_PER_ACCOUNT,
+    db.reducer({ milestoneId: t.u32() }, (ctx, { milestoneId }) => {
+      const progress = ctx.db.accountProgress.accountIdentity.find(ctx.sender);
+      if (!progress)
+        throw new SenderError(
+          'Account not initialised — reconnect to trigger onConnect',
+        );
+
+      // Rejected rather than clamped: an id this module will not store is a
+      // client that has outrun the server's ceiling, and silently dropping it
+      // would re-show that hint on every single trigger forever.
+      if (milestoneId < 1 || milestoneId > MILESTONE_ID_MAX)
+        throw new SenderError(
+          `Milestone id ${milestoneId} is outside 1..${MILESTONE_ID_MAX}`,
+        );
+
+      if (progress.unlockedMilestoneIds.includes(milestoneId)) return;
+
+      ctx.db.accountProgress.accountIdentity.update({
+        ...progress,
+        unlockedMilestoneIds: [...progress.unlockedMilestoneIds, milestoneId],
+      });
+    }),
+  ),
+);
+
 /** Hollow Vale — where an account that has not finished the tutorial belongs. */
 const TUTORIAL_ZONE_ID = 1;
 
