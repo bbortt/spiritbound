@@ -26,6 +26,7 @@ import { computeEffectiveStats } from '../effectiveStats';
 import { xpProgress } from '../levelCurve';
 import { enemyLevelColor } from '../enemyLevelBand';
 import { coneHitsCircle } from '../hitCone';
+import { nextTutorialHint, type HintTrigger } from '../tutorialHints';
 import {
   classifyKillXp,
   crossedZoneMastery,
@@ -691,6 +692,7 @@ export class GameScene extends Phaser.Scene {
         if (row.level > old.level) {
           this._triggerLevelUp(old.level, row.level);
           this._maybeShowZoneMastered(old.level, row);
+          this._maybeShowHint('firstLevelUp');
         }
       }
 
@@ -706,6 +708,7 @@ export class GameScene extends Phaser.Scene {
           .filter((ci) => !ci.attuned)
           .map((ci) => this._cardDefs.get(ci.cardDefId)?.name ?? '?');
         this._showDeathOverlay(survived, lost);
+        this._maybeShowHint('firstDeath');
       }
 
       if (row.alive) {
@@ -835,6 +838,20 @@ export class GameScene extends Phaser.Scene {
     const nowCasting = row.aggroState.tag === 'Casting';
     const nowCooldown = row.aggroState.tag === 'Cooldown';
     const nowIdle = row.aggroState.tag === 'Idle';
+
+    // Taking an interest in *this* character specifically: an enemy chasing
+    // someone else across the zone is not this player's first fight. Both ids
+    // are optional, so they are compared only once both exist — otherwise an
+    // untargeted enemy matches a character row that has not arrived yet.
+    if (
+      old.aggroState.tag === 'Idle' &&
+      !nowIdle &&
+      row.alive &&
+      this.localCharacter !== null &&
+      row.targetCharacterId === this.localCharacter.characterId
+    ) {
+      this._maybeShowHint('firstEnemyAggro');
+    }
 
     if (!wasCasting && nowCasting) {
       // → CASTING: show telegraph
@@ -1059,6 +1076,15 @@ export class GameScene extends Phaser.Scene {
           this.conn.reducers.pickupCard({ dropId: near.id }),
         );
         this._showToast(def ? `Picked up: ${def.name}` : 'Picked up card');
+        // Deliberately the pickup rather than cardInstance.onInsert: startLife
+        // grants Ember Strike as a card instance, so subscribing would teach
+        // the collection during the opening, before a card has ever dropped.
+        //
+        // shortcut: fires on the request, not the server's confirmation, so a
+        // pickup the server rejects (lost race, position lag) still spends the
+        // hint — same as the "Picked up" toast above it. Upgrade both together
+        // if pickups ever report failure to the player.
+        this._maybeShowHint('firstCardOwned');
       } else {
         const entry = this.worldItemDrops.get(near.id);
         const def = entry ? this._itemDefs.get(entry.dropRow.itemDefId) : null;
@@ -1085,29 +1111,111 @@ export class GameScene extends Phaser.Scene {
 
   // ── Toast ─────────────────────────────────────────────────────────────────────
 
-  private _showToast(message: string) {
+  /** Toasts currently on screen, top-down, so a new one stacks under them. */
+  private readonly activeToasts: Phaser.GameObjects.Text[] = [];
+
+  private _showToast(message: string, holdMs = 1600) {
     const W = this.cameras.main.width;
+    // Stacked rather than overlaid: a hint and the pickup toast that triggered
+    // it are drawn in the same frame, and so are the two hints a kill dropping
+    // both a card and gear fires. Measured from the lowest live toast rather
+    // than by summing heights, because they expire out of order and the ones
+    // left behind keep the y they were given. Top-aligned so the offset is
+    // exact without knowing this toast's own height.
+    const y = this.activeToasts.reduce(
+      (lowest, t) => Math.max(lowest, t.y + t.height + 8),
+      100,
+    );
     const txt = this.add
-      .text(W / 2, 100, message, {
+      .text(W / 2, y, message, {
         fontSize: '14px',
         color: '#ffffff',
         fontFamily: 'monospace',
         backgroundColor: '#000000cc',
         padding: { x: 12, y: 8 },
+        align: 'center',
       })
-      .setOrigin(0.5)
+      .setOrigin(0.5, 0)
       .setScrollFactor(0)
       .setDepth(30)
       .setAlpha(0);
+    this.activeToasts.push(txt);
 
     this.tweens.add({
       targets: txt,
       alpha: 1,
       duration: 150,
       yoyo: true,
-      hold: 1600,
-      onComplete: () => txt.destroy(),
+      hold: holdMs,
+      onComplete: () => {
+        this.activeToasts.splice(this.activeToasts.indexOf(txt), 1);
+        txt.destroy();
+      },
     });
+  }
+
+  // ── Tutorial hints ────────────────────────────────────────────────────────────
+
+  /**
+   * Hint ids drawn this session, before the server's row catches up.
+   *
+   * `markMilestoneSeen` is a round trip, so two triggers firing back to back
+   * would both read an `unlockedMilestoneIds` that does not list either yet.
+   * The reducer is idempotent, so the duplicate write is harmless — the
+   * duplicate *toast* is what this prevents.
+   */
+  private readonly hintsShownThisSession = new Set<number>();
+
+  /**
+   * Whether a drop is one the local player can actually see lying there.
+   *
+   * `card_drop` and `item_drop` are subscribed unfiltered, so their insert
+   * callbacks also fire for other zones, for drops from another player's kill
+   * across the map, for rows already on the ground when the subscription
+   * first syncs, and for drops landing while this player is dead. Teaching
+   * "stand over it and press F" about any of those spends the hint on
+   * something the player cannot see, and it is spent for good.
+   *
+   * On screen, not merely in range: the camera's view is what makes the hint's
+   * instruction followable. A stale drop that is on screen at sync still
+   * counts, because it is a real drop the player can walk onto.
+   */
+  private _dropIsHere(row: { zoneId: number; posX: number; posY: number }) {
+    return (
+      this.localCharacter !== null &&
+      this.localCharacter.alive &&
+      this.localCharacter.zoneId === row.zoneId &&
+      this.cameras.main.worldView.contains(row.posX, row.posY)
+    );
+  }
+
+  /**
+   * Show the hint this trigger owes, if any, and record it.
+   *
+   * Reads the account row live rather than caching it: the subscription keeps
+   * it current, and a missing identity or row means "say nothing" for the same
+   * reason the prologue does — a hint the server cannot be told about would
+   * re-show on every trigger.
+   */
+  private _maybeShowHint(trigger: HintTrigger): void {
+    const id = this.conn.identity;
+    if (!id) return;
+
+    const progress = this.conn.db.accountProgress.accountIdentity.find(id);
+    if (!progress) return;
+
+    const seen = [
+      ...progress.unlockedMilestoneIds,
+      ...this.hintsShownThisSession,
+    ];
+    const hint = nextTutorialHint(trigger, seen, progress.tutorialCompleted);
+    if (!hint) return;
+
+    this.hintsShownThisSession.add(hint.id);
+    this._showToast(hint.text, hint.holdMs);
+    callReducer('mark_milestone_seen', () =>
+      this.conn.reducers.markMilestoneSeen({ milestoneId: hint.id }),
+    );
   }
 
   // ── Tile collision helpers ────────────────────────────────────────────────────
@@ -2010,6 +2118,8 @@ export class GameScene extends Phaser.Scene {
   // ── Card drops ────────────────────────────────────────────────────────────────
 
   private _onDropInsert(row: CardDrop) {
+    if (this._dropIsHere(row)) this._maybeShowHint('firstCardDrop');
+
     const def = this._cardDefs.get(row.cardDefId);
     const rarity = def ? _rarityTag(def.rarity) : 'Common';
     const color = DROP_COLORS[rarity] ?? 0xcccccc;
@@ -2056,6 +2166,8 @@ export class GameScene extends Phaser.Scene {
   // ── Item drops ───────────────────────────────────────────────────────────────
 
   private _onItemDropInsert(row: ItemDrop) {
+    if (this._dropIsHere(row)) this._maybeShowHint('firstGearDrop');
+
     const gfx = this.add.graphics().setDepth(1);
     gfx.fillStyle(ITEM_DROP_COLOR, 0.9);
     gfx.fillCircle(row.posX, row.posY, 8);
@@ -2114,6 +2226,13 @@ export class GameScene extends Phaser.Scene {
       this.spiritLabel.setVisible(nearSpirit);
       if (!nearSpirit) this.spiritPanel.close();
     }
+
+    // Outside the transition block on purpose: `_maybeShowHint` says nothing
+    // while the account row is still syncing, and on the transition alone a
+    // player who reaches the spirit first would have to walk away and back to
+    // be taught. Re-asked while standing there instead, which costs one
+    // indexed lookup a frame and stops the first time it draws.
+    if (nearSpirit) this._maybeShowHint('firstSpiritProximity');
 
     // Drops — nearest interactable within pickup range, card or item, whichever is closer.
     let closest: { kind: 'card' | 'item'; id: bigint } | null = null;

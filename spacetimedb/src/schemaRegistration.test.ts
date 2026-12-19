@@ -6,6 +6,13 @@ import { fileURLToPath } from 'node:url';
 
 import { describe, expect, it } from 'vitest';
 
+import { MILESTONE_ID_MAX } from '../../client/src/tutorialHints';
+import {
+  verifies,
+  ConTraceables,
+  SwTraceables,
+} from '../../src/clew/traceables/clew';
+
 /**
  * A table that is declared but left out of `schema({...})` fails nowhere a
  * developer looks: the unit suite never imports the module (it needs
@@ -138,3 +145,66 @@ describe('spirit level reconciliation', () => {
     expect(helper).toContain('if (derived === spirit.level) return;');
   });
 });
+
+/**
+ * `markMilestoneSeen` is a public reducer taking an unconstrained `u32` and
+ * appending to a growing array on a row read on every connect. Both of its
+ * guards — the range check and the dedupe — have to run *before* the append,
+ * and neither is reachable from a pure function, so the order is asserted
+ * against the source the same way the schedule invariant above is.
+ */
+verifies(
+  [
+    SwTraceables.SW_061_MARK_MILESTONE_SEEN_RECORDS_AN_ID_ONCE_PER_ACCOUNT,
+    ConTraceables.CON_038_A_MILESTONE_ID_OUTSIDE_THE_SERVERS_CEILING_IS_REJECTED,
+  ],
+  () => {
+    describe('markMilestoneSeen guards', () => {
+      const body =
+        /export const markMilestoneSeen = [\s\S]*?\n\);/.exec(SOURCE)?.[0] ??
+        '';
+
+      it('is declared at all', () => {
+        expect(body).not.toBe('');
+      });
+
+      it('reads the sender account and rejects an uninitialised one', () => {
+        expect(body).toContain('ctx.db.accountProgress.accountIdentity.find(');
+        expect(body).toContain('if (!progress)');
+      });
+
+      it('bounds the id against the declared ceiling before storing it', () => {
+        expect(body).toContain(
+          'milestoneId < 1 || milestoneId > MILESTONE_ID_MAX',
+        );
+        // Rejected, not clamped and not ignored: a silently dropped id leaves the
+        // client believing the hint was recorded and re-shows it forever.
+        expect(body).toMatch(/milestoneId < 1[\s\S]*?throw new SenderError/);
+      });
+
+      it('dedupes before appending, and the guards precede the write', () => {
+        expect(body).toContain(
+          'if (progress.unlockedMilestoneIds.includes(milestoneId)) return;',
+        );
+
+        const rangeAt = body.indexOf('milestoneId < 1');
+        const dedupeAt = body.indexOf('.includes(milestoneId)');
+        const writeAt = body.indexOf('.update({');
+        expect(rangeAt).toBeGreaterThan(-1);
+        expect(dedupeAt).toBeGreaterThan(rangeAt);
+        expect(writeAt).toBeGreaterThan(dedupeAt);
+      });
+
+      /**
+       * The ceiling is declared twice, and only this copy rejects. If the client's
+       * copy ever sits above it, every hint above the server's bound throws inside
+       * a reducer call the client logs and forgets, so the hint is never recorded
+       * and re-shows on every session.
+       */
+      it('shares its ceiling with the client that enforces it locally', () => {
+        const declared = /const MILESTONE_ID_MAX = (\d+);/.exec(SOURCE)?.[1];
+        expect(Number(declared)).toBe(MILESTONE_ID_MAX);
+      });
+    });
+  },
+);
