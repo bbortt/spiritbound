@@ -677,14 +677,21 @@ export const onConnect = db.clientConnected((ctx) => {
  *
  * `personalSpirit.level` is stored, not computed on read, and `sacrificeCard`
  * is its only writer — so retuning `computeSpiritLevel` leaves every existing
- * spirit on the old curve until its owner happens to burn another card. That
- * matters more than a stale number: hand slots, attunement budgets and the
- * rarity ceiling all read `level`, so a spirit carrying a level the curve no
- * longer awards keeps slots it cannot hold, and the correction arrives as a
- * cliff mid-session on the next sacrifice instead of at login.
+ * spirit on the old curve until its owner happens to burn another card, and
+ * the correction then lands as a cliff mid-session rather than at login.
+ * Hand slots, attunement budgets and the rarity ceiling all read `level`, so
+ * the stale column is what every later gate is measured against.
  *
  * Writing only on disagreement keeps this free for the common case, where the
  * stored level already matches.
+ *
+ * shortcut: this corrects the number, not the hand already built on it. A
+ * spirit whose level drops keeps every card it equipped under the old caps —
+ * `equippedCard` is written only by equipCard/unequipCard and cleared on
+ * death, so an over-cap hand is grandfathered until the character dies, which
+ * under permadeath is the next death rather than forever. Upgrade this to
+ * trim the hand here once there is a decision about *which* cards a shrinking
+ * budget should drop; picking silently is worse than grandfathering.
  */
 function _reconcileSpiritLevel(ctx: any): void {
   const spirit = ctx.db.personalSpirit.accountIdentity.find(ctx.sender);

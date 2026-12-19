@@ -82,6 +82,12 @@ describe('repeating schedule startup', () => {
       ...helperBody.matchAll(/ctx\.db\.(\w+Schedule)\.insert\(/g),
     ].map((match) => match[1]!);
     expect([...new Set(repeating)].sort()).toEqual([...new Set(seeded)].sort());
+
+    // Sets above would hide a second insert for a table the helper already
+    // seeds — put the old unguarded block back into `init` beside the helper
+    // call and a fresh database gets two regen rows, double regen, and a
+    // green suite. Each repeating schedule is inserted in exactly one place.
+    expect(repeating).toEqual([...new Set(repeating)]);
   });
 
   it('guards each insert so re-running cannot double-schedule', () => {
