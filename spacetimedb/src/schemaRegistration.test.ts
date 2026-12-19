@@ -64,9 +64,16 @@ describe('repeating schedule startup', () => {
     // A repeating schedule is one inserted with an Interval; one-shot
     // schedules (enemyRespawnSchedule) are inserted per event and correctly
     // absent from the helper.
+    //
+    // The inner `(?:(?!\.insert\()[\s\S])*?` refuses to cross into another
+    // insert call, so each match stays within its own. A plain `[\s\S]*?`
+    // would run from a one-shot insert straight through to the next repeating
+    // one's `interval(` and misread the one-shot as repeating — which today
+    // is masked only by enemyRespawnSchedule happening to be the last
+    // schedule insert in the file.
     const repeating = [
       ...SOURCE.matchAll(
-        /ctx\.db\.(\w+Schedule)\.insert\(\{[\s\S]*?ScheduleAt\.interval\(/g,
+        /ctx\.db\.(\w+Schedule)\.insert\(\{(?:(?!\.insert\()[\s\S])*?ScheduleAt\.interval\(/g,
       ),
     ].map((match) => match[1]!);
     expect(repeating.length).toBeGreaterThan(0);
@@ -96,4 +103,32 @@ describe('repeating schedule startup', () => {
       expect(body).toContain(ENSURE);
     },
   );
+});
+
+/**
+ * `personalSpirit.level` is stored rather than derived on read, so retuning
+ * `computeSpiritLevel` strands every existing spirit on the old curve until
+ * its owner burns another card — and hand slots, attunement budgets and the
+ * rarity ceiling all read that stale column. Login is where the correction
+ * belongs; this holds it there.
+ */
+describe('spirit level reconciliation', () => {
+  it('re-derives the stored level on connect', () => {
+    const body = /db\.clientConnected\(\(ctx\) => \{([\s\S]*?)\n\}\)/.exec(
+      SOURCE,
+    )?.[1];
+    expect(body).toContain('_reconcileSpiritLevel');
+  });
+
+  it('derives the level from bondXp rather than trusting the column', () => {
+    const helper =
+      /function _reconcileSpiritLevel\(ctx: any\): void \{([\s\S]*?)\n\}/.exec(
+        SOURCE,
+      )?.[1];
+    expect(helper).toBeDefined();
+    expect(helper).toContain('computeSpiritLevel(spirit.bondXp)');
+    // Writing unconditionally would update every spirit row on every single
+    // connect, which is the cost this guard exists to avoid.
+    expect(helper).toContain('if (derived === spirit.level) return;');
+  });
 });

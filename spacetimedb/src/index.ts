@@ -658,6 +658,7 @@ export const onConnect = db.clientConnected((ctx) => {
   // module later never starts on a database that already exists. Regen shipped
   // that way and was dead until its row was inserted by hand.
   _ensureRepeatingSchedules(ctx);
+  _reconcileSpiritLevel(ctx);
 
   const existing = ctx.db.accountProgress.accountIdentity.find(ctx.sender);
   if (!existing) {
@@ -670,6 +671,30 @@ export const onConnect = db.clientConnected((ctx) => {
     });
   }
 });
+
+/**
+ * Re-derive this account's spirit level from its bond XP.
+ *
+ * `personalSpirit.level` is stored, not computed on read, and `sacrificeCard`
+ * is its only writer — so retuning `computeSpiritLevel` leaves every existing
+ * spirit on the old curve until its owner happens to burn another card. That
+ * matters more than a stale number: hand slots, attunement budgets and the
+ * rarity ceiling all read `level`, so a spirit carrying a level the curve no
+ * longer awards keeps slots it cannot hold, and the correction arrives as a
+ * cliff mid-session on the next sacrifice instead of at login.
+ *
+ * Writing only on disagreement keeps this free for the common case, where the
+ * stored level already matches.
+ */
+function _reconcileSpiritLevel(ctx: any): void {
+  const spirit = ctx.db.personalSpirit.accountIdentity.find(ctx.sender);
+  if (!spirit) return;
+
+  const derived = computeSpiritLevel(spirit.bondXp);
+  if (derived === spirit.level) return;
+
+  ctx.db.personalSpirit.accountIdentity.update({ ...spirit, level: derived });
+}
 
 /**
  * Insert each repeating schedule's row unless it already has one — the
@@ -699,6 +724,12 @@ function _ensureRepeatingSchedules(ctx: any): void {
       // From the operator's dial rather than a literal: the rates are per
       // second, so the tick only decides how coarsely a second is paid out and
       // can be retuned without touching a single rate.
+      //
+      // shortcut: the dial is only read when the row is created, so retuning
+      // regen.tickSeconds does not reach a database that already has one —
+      // delete the row and reconnect, or republish onto a fresh database.
+      // Upgrade this to compare the stored interval and update in place when
+      // tickSeconds becomes something an operator retunes on a live server.
       scheduledAt: ScheduleAt.interval(REGEN_TICK_US),
     });
   }

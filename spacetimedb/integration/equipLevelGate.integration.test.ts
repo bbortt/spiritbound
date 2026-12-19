@@ -36,6 +36,15 @@ const ITEMS = loadEquipment();
  * character out-levels the only gear it can find, and the gate stops being
  * reachable. Farming high instead puts the top of equipment.json's intro tier
  * in the pool and leaves a gap the farming XP cannot close.
+ *
+ * shortcut: that gap is now thin. At `baseMonsterXp` 105 a level-8 kill pays
+ * ~158 XP, so the character reaches level 10 — above every `minLevel` in
+ * equipment.json — after ~34 of the 40 rounds, and only the drops inside that
+ * window can qualify. The suite is expected to flake here more often than it
+ * did at 25 XP. Upgrade by giving the farm a way to obtain an instance
+ * without earning XP for it (a test-only grant reducer, or re-rolling a fresh
+ * character mid-farm) rather than by widening the round count, which cannot
+ * add rolls below level 10.
  */
 const FARM_ENEMY_LEVEL = 8;
 
