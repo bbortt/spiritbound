@@ -653,6 +653,12 @@ const ZERO_STAT_MODIFIERS: StatBlock = {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const onConnect = db.clientConnected((ctx) => {
+  // Repeating schedules are backfilled here, not only in `init`: `init` runs
+  // once per database, on its very first publish, so a schedule added to this
+  // module later never starts on a database that already exists. Regen shipped
+  // that way and was dead until its row was inserted by hand.
+  _ensureRepeatingSchedules(ctx);
+
   const existing = ctx.db.accountProgress.accountIdentity.find(ctx.sender);
   if (!existing) {
     ctx.db.accountProgress.insert({
@@ -665,27 +671,46 @@ export const onConnect = db.clientConnected((ctx) => {
   }
 });
 
+/**
+ * Insert each repeating schedule's row unless it already has one — the
+ * schedule equivalent of the seeders' upsert-by-slug, and safe to re-run for
+ * the same reason.
+ *
+ * One-shot schedules (`enemyRespawnSchedule`) are deliberately absent: their
+ * rows are inserted per event and deleted when they fire, so an empty table is
+ * the correct resting state rather than a missing schedule.
+ */
+function _ensureRepeatingSchedules(ctx: any): void {
+  if ([...ctx.db.enemyTickSchedule].length === 0) {
+    ctx.db.enemyTickSchedule.insert({
+      scheduledId: 0n,
+      scheduledAt: ScheduleAt.interval(500_000n), // fire every 500 ms
+    });
+  }
+  if ([...ctx.db.cardDropCleanupSchedule].length === 0) {
+    ctx.db.cardDropCleanupSchedule.insert({
+      scheduledId: 0n,
+      scheduledAt: ScheduleAt.interval(10_000_000n), // fire every 10 s
+    });
+  }
+  if ([...ctx.db.resourceRegenSchedule].length === 0) {
+    ctx.db.resourceRegenSchedule.insert({
+      scheduledId: 0n,
+      // From the operator's dial rather than a literal: the rates are per
+      // second, so the tick only decides how coarsely a second is paid out and
+      // can be retuned without touching a single rate.
+      scheduledAt: ScheduleAt.interval(REGEN_TICK_US),
+    });
+  }
+}
+
 /** Runs once when the module is first published. Seeds cards/items/zones + enemies and starts the damage ticker. */
 export const init = db.init((ctx) => {
   _doSeedCards(ctx);
   _doSeedItems(ctx);
   _doSeedZones(ctx);
   _seedZone1Enemies(ctx);
-  ctx.db.enemyTickSchedule.insert({
-    scheduledId: 0n,
-    scheduledAt: ScheduleAt.interval(500_000n), // fire every 500 ms
-  });
-  ctx.db.cardDropCleanupSchedule.insert({
-    scheduledId: 0n,
-    scheduledAt: ScheduleAt.interval(10_000_000n), // fire every 10 s
-  });
-  ctx.db.resourceRegenSchedule.insert({
-    scheduledId: 0n,
-    // From the operator's dial rather than a literal: the rates are per
-    // second, so the tick only decides how coarsely a second is paid out and
-    // can be retuned without touching a single rate.
-    scheduledAt: ScheduleAt.interval(REGEN_TICK_US),
-  });
+  _ensureRepeatingSchedules(ctx);
 });
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1423,7 +1448,8 @@ export const sacrificeCard = realizes(
     ctx.db.cardInstance.cardInstanceId.delete(cardInstanceId);
 
     const xpGain =
-      SACRIFICE_XP[def.rarity.tag as keyof typeof SACRIFICE_XP] ?? 10n;
+      SACRIFICE_XP[def.rarity.tag as keyof typeof SACRIFICE_XP] ??
+      SACRIFICE_XP.common;
     const newBondXp = spirit.bondXp + xpGain;
     const newLevel = computeSpiritLevel(newBondXp);
     ctx.db.personalSpirit.accountIdentity.update({

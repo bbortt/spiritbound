@@ -24,28 +24,42 @@ import {
 
 /**
  * Convert accumulated bond XP into a spirit level (1–50).
- * Placeholder curve: roughly log-shaped so early levels feel fast.
- * To be replaced with a real XP table once playtest data exists.
+ *
+ * Quadratic thresholds: level L costs 100·L² bond XP, so 100 XP = level 1,
+ * 10 000 = level 10, 250 000 = the level-50 cap. Each level costs
+ * 100·(2L+1) more than the one before it — 300 XP for level 2, 9 900 for
+ * level 50 — which is what makes deep spirit levels expensive rather than
+ * merely distant.
+ *
+ * The earlier `log10(bondXp+1) * 17` was documented with these same anchors
+ * but did not implement them: it reached the level-50 cap at 872 XP, so a
+ * single common sacrifice landed at level 17 and the entire designed
+ * progression above ~900 XP was unreachable.
  */
 export const computeSpiritLevel = realizes(
-  SwTraceables.SW_024_SPIRIT_LEVEL_IS_A_LOG_SHAPED_CURVE_OVER_BOND_XP,
+  SwTraceables.SW_024_SPIRIT_LEVEL_IS_A_POWER_CURVE_OVER_BOND_XP,
   function computeSpiritLevel(bondXp: bigint): number {
-    // ~100 XP = level 1, ~10 000 XP = level 10, ~1 000 000 XP = level 50
     const xp = Number(bondXp);
-    return Math.max(1, Math.min(50, Math.floor(Math.log10(xp + 1) * 17)));
+    return Math.max(1, Math.min(50, Math.floor(Math.sqrt(xp / 100))));
   },
 );
 
 /**
  * XP awarded for sacrificing a card of a given rarity.
- * Burning a legendary is a real decision: 3 000 XP vs ~10 for a common.
+ * Burning a legendary is a real decision: 6 000 XP vs 20 for a common.
+ *
+ * The 300× legendary-to-common ratio is the point, not the absolute values:
+ * against the quadratic curve above, one legendary alone is worth spirit
+ * level 7, while reaching the legendary-attunement unlock at level 30
+ * (90 000 XP) is thousands of commons. Levelling the spirit is meant to be
+ * costly.
  */
 export const SACRIFICE_XP: Record<Rarity, bigint> = {
-  common: 10n,
-  uncommon: 50n,
-  rare: 200n,
-  epic: 800n,
-  legendary: 3000n,
+  common: 20n,
+  uncommon: 100n,
+  rare: 400n,
+  epic: 1600n,
+  legendary: 6000n,
 };
 
 // ─── Attunement slots (card survival on death) ────────────────────────────────

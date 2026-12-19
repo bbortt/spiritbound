@@ -4,6 +4,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   computeSpiritLevel,
+  SACRIFICE_XP,
   computeAttunementSlots,
   computeHandSlots,
   computeRetention,
@@ -20,28 +21,68 @@ import {
   SwTraceables,
 } from '../../../src/clew/traceables/clew';
 
-verifies(
-  SwTraceables.SW_024_SPIRIT_LEVEL_IS_A_LOG_SHAPED_CURVE_OVER_BOND_XP,
-  () => {
-    describe('computeSpiritLevel', () => {
-      it('is clamped to a minimum of 1', () => {
-        expect(computeSpiritLevel(0n)).toBe(1);
-      });
-      it('is clamped to a maximum of 50', () => {
-        expect(computeSpiritLevel(1_000_000_000_000n)).toBe(50);
-      });
-      it('is monotonically non-decreasing as bond XP increases', () => {
-        const points = [0n, 10n, 100n, 1_000n, 10_000n, 100_000n, 1_000_000n];
-        let prev = 0;
-        for (const xp of points) {
-          const level = computeSpiritLevel(xp);
-          expect(level).toBeGreaterThanOrEqual(prev);
-          prev = level;
-        }
-      });
+verifies(SwTraceables.SW_024_SPIRIT_LEVEL_IS_A_POWER_CURVE_OVER_BOND_XP, () => {
+  describe('computeSpiritLevel', () => {
+    it('is clamped to a minimum of 1', () => {
+      expect(computeSpiritLevel(0n)).toBe(1);
     });
-  },
-);
+    it('is clamped to a maximum of 50', () => {
+      expect(computeSpiritLevel(1_000_000_000_000n)).toBe(50);
+    });
+    it('is monotonically non-decreasing as bond XP increases', () => {
+      const points = [0n, 10n, 100n, 1_000n, 10_000n, 100_000n, 1_000_000n];
+      let prev = 0;
+      for (const xp of points) {
+        const level = computeSpiritLevel(xp);
+        expect(level).toBeGreaterThanOrEqual(prev);
+        prev = level;
+      }
+    });
+    // The anchors the spec names. The curve this replaced was documented
+    // with the same three and implemented none of them, because the only
+    // assertions were the clamps and monotonicity above.
+    it.each([
+      [100n, 1],
+      [10_000n, 10],
+      [250_000n, 50],
+    ])('puts %i bond XP at level %i', (xp, expected) => {
+      expect(computeSpiritLevel(xp)).toBe(expected);
+    });
+    it('charges 100·L² bond XP for level L', () => {
+      for (let level = 2; level <= 50; level++) {
+        const threshold = BigInt(100 * level * level);
+        expect(computeSpiritLevel(threshold)).toBe(level);
+        expect(computeSpiritLevel(threshold - 1n)).toBe(level - 1);
+      }
+    });
+    it('leaves a single common sacrifice at level 1', () => {
+      expect(computeSpiritLevel(SACRIFICE_XP.common)).toBe(1);
+    });
+    it('is worth level 7 for a lone legendary sacrifice', () => {
+      expect(computeSpiritLevel(SACRIFICE_XP.legendary)).toBe(7);
+    });
+  });
+
+  describe('SACRIFICE_XP', () => {
+    it('keeps the legendary-to-common ratio at 300x', () => {
+      expect(SACRIFICE_XP.legendary / SACRIFICE_XP.common).toBe(300n);
+    });
+    it('rises strictly with rarity', () => {
+      const ladder: Rarity[] = [
+        'common',
+        'uncommon',
+        'rare',
+        'epic',
+        'legendary',
+      ];
+      for (let i = 1; i < ladder.length; i++) {
+        expect(SACRIFICE_XP[ladder[i]!]).toBeGreaterThan(
+          SACRIFICE_XP[ladder[i - 1]!],
+        );
+      }
+    });
+  });
+});
 
 verifies(
   SwTraceables.SW_023_ATTUNEMENT_SLOTS_PER_RARITY_GROW_WITH_SPIRIT_LEVEL_LEGENDARY_GATED_AT_THIRTY,

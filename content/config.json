@@ -22,7 +22,7 @@
     }
   },
   "xp": {
-    "baseMonsterXp": 25,
+    "baseMonsterXp": 105,
     "levelDiffPenalty": {
       "fullXpWithinLevels": 2,
       "zeroXpBeyondLevels": 8,

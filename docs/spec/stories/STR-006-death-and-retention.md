@@ -54,7 +54,7 @@ the same file, since it tests the same source file).
 - [SYS-006](../specs/SYS-006-death-destroys-gear-and-un-attuned-cards-keeps-only-what-was-attuned.md)
 - [SW-022](../specs/SW-022-only-attuned-cards-survive-consuming-a-rarity-slot-each.md)
 - [SW-023](../specs/SW-023-attunement-slots-per-rarity-grow-with-spirit-level-legendary-gated-at-thirty.md)
-- [SW-024](../specs/SW-024-spirit-level-is-a-log-shaped-curve-over-bond-xp.md)
+- [SW-024](../specs/SW-024-spirit-level-is-a-power-curve-over-bond-xp.md)
 - [SW-025](../specs/SW-025-attuning-past-a-rarity-slot-budget-is-rejected-un-attuning-never-is.md)
 - [SW-026](../specs/SW-026-death-always-destroys-gear-and-a-spiritless-account-loses-every-card.md)
 - [CON-008](../specs/CON-008-first-reaching-level-ten-stamps-tutorial-completed-exactly-once.md)

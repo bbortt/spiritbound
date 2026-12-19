@@ -37,25 +37,38 @@ playtest.**
 Implemented in `spacetimedb/src/rules/death.ts#computeSpiritLevel`:
 
 ```text
-level = clamp(1, 50, floor(log10(bondXp + 1) * 17))
+level = clamp(1, 50, floor(sqrt(bondXp / 100)))
 ```
 
-Rough anchors: ~100 XP ≈ level 1, ~10,000 XP ≈ level 10, ~1,000,000 XP ≈
-level 50.
-Log-shaped so early levels feel fast. **Pending playtest.**
+Quadratic thresholds — level L costs `100·L²` bond XP: 100 XP = level 1,
+10,000 = level 10, 250,000 = the level-50 cap.
+Each level costs `100·(2L+1)`
+more than the one before: 300 XP for level 2, 9,900 for level 50.
+
+Levelling a spirit is meant to be **costly** — it is account-wide
+progression that survives permadeath, so it should outlast many characters
+rather than track one.
+
+> Replaces `floor(log10(bondXp + 1) * 17)`, which was documented with these
+> same anchors but implemented none of them: it hit the level-50 cap at 872
+> bond XP, so one common sacrifice landed the spirit at level 17.
 
 ### Sacrifice XP (feeding a card to a spirit)
 
 `spacetimedb/src/rules/death.ts#SACRIFICE_XP` — burning a card of a given
 rarity for spirit bond XP:
 
-| Rarity    | XP awarded |
-| --------- | ---------: |
-| common    |         10 |
-| uncommon  |         50 |
-| rare      |        200 |
-| epic      |        800 |
-| legendary |      3,000 |
+| Rarity    | XP awarded | Spirit level from this alone |
+| --------- | ---------: | ---------------------------: |
+| common    |         20 |                            1 |
+| uncommon  |        100 |                            1 |
+| rare      |        400 |                            2 |
+| epic      |      1,600 |                            4 |
+| legendary |      6,000 |                            7 |
+
+The 300× legendary-to-common ratio is the point, not the absolute values.
+Against the quadratic curve, the legendary-attunement unlock at spirit level
+30 costs 90,000 bond XP — thousands of commons, or fifteen legendaries.
 
 ### Hand slots by spirit level
 
@@ -266,10 +279,28 @@ the shared `_grantXp(ctx, character, amount)` helper (also used by the public
 
 | `config.json` key                         | Value |
 | ----------------------------------------- | ----: |
-| `xp.baseMonsterXp`                        |    25 |
+| `xp.baseMonsterXp`                        |   105 |
 | `xp.levelDiffPenalty.fullXpWithinLevels`  |     2 |
 | `xp.levelDiffPenalty.zeroXpBeyondLevels`  |     8 |
 | `xp.levelDiffPenalty.higherLevelBonusCap` |   1.5 |
+
+`baseMonsterXp` is the pacing dial: the character curve
+(`SW-021`) fixes the _ratio_ between level thresholds, so this single value
+sets how many kills each level costs.
+At 105, killing enemies of your own
+level:
+
+| Reaching | Kills |
+| -------- | ----: |
+| level 2  |     3 |
+| level 10 |    51 |
+| level 50 |   936 |
+
+It was 25, which put level 2 at 12 kills and level 10 at 211 — level 1-10 was
+supposed to be the fast stretch and was the slowest thing in the game.
+Note
+the client duplicates this value in `client/src/xpReward.ts` (`ARCH-011`);
+`content/config.test.ts` fails if the two drift.
 
 With `diff = playerLevel - monsterLevel`:
 
