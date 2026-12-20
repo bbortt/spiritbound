@@ -60,7 +60,12 @@ Casting a
 card you have not equipped stops being a rejected request and becomes an
 unrepresentable one — there is no field left to forge.
 Slot `-1` keeps
-the bare weapon swing that `cardDefId: 0` means today.
+the bare weapon swing that `cardDefId: 0` means today — which makes the
+argument signed (`t.i32()`, against today's `t.u32()`), so the generated
+client bindings must be regenerated as part of the work.
+Nothing in CI
+builds the client, so a stale binding would not fail a check; it would
+fail silently inside `callReducer` at runtime.
 The client's
 geometry role is unchanged, so
 [ARCH-003](../specs/ARCH-003-client-confirms-hit-geometry-server-resolves-damage.md)
@@ -84,7 +89,8 @@ the geometry that already ships, parameterised, not four new hit tests.
 
 **Acceptance Criteria**
 
-- Equipping a card into active slot `n` and pressing key `n` casts that
+- Equipping a card into active slot `n` and pressing key `n + 1` (slot 9
+  binds key `0`) casts that
   card: the server applies damage derived from that card's `basePower`
   and the enemy's HP falls by the amount `resolveHit` computes.
 - Calling `damageEnemy` with a slot the caller has nothing equipped in
@@ -94,7 +100,8 @@ the geometry that already ships, parameterised, not four new hit tests.
 - A bare weapon swing still works and still resolves through
   `resolveHit` with the weapon's own stats.
 - A `circle` card hits every enemy within its range regardless of aim
-  direction; a `cone` card does not.
+  direction, asserted across a sweep of bearings rather than one; a
+  `cone` card does not.
 - The HUD renders each occupied active slot from its equipped card's
   name, and an empty slot renders empty, with no card's name appearing
   as a literal anywhere in the scene.
@@ -113,8 +120,18 @@ the geometry that already ships, parameterised, not four new hit tests.
   A server-side cooldown needs a per-slot timestamp column and belongs
   with the MP work.
 - Passive cards.
-  This story is the five active slots' cast path; the
-  passive row stays decorative.
+  This story is the active slots' cast path — up to ten, two
+  to four through the alpha's spirit range; the five passive slots stay
+  decorative.
+- Bounding `slotIndex` at equip time.
+  `equipCard` caps the row count
+  and never the index, so an out-of-cap index is accepted today and this
+  story only refuses to cast it
+  ([CON-TMP-001](../specs/CON-TMP-001-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)).
+- Clearing the `equipped_card` row that `sacrificeCard` leaves dangling
+  when it deletes an equipped instance.
+  This story refuses to panic on
+  it; fixing it at source is `sacrificeCard`'s.
 - Any change to how many slots the spirit grants
   ([SW-027](../specs/SW-027-hand-slot-caps-grow-with-spirit-level-independently-for-active-and-passive.md)
   is unaffected).

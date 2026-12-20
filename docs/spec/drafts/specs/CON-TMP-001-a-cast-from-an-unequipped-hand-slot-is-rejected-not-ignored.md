@@ -12,7 +12,20 @@ It does not fall back to
 the bare weapon swing, does not substitute another slot, and does not
 return quietly having applied nothing.
 A slot index outside the range
-`-1 .. activeCap - 1` is rejected the same way.
+`-1 .. activeCap - 1` is rejected the same way, as is a slot whose
+`card_instance` has been deleted out from under the `equipped_card` row.
+
+The range check has no equip-time counterpart today: `equipCard` caps
+the row **count** against
+[SW-027](SW-027-hand-slot-caps-grow-with-spirit-level-independently-for-active-and-passive.md)'s
+active cap and never validates `slotIndex` itself, so a card equipped at
+index 7 under a cap of 4 is accepted and then permanently uncastable.
+`CollectionPanel` only renders slots within the cap, so reaching that
+state needs a caller that bypasses the UI — which is exactly the threat
+model this constraint exists for.
+Rejecting the cast is correct and
+sufficient here; adding the equip-time bound belongs to `equipCard` and
+is named in this story's out-of-scope list rather than silently assumed.
 
 **Rationale**
 The reducer's existing misses split two ways: a dead or absent enemy
@@ -34,7 +47,9 @@ keep landing hits and nothing would ever surface the drift.
 An integration test calls `damageEnemy` for an active slot with nothing
 equipped and asserts the call is rejected and the enemy's HP is
 unchanged; a second asserts the same for a slot index above the
-character's active cap.
+character's active cap; a third equips a card, sacrifices it without
+unequipping, then casts from that slot and asserts a rejection rather
+than a module panic.
 
 ## Relations
 

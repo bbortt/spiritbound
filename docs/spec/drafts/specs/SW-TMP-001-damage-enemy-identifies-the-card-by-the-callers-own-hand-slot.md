@@ -19,6 +19,25 @@ behaviour unchanged.
 The reducer accepts no argument that can name a
 card definition directly.
 
+The slot argument is therefore **signed** — `t.i32()`, where the
+`cardDefId` it replaces was `t.u32()`.
+Changing the reducer's signature
+invalidates the generated client bindings, and no CI job builds the
+client, so the regeneration is part of this spec's work, not a follow-up.
+
+A slot may resolve to a `card_instance` that no longer exists:
+`sacrificeCard` deletes the instance and never clears the
+`equipped_card` row pointing at it, and the Sacrifice control is not
+disabled for an equipped card.
+The walk treats a missing instance, or a
+missing definition behind it, exactly as it treats an empty slot — a
+rejection per
+[CON-TMP-001](CON-TMP-001-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md),
+never an unchecked dereference.
+Clearing the dangling row at its source
+belongs to `sacrificeCard` and is out of this story's scope; refusing to
+panic on it does not.
+
 **Rationale**
 Today the client sends the definition id and the server trusts it, so a
 modified client can resolve a hit with any card in the database —
@@ -35,9 +54,13 @@ Deriving the card from the slot is chosen over validating the supplied
 id because it removes the field rather than guarding it: there is no
 argument left whose forgery has to be caught, so no future caller can
 reintroduce the hole by skipping a check.
-It also costs less at
-runtime — the `by_character` index lookup replaces a definition lookup,
-rather than adding to it.
+
+It costs more per cast, not less: a `by_character` index scan filtered
+in JS on `slotType`/`slotIndex` — neither is indexed — then the instance
+find, then the definition find, where the client-supplied id took one
+primary-key find.
+Three lookups against one is the price of the
+guarantee, and a cast is a human-rate event, not a hot loop.
 
 This does not weaken
 [ARCH-003](ARCH-003-client-confirms-hit-geometry-server-resolves-damage.md):
@@ -56,7 +79,8 @@ A second integration case calls
 the call is rejected and HP is unchanged.
 A unit test over the
 slot-to-definition resolution asserts it returns the weapon profile for
-`-1` and the equipped card's profile otherwise.
+`-1`, the equipped card's profile otherwise, and a rejection when the
+slot's `card_instance` has been deleted out from under it.
 
 ## Relations
 
