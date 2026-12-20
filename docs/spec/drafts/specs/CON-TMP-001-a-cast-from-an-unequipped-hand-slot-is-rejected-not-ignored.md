@@ -12,7 +12,8 @@ It does not fall back to
 the bare weapon swing, does not substitute another slot, and does not
 return quietly having applied nothing.
 A slot index outside the range
-`-1 .. activeCap - 1` is rejected the same way, as is a slot whose
+`-1 .. activeCap - 1` — where `activeCap` is the account spirit's, not
+the character's — is rejected the same way, as is a slot whose
 `card_instance` has been deleted out from under the `equipped_card` row.
 
 The range check has no equip-time counterpart today: `equipCard` caps
@@ -47,7 +48,7 @@ keep landing hits and nothing would ever surface the drift.
 An integration test calls `damageEnemy` for an active slot with nothing
 equipped and asserts the call is rejected and the enemy's HP is
 unchanged; a second asserts the same for a slot index above the
-character's active cap; a third equips a card, sacrifices it without
+account spirit's active cap; a third equips a card, sacrifices it without
 unequipping, then casts from that slot and asserts a rejection rather
 than a module panic.
 

@@ -46,9 +46,9 @@ Separately, a card's `shape` has never done anything.
 `resolveHit`
 destructures `cardBaseShape` and never reads it, and the client has only
 `coneHitsCircle`.
-With the pool widened to fifteen cards, ten of the
-twelve new actives declare `line`, `arc` or `circle` and would every one
-of them hit-test as the weapon's cone.
+The widening to fifteen cards added ten actives and two
+passives, and all ten new actives declare `line`, `arc` or `circle` —
+every one of them would hit-test as the weapon's cone.
 
 **Solution Approach**
 Change what the client is trusted to say.
@@ -76,16 +76,21 @@ it needs — key, range, half-angle, colour, cooldown, MP cost, slot
 position, and an `onFire` callback.
 It is instantiated once.
 Build one
-per active hand slot from the subscribed `equipped_card` rows, keyed `1`
-through `N` where `N` is the spirit's active-slot cap, and rebuild the
-set when the hand changes.
+per active hand slot from the subscribed `equipped_card` rows — slot `n`
+on key `n + 1`, slot 9 on key `0` — and rebuild the set whenever the
+hand changes or the rows a slot resolves through arrive.
 
 Cast geometry comes from the card's `shape`, through a four-entry table
 rather than new per-card columns.
 `coneHitsCircle` already takes a
-half-angle and already clamps it to π, so `circle` is that function at a
-full-circle angle and `arc` is it at a wider one — all four shapes are
-the geometry that already ships, parameterised, not four new hit tests.
+half-angle, so `cone`, `arc` and `line` are that function at three
+angles.
+`circle` is the one exception: a π half-angle is _not_ reliably
+"every bearing" — `cos(π)` is exactly `-1` while the dot product for a
+directly-behind target lands just under it — so `circle` short-circuits
+to a distance check.
+Three shapes reuse the shipped geometry, the fourth
+is one comparison, and none of it is a new hit-test function.
 
 **Acceptance Criteria**
 
@@ -142,6 +147,10 @@ the geometry that already ships, parameterised, not four new hit tests.
 
 - [SYS-007](../specs/SYS-007-the-hand-is-a-spirit-level-gated-card-loadout.md) — the "currently-castable active cards" half, which has never been delivered past the first slot
 - [SYS-002](../specs/SYS-002-server-resolves-damage-client-only-confirms-geometry.md) — closes the standing violation, since `basePower` is currently chosen by the client
+- [SW-TMP-001](../specs/SW-TMP-001-damage-enemy-identifies-the-card-by-the-callers-own-hand-slot.md)
+- [SW-TMP-002](../specs/SW-TMP-002-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md)
+- [SW-TMP-003](../specs/SW-TMP-003-cast-geometry-is-derived-from-the-cards-shape-not-stored-per-card.md)
+- [CON-TMP-001](../specs/CON-TMP-001-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)
 
 **Related**
 
