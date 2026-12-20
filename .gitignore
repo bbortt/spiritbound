@@ -1,5 +1,6 @@
-node_modules
+.idea/workspace.xml
 dist
+node_modules
 *.log
 
 .DS_Store
