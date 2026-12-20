@@ -57,10 +57,11 @@ reintroduce the hole by skipping a check.
 
 It costs more per cast, not less: a `by_character` index scan filtered
 in JS on `slotType`/`slotIndex` — neither is indexed — then the instance
-find, then the definition find, where the client-supplied id took one
-primary-key find.
-Three lookups against one is the price of the
-guarantee, and a cast is a human-rate event, not a hot loop.
+find, then the definition find, plus the `personal_spirit` read that
+[CON-TMP-001](CON-TMP-001-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)'s
+cap check needs, where the client-supplied id took one primary-key find.
+Four lookups against one is the price of the guarantee, and a cast is a
+human-rate event, not a hot loop.
 
 This does not weaken
 [ARCH-003](ARCH-003-client-confirms-hit-geometry-server-resolves-damage.md):
@@ -77,10 +78,10 @@ path is reachable from a reducer.
 A second integration case calls
 `damageEnemy` with slot 0 while nothing is equipped there and asserts
 the call is rejected and HP is unchanged.
-A unit test over the
-slot-to-definition resolution asserts it returns the weapon profile for
-`-1`, the equipped card's profile otherwise, and a rejection when the
-slot's `card_instance` has been deleted out from under it.
+The walk itself is not unit-tested: it is three `ctx.db` reads, and
+`005-testing-contract.md` §0 does not permit mocking those —
+[CON-TMP-001](CON-TMP-001-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)'s
+integration cases cover its failure branches end-to-end instead.
 
 ## Relations
 
