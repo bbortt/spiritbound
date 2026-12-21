@@ -132,7 +132,7 @@ is one comparison, and none of it is a new hit-test function.
   `equipCard` caps the row count
   and never the index, so an out-of-cap index is accepted today and this
   story only refuses to cast it
-  ([CON-TMP-001](../specs/CON-TMP-001-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)).
+  ([CON-039](../specs/CON-039-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)).
 - Clearing the `equipped_card` row that `sacrificeCard` leaves dangling
   when it deletes an equipped instance.
   This story refuses to panic on
@@ -147,10 +147,10 @@ is one comparison, and none of it is a new hit-test function.
 
 - [SYS-007](../specs/SYS-007-the-hand-is-a-spirit-level-gated-card-loadout.md) — the "currently-castable active cards" half, which has never been delivered past the first slot
 - [SYS-002](../specs/SYS-002-server-resolves-damage-client-only-confirms-geometry.md) — closes the standing violation, since `basePower` is currently chosen by the client
-- [SW-TMP-001](../specs/SW-TMP-001-damage-enemy-identifies-the-card-by-the-callers-own-hand-slot.md)
-- [SW-TMP-002](../specs/SW-TMP-002-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md)
-- [SW-TMP-003](../specs/SW-TMP-003-cast-geometry-is-derived-from-the-cards-shape-not-stored-per-card.md)
-- [CON-TMP-001](../specs/CON-TMP-001-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)
+- [SW-062](../specs/SW-062-damage-enemy-identifies-the-card-by-the-callers-own-hand-slot.md)
+- [SW-063](../specs/SW-063-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md)
+- [SW-064](../specs/SW-064-cast-geometry-is-derived-from-the-cards-shape-not-stored-per-card.md)
+- [CON-039](../specs/CON-039-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)
 
 **Related**
 

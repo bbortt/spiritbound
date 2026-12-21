@@ -37,7 +37,7 @@ Returning quietly would make the one case that
 indicates a desynchronised or modified client — a cast from a slot that
 holds nothing — indistinguishable from the ordinary races the quiet
 returns exist to absorb, and would hide the exact failure that
-[SW-TMP-002](SW-TMP-002-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md)'s
+[SW-063](SW-063-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md)'s
 rebuild-on-change is there to prevent.
 
 Falling back to the bare swing is rejected for the same reason: it would
@@ -60,5 +60,5 @@ than a module panic.
 
 **Related**
 
-- [SW-TMP-001](SW-TMP-001-damage-enemy-identifies-the-card-by-the-callers-own-hand-slot.md)
-- [SW-TMP-002](SW-TMP-002-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md)
+- [SW-062](SW-062-damage-enemy-identifies-the-card-by-the-callers-own-hand-slot.md)
+- [SW-063](SW-063-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md)

@@ -69,7 +69,7 @@ the client confirms the geometric connection, so the shape table lives
 client-side and a modified client's reach is the accepted exposure that
 spec already documents.
 What the client cannot do, after
-[SW-TMP-001](SW-TMP-001-damage-enemy-identifies-the-card-by-the-callers-own-hand-slot.md),
+[SW-062](SW-062-damage-enemy-identifies-the-card-by-the-callers-own-hand-slot.md),
 is claim a different card's power for the hit it reports.
 
 **Verification Description**
@@ -92,4 +92,4 @@ spec rejects.
 
 - [ARCH-003](ARCH-003-client-confirms-hit-geometry-server-resolves-damage.md)
 - [CON-009](CON-009-main-hand-items-require-full-weapon-geometry-everything-else-forbids-it.md)
-- [SW-TMP-002](SW-TMP-002-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md)
+- [SW-063](SW-063-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md)

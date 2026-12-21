@@ -1,9 +1,9 @@
 {
   "sequences": {
     "ARCH": 15,
-    "CON": 38,
-    "SW": 61,
+    "CON": 39,
+    "SW": 64,
     "SYS": 17,
-    "STR": 17
+    "STR": 18
   }
 }

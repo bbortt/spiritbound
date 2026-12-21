@@ -14,7 +14,7 @@ Each is built from the character's own
 and takes its cooldown, MP cost and display name from the
 `card_definition` the slot resolves to, plus its range and half-angle
 from that definition's `shape` per
-[SW-TMP-003](SW-TMP-003-cast-geometry-is-derived-from-the-cards-shape-not-stored-per-card.md).
+[SW-064](SW-064-cast-geometry-is-derived-from-the-cards-shape-not-stored-per-card.md).
 A descriptor that omitted the geometry would leave the shape table
 wired to nothing.
 
@@ -76,5 +76,5 @@ exclusion.
 
 - [SW-027](SW-027-hand-slot-caps-grow-with-spirit-level-independently-for-active-and-passive.md)
 - [SW-028](SW-028-equip-card-enforces-level-gate-and-hand-slot-cap-replacing-only-the-exact-slot.md)
-- [SW-TMP-001](SW-TMP-001-damage-enemy-identifies-the-card-by-the-callers-own-hand-slot.md)
-- [SW-TMP-003](SW-TMP-003-cast-geometry-is-derived-from-the-cards-shape-not-stored-per-card.md)
+- [SW-062](SW-062-damage-enemy-identifies-the-card-by-the-callers-own-hand-slot.md)
+- [SW-064](SW-064-cast-geometry-is-derived-from-the-cards-shape-not-stored-per-card.md)

@@ -32,7 +32,7 @@ disabled for an equipped card.
 The walk treats a missing instance, or a
 missing definition behind it, exactly as it treats an empty slot — a
 rejection per
-[CON-TMP-001](CON-TMP-001-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md),
+[CON-039](CON-039-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md),
 never an unchecked dereference.
 Clearing the dangling row at its source
 belongs to `sacrificeCard` and is out of this story's scope; refusing to
@@ -58,7 +58,7 @@ reintroduce the hole by skipping a check.
 It costs more per cast, not less: a `by_character` index scan filtered
 in JS on `slotType`/`slotIndex` — neither is indexed — then the instance
 find, then the definition find, plus the `personal_spirit` read that
-[CON-TMP-001](CON-TMP-001-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)'s
+[CON-039](CON-039-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)'s
 cap check needs, where the client-supplied id took one primary-key find.
 Four lookups against one is the price of the guarantee, and a cast is a
 human-rate event, not a hot loop.
@@ -80,7 +80,7 @@ A second integration case calls
 the call is rejected and HP is unchanged.
 The walk itself is not unit-tested: it is three `ctx.db` reads, and
 `005-testing-contract.md` §0 does not permit mocking those —
-[CON-TMP-001](CON-TMP-001-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)'s
+[CON-039](CON-039-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)'s
 integration cases cover its failure branches end-to-end instead.
 
 ## Relations
@@ -94,4 +94,4 @@ integration cases cover its failure branches end-to-end instead.
 - [ARCH-003](ARCH-003-client-confirms-hit-geometry-server-resolves-damage.md)
 - [SW-008](SW-008-bare-weapon-swing-substitutes-weapon-stats-for-a-card.md)
 - [SW-028](SW-028-equip-card-enforces-level-gate-and-hand-slot-cap-replacing-only-the-exact-slot.md)
-- [CON-TMP-001](CON-TMP-001-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)
+- [CON-039](CON-039-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)
