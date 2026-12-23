@@ -16,7 +16,10 @@
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
+# Trailing slashes stripped: `$OUT.partial` has to be a sibling of `$OUT`, and
+# `dist/.partial` would sit inside the directory the build then deletes.
 OUT="${OUT:-dist}"
+while [ "${OUT%/}" != "$OUT" ]; do OUT="${OUT%/}"; done
 MARKER=".spiritbound-release"
 
 case "${VITE_DB_URI:-}" in
@@ -77,15 +80,22 @@ cp spacetimedb/dist/bundle.js "$STAGE/module/bundle.js"
 # for a patch range, and the image-pin check only compares major.minor.
 if [ "${SKIP_CLI:-}" != "1" ]; then
   version="$(node -p "require('./node_modules/spacetimedb/package.json').version")"
-  case "$(uname -m)" in
-  aarch64 | arm64) target=aarch64-unknown-linux-gnu ;;
-  x86_64) target=x86_64-unknown-linux-gnu ;;
-  *)
-    echo "build-release: no SpacetimeDB release for $(uname -m);" >&2
-    echo "               rerun with SKIP_CLI=1 and supply the binaries yourself." >&2
-    exit 1
-    ;;
-  esac
+  # These binaries run on the deploy host, not here. Defaulting to the build
+  # machine is right when the Pi builds its own release and wrong from a
+  # laptop, so the target is printed below and TARGET overrides it.
+  target="${TARGET:-}"
+  if [ -z "$target" ]; then
+    case "$(uname -s)/$(uname -m)" in
+    Linux/aarch64 | Linux/arm64) target=aarch64-unknown-linux-gnu ;;
+    Linux/x86_64) target=x86_64-unknown-linux-gnu ;;
+    *)
+      echo "build-release: this is $(uname -s)/$(uname -m), which is not the deploy host." >&2
+      echo "               Set TARGET=aarch64-unknown-linux-gnu for a 64-bit Pi," >&2
+      echo "               or SKIP_CLI=1 to build the client and module only." >&2
+      exit 1
+      ;;
+    esac
+  fi
   echo "build-release: fetching spacetime v$version for $target"
   curl -fsSL "https://github.com/clockworklabs/SpacetimeDB/releases/download/v$version/spacetime-$target.tar.gz" |
     tar -xz -C "$STAGE/bin"
@@ -102,5 +112,8 @@ echo
 echo "build-release: done"
 du -sh "$OUT"/* | sed 's/^/  /'
 echo
+if [ "${SKIP_CLI:-}" != "1" ]; then
+  echo "Binaries are $target — they must match the host you deploy to."
+fi
 echo "Next: follow $OUT/README.md — start the server, publish $OUT/module/bundle.js,"
 echo "      serve $OUT/client/ behind TLS at $VITE_DB_URI's host."
