@@ -36,16 +36,29 @@ Set `VITE_DB_NAME` as well if the database is published under something other
 than `spiritbound`, `SKIP_CLI=1` to skip the 70 MB binary download, and `OUT` to
 write somewhere other than `dist/`.
 
-Copy `dist/` to the host, for example with
-`rsync -a dist/ pi@raspberrypi.local:/srv/spiritbound/`.
+On the host, keep the release separate from the things it must never take with
+it:
+
+```text
+/srv/spiritbound/app/      <- rsync target, disposable, replaced every deploy
+/srv/spiritbound/data/     <- the database
+/srv/spiritbound/secrets/  <- the identity keys
+```
+
+```sh
+rsync -a --delete dist/ pi@raspberrypi.local:/srv/spiritbound/app/
+```
+
+`--delete` is safe against `app/` and would be ruinous one directory up, which
+is the whole reason for the split.
 
 ## Generate the identity keys, once
 
 `spacetimedb-standalone` refuses to start without an ES256 keypair — it exits
 with `cannot omit --jwt-{pub,priv}-key-path when those options are not specified
 in config.toml`.
-It signs every player identity token with that key, so generate it once, keep it
-out of the directory you rsync into, and back it up:
+It signs every player identity token with that key, so generate it once, outside
+the directory you rsync into, and back it up:
 
 ```sh
 mkdir -p /srv/spiritbound/secrets && cd /srv/spiritbound/secrets
@@ -62,7 +75,7 @@ brand-new identity with no characters — the same damage as a wipe.
 ## Run the database
 
 ```sh
-/srv/spiritbound/bin/spacetimedb-standalone start \
+/srv/spiritbound/app/bin/spacetimedb-standalone start \
   --listen-addr 127.0.0.1:3000 \
   --data-dir /srv/spiritbound/data \
   --jwt-priv-key-path /srv/spiritbound/secrets/jwt-priv.pem \
@@ -83,7 +96,7 @@ Run it as a systemd unit so it comes back after a reboot, with
 ## Publish the module
 
 ```sh
-cd /srv/spiritbound
+cd /srv/spiritbound/app
 ./bin/spacetimedb-cli publish \
   --server http://127.0.0.1:3000 \
   -j module/bundle.js \
@@ -117,7 +130,7 @@ play.example.com {
 		reverse_proxy 127.0.0.1:3000
 	}
 	handle {
-		root * /srv/spiritbound/client
+		root * /srv/spiritbound/app/client
 		file_server
 	}
 }
@@ -139,8 +152,8 @@ Which of those to use is [#91](https://github.com/bbortt/spiritbound/issues/91).
 
 ```sh
 VITE_DB_URI=wss://play.example.com pnpm run build:release
-rsync -a dist/ pi@raspberrypi.local:/srv/spiritbound/
-# on the host:
+rsync -a --delete dist/ pi@raspberrypi.local:/srv/spiritbound/app/
+# on the host, from /srv/spiritbound/app:
 ./bin/spacetimedb-cli publish \
   --server http://127.0.0.1:3000 -j module/bundle.js spiritbound
 ```
