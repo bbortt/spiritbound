@@ -11,8 +11,11 @@ export type { DbConnection, ErrorContext, EventContext, SubscriptionHandle };
 
 export * from './generated/types';
 
-const DB_URI = 'ws://localhost:3000';
-const DB_NAME = 'spiritbound';
+// Baked in at build time by vite, so a deployed bundle talks to the host it
+// was built for. Defaults are the local dev database (`pnpm db:start`), which
+// is what `pnpm ui:start` with no .env file expects. See docs/DEPLOY.md.
+const DB_URI = import.meta.env.VITE_DB_URI ?? 'ws://localhost:3000';
+const DB_NAME = import.meta.env.VITE_DB_NAME ?? 'spiritbound';
 
 export type TokenStore = {
   get(): string | undefined;
