@@ -5,6 +5,23 @@ SpacetimeDB runs natively on a 64-bit Raspberry Pi — the release ships
 host.
 Docker stays a local development convenience only.
 
+## Before you build
+
+A checkout, Node 24 and pnpm — nothing else.
+In particular no SpacetimeDB install: `build:release` fetches the binaries it
+ships.
+
+```sh
+git clone git@github.com:bbortt/spiritbound.git
+cd spiritbound
+corepack enable   # pnpm 11.25.0, pinned as packageManager in package.json
+pnpm install
+```
+
+Docker is only needed for the local development database (`pnpm db:start`) and
+for regenerating client bindings (`pnpm spacetime:generate`).
+A release build uses neither, so the Pi never needs it.
+
 ## What the build produces
 
 `pnpm run build:release` writes everything into `dist/`:

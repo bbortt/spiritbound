@@ -1,5 +1,12 @@
 # SpacetimeDB TypeScript Quickstart
 
+> **Building or deploying spiritbound?**
+> See [docs/DEPLOY.md](docs/DEPLOY.md).
+> It covers the clone, the build, and running the game on a host.
+> Everything below is still the upstream SpacetimeDB template and describes
+> neither this game nor its tooling — the CLI it tells you to install, for
+> instance, is fetched by the release build.
+
 Get a SpacetimeDB TypeScript app running in under 5 minutes.
 
 ## Prerequisites
@@ -119,7 +126,8 @@ Spiritbound is source-available and noncommercial, under two licenses:
   [`LICENSE-ASSETS`](LICENSE-ASSETS).
 
 Read, fork, modify, and run your own private server for any noncommercial
-purpose — hobby, study, private entertainment. Commercial use of any kind is
+purpose — hobby, study, private entertainment.
+Commercial use of any kind is
 not granted, and that includes running a server a business profits from.
 Adaptations of the assets must be shared under the same license.
 
