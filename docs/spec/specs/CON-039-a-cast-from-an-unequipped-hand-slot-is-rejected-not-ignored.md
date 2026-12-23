@@ -21,9 +21,10 @@ the row **count** against
 [SW-027](SW-027-hand-slot-caps-grow-with-spirit-level-independently-for-active-and-passive.md)'s
 active cap and never validates `slotIndex` itself, so a card equipped at
 index 7 under a cap of 4 is accepted and then permanently uncastable.
-`CollectionPanel` only renders slots within the cap, so reaching that
-state needs a caller that bypasses the UI — which is exactly the threat
-model this constraint exists for.
+`CollectionPanel` renders every slot and dims the ones past the cap
+(`pointer-events: none`), and equips into the next free index below it,
+so reaching that state needs a caller that bypasses the UI — which is
+exactly the threat model this constraint exists for.
 Rejecting the cast is correct and
 sufficient here; adding the equip-time bound belongs to `equipCard` and
 is named in this story's out-of-scope list rather than silently assumed.
