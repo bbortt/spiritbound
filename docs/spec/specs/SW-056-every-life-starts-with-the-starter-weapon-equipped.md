@@ -17,7 +17,7 @@ starting hand, it just hands out no weapon.
 
 **Rationale**
 A bare-handed swing resolves to `MIN_DAMAGE` — `SW-008` substitutes
-`weaponDamage` for the card's base power on a bare swing, and an
+`weaponDamage` for the card's base power on a `cardDefId 0` swing, and an
 unarmed character's effective `weaponDamage` is 0, so every basic attack
 did exactly 1 damage against a 100 HP enemy.
 The first fight of a new life therefore took ~100 right-clicks, which
@@ -46,9 +46,3 @@ An integration test calls `start_life`, then reads the character's
 - [SW-008](SW-008-bare-weapon-swing-substitutes-weapon-stats-for-a-card.md) — why an unarmed swing resolves to 1 damage
 - [SW-053](SW-053-startlife-computes-the-start-zone-from-tutorial-completion-not-caller-input.md) — the same reducer's other server-side starting decision
 - [CON-001](CON-001-damage-never-resolves-below-min-damage.md) — the floor an unarmed swing was hitting
-
-## Changes
-
-- **2026-12-20** — Dropped the `cardDefId 0` reference from the rationale, which now says "a bare swing".
-  `damageEnemy` takes a hand slot rather than a card definition id, so `SW-008`'s sentinel became slot `-1` and naming the old one here would have been wrong.
-  Does not alter this spec's meaning: the rationale is about an unarmed swing resolving to `MIN_DAMAGE`, whatever selects it.
