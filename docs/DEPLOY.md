@@ -33,8 +33,11 @@ VITE_DB_URI=wss://play.example.com pnpm run build:release
 ```
 
 Set `VITE_DB_NAME` as well if the database is published under something other
-than `spiritbound`, `SKIP_CLI=1` to skip the 70 MB binary download, and `OUT` to
-write somewhere other than `dist/`.
+than `spiritbound`, `SKIP_CLI=1` to skip the 70 MB binary download, `OUT` to
+write somewhere other than `dist/`, and `TARGET` when the build machine is not
+the deploy host — building on an x86_64 laptop for the Pi needs
+`TARGET=aarch64-unknown-linux-gnu`, or the binaries fail with `Exec format
+error`.
 
 On the host, keep the release separate from the things it must never take with
 it:
@@ -192,7 +195,8 @@ Players do need to reload the page, because their bundle is the old one.
 ## Breaking changes and wipes
 
 A schema change that cannot be applied to existing rows makes `publish` refuse
-until you pass `--delete-data always`, which destroys every character in the
+until you pass `--delete-data=always` (the `=` is required; the flag takes an
+optional value, so the spaced form eats the database name instead), which destroys every character in the
 database.
 
 Scheduled work is the trap worth knowing in advance: `db.init` runs **once per
