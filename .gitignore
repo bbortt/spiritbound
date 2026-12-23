@@ -22,3 +22,7 @@ client/public/maps/
 
 # Unit-test coverage output (sonar.javascript.lcov.reportPaths)
 coverage/
+
+# vite local env overrides
+.env.local
+.env.*.local
