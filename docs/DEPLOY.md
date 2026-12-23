@@ -85,8 +85,6 @@ Run it as a systemd unit so it comes back after a reboot, with
 ```sh
 cd /srv/spiritbound
 ./bin/spacetimedb-cli publish \
-  --anonymous \
-  --no-config \
   --server http://127.0.0.1:3000 \
   -j module/bundle.js \
   spiritbound
@@ -95,6 +93,16 @@ cd /srv/spiritbound
 The name has to match `VITE_DB_NAME` from the build.
 On a database that already exists this updates the module in place; see
 _Breaking changes and wipes_ below for when it will refuse.
+
+Do not add `--anonymous --no-config` here, however tempting it looks for a
+headless host.
+Those flags throw the identity away after the call, so the first publish creates
+the database and the second one fails with
+`403 Forbidden: … is not authorized to perform action on database …: update
+database` — recoverable only by wiping.
+Without them the CLI creates an identity on first use and keeps it in
+`~/.config/spacetime/cli.toml`; that file is what authorizes every later update,
+so it belongs in the same backup as the JWT keys.
 
 ## Serve the client
 
@@ -133,7 +141,7 @@ Which of those to use is [#91](https://github.com/bbortt/spiritbound/issues/91).
 VITE_DB_URI=wss://play.example.com pnpm run build:release
 rsync -a dist/ pi@raspberrypi.local:/srv/spiritbound/
 # on the host:
-./bin/spacetimedb-cli publish --anonymous --no-config \
+./bin/spacetimedb-cli publish \
   --server http://127.0.0.1:3000 -j module/bundle.js spiritbound
 ```
 
