@@ -107,7 +107,10 @@ if [ "${SKIP_CLI:-}" != "1" ]; then
     esac
   fi
   echo "build-release: fetching spacetime v$version for $target"
-  curl -fsSL "https://github.com/clockworklabs/SpacetimeDB/releases/download/v$version/spacetime-$target.tar.gz" |
+  # --proto/--proto-redir pin the whole chain to https: GitHub redirects
+  # release downloads to object storage, and these bytes get executed.
+  curl -fsSL --proto '=https' --proto-redir '=https' \
+    "https://github.com/clockworklabs/SpacetimeDB/releases/download/v$version/spacetime-$target.tar.gz" |
     tar -xz -C "$STAGE/bin"
   chmod +x "$STAGE/bin/spacetimedb-cli" "$STAGE/bin/spacetimedb-standalone"
 fi
