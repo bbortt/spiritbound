@@ -12,6 +12,9 @@
 #   SKIP_CLI=1 VITE_DB_URI=... pnpm run build:release   # no binaries
 #
 # See docs/DEPLOY.md.
+#
+# shortcut: no CI job runs this, so its branches are only ever exercised by
+# hand; wire it into the pipeline when #91 adds a deploy job.
 
 set -euo pipefail
 
@@ -40,6 +43,13 @@ ws://* | wss://*) ;;
 esac
 export VITE_DB_URI
 export VITE_DB_NAME="${VITE_DB_NAME:-spiritbound}"
+# Same rule `publish` enforces. Checked here because the name is baked into the
+# client: left to the host, a bad one surfaces only after the rsync.
+if ! printf '%s' "$VITE_DB_NAME" | grep -Eq '^[a-z0-9]+(-[a-z0-9]+)*$'; then
+  echo "build-release: VITE_DB_NAME must be lowercase letters and digits in" >&2
+  echo "               dash-separated groups, got '$VITE_DB_NAME'." >&2
+  exit 1
+fi
 
 # OUT is replaced wholesale, and the documented host layout keeps the database
 # and the identity keys near the release — so refuse to delete anything this
