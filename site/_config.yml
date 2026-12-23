@@ -6,7 +6,7 @@ description: >-
 baseurl: ''
 url: ''
 
-github_url: 'https://github.com/'
+github_url: 'https://github.com/bbortt/spiritbound'
 
 markdown: kramdown
 kramdown:

@@ -14,7 +14,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
+  # Keyed by ref: a branch dry run sharing one `pages` group with main would
+  # displace a queued deploy, since a newer pending run cancels the pending one.
+  group: pages-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:
