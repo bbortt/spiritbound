@@ -6,6 +6,7 @@
   "sideEffects": false,
   "type": "module",
   "scripts": {
+    "build:release": "bash scripts/build-release.sh",
     "db:restart": "pnpm run db:stop && pnpm run db:start",
     "db:start": "docker run -d --name spiritbound-local -p 3000:3000 clockworklabs/spacetime:v2.18.0 start --in-memory",
     "db:stop": "docker rm -f spiritbound-local",
