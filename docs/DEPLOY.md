@@ -152,7 +152,11 @@ non-interactively.
 
 The client is static files, so any web server will do.
 Serving it from the same origin as the database avoids both mixed content and
-CORS, because the SDK only ever calls `/v1/database/<name>/subscribe`.
+CORS, and every call the SDK makes sits under `/v1/` — the subscribe socket at
+`/v1/database/<name>/subscribe`, plus `/v1/identity/websocket-token` for a
+returning player with a stored token.
+Keep the matcher at `/v1/*`: narrowing it to the socket path alone logs
+everyone out who already has a token.
 With Caddy:
 
 ```caddy
