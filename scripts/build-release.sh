@@ -30,17 +30,20 @@ export VITE_DB_NAME="${VITE_DB_NAME:-spiritbound}"
 
 rm -rf "$OUT"
 mkdir -p "$OUT/module" "$OUT/bin"
+# Absolute from here on: vite runs with client/ as its root, and an OUT the
+# caller gave as an absolute path would otherwise land under client/.
+OUT="$(cd "$OUT" && pwd)"
 
 # Maps are generated output, not tracked, and the client renders nothing
-# without them.
-if [ ! -d client/public/maps ]; then
-  echo "build-release: generating maps"
-  node tools/mapgen/index.ts
-fi
+# without them. Regenerated every time — it takes about four seconds, and the
+# generator takes options, so an existing directory is no evidence that it
+# matches this world spec.
+echo "build-release: generating maps"
+node tools/mapgen/index.ts
 
 echo "build-release: building client for $VITE_DB_URI (database $VITE_DB_NAME)"
 pnpm -C client exec tsc
-pnpm -C client exec vite build --outDir "../$OUT/client" --emptyOutDir
+pnpm -C client exec vite build --outDir "$OUT/client" --emptyOutDir
 
 echo "build-release: bundling module"
 pnpm run spacetime:bundle
