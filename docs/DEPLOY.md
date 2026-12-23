@@ -66,9 +66,20 @@ it:
 /srv/spiritbound/secrets/  <- the identity keys
 ```
 
+Create it once **on the Pi**, owned by the user you deploy as — `/srv` is
+root-owned, and rsync creates only the last path component, so the first deploy
+fails without this:
+
+```sh
+sudo mkdir -p /srv/spiritbound/{app,bin,data,secrets}
+sudo chown -R "$USER" /srv/spiritbound
+```
+
+Everything else in this section runs on the build machine.
+
 ```sh
 host=pi@raspberrypi.local
-rsync -a dist/bin/ "$host":/srv/spiritbound/bin/                   # SDK bumps only
+rsync -a dist/bin/ "$host":/srv/spiritbound/bin/   # first deploy, then SDK bumps
 rsync -a --delete --exclude bin/ dist/ "$host":/srv/spiritbound/app/
 ```
 
@@ -90,7 +101,8 @@ It signs every player identity token with that key, so generate it once, outside
 the directory you rsync into, and back it up:
 
 ```sh
-mkdir -p /srv/spiritbound/secrets && cd /srv/spiritbound/secrets
+cd /srv/spiritbound/secrets
+umask 077   # before the first key exists, not after
 openssl ecparam -name prime256v1 -genkey -noout -out sec1.pem
 openssl pkcs8 -topk8 -nocrypt -in sec1.pem -out jwt-priv.pem
 openssl ec -in sec1.pem -pubout -out jwt-pub.pem
