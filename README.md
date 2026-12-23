@@ -3,9 +3,10 @@
 > **Building or deploying spiritbound?**
 > See [docs/DEPLOY.md](docs/DEPLOY.md).
 > It covers the clone, the build, and running the game on a host.
-> Everything below is still the upstream SpacetimeDB template and describes
+> The quickstart below is still the upstream SpacetimeDB template and describes
 > neither this game nor its tooling — the CLI it tells you to install, for
 > instance, is fetched by the release build.
+> The License section at the end is this project's own and does apply.
 
 Get a SpacetimeDB TypeScript app running in under 5 minutes.
 
