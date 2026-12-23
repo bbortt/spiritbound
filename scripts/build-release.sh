@@ -28,8 +28,20 @@ fi
 export VITE_DB_URI
 export VITE_DB_NAME="${VITE_DB_NAME:-spiritbound}"
 
+# OUT is wiped, and the documented host layout puts the database and the
+# identity keys one directory above the release — so refuse to wipe anything
+# this script did not create. Without the guard, OUT=/srv/spiritbound would
+# delete data/ and secrets/ before the build even starts.
+MARKER=".spiritbound-release"
+if [ -e "$OUT" ] && [ ! -e "$OUT/$MARKER" ]; then
+  echo "build-release: $OUT exists and was not built by this script." >&2
+  echo "               Remove it yourself, or point OUT somewhere else." >&2
+  exit 1
+fi
+
 rm -rf "$OUT"
 mkdir -p "$OUT/module" "$OUT/bin"
+touch "$OUT/$MARKER"
 # Absolute from here on: vite runs with client/ as its root, and an OUT the
 # caller gave as an absolute path would otherwise land under client/.
 OUT="$(cd "$OUT" && pwd)"
@@ -51,10 +63,12 @@ cp spacetimedb/dist/bundle.js "$OUT/module/bundle.js"
 
 # The CLI and the server ship together, and their version has to match the SDK
 # this bundle was built with — a module built by a newer SDK is rejected as
-# `invalid bsatn module def`. Read the version off the SDK dependency rather
-# than pinning a second copy of it here.
+# `invalid bsatn module def`. Read the installed version rather than a declared
+# one: spacetimedb/package.json carries a patch range, and the image-pin check
+# only compares major.minor, so a declared version can be a patch adrift from
+# what esbuild just bundled.
 if [ "${SKIP_CLI:-}" != "1" ]; then
-  version="$(node -p "require('./client/package.json').dependencies.spacetimedb")"
+  version="$(node -p "require('./node_modules/spacetimedb/package.json').version")"
   case "$(uname -m)" in
   aarch64 | arm64) target=aarch64-unknown-linux-gnu ;;
   x86_64) target=x86_64-unknown-linux-gnu ;;
