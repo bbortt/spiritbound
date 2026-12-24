@@ -3,6 +3,21 @@
 
 import { realizes, SwTraceables } from '../../src/clew/traceables/clew';
 import { SHAPE_GEOMETRY, type CastShape } from './castGeometry';
+import type { CardType, ShapeType } from './generated/types';
+
+/**
+ * The module declares every enum variant in lower case, but the generated
+ * client bindings arrive PascalCase — `{ tag: 'Active' }`, `{ tag: 'Cone' }` —
+ * so the two ends of the wire spell the same variant differently. This map is
+ * the single place that crossing happens, and `Record<ShapeType['tag'], …>`
+ * makes a new variant a compile error rather than an `undefined` lookup.
+ */
+const CAST_SHAPE_OF: Record<ShapeType['tag'], CastShape> = {
+  Cone: 'cone',
+  Line: 'line',
+  Arc: 'arc',
+  Circle: 'circle',
+};
 
 /** Phaser key names for active slots 0..9: the number row as it reads, 0 last. */
 export const SLOT_KEYS = [
@@ -31,16 +46,21 @@ export interface CastDescriptor {
   mpCost: number;
 }
 
-/** The subset of the subscribed rows the mapping reads. */
+/**
+ * The subset of the subscribed rows the mapping reads. The tagged fields take
+ * the generated union rather than `{ tag: string }`: a loose string is what let
+ * a lower-case comparison typecheck against a PascalCase tag and silently match
+ * nothing.
+ */
 export interface EquippedRow {
   characterId: bigint;
   cardInstanceId: bigint;
-  slotType: { tag: string };
+  slotType: CardType;
   slotIndex: number;
 }
 export interface CardDefRow {
   name: string;
-  baseShape: { tag: string };
+  baseShape: ShapeType;
   baseCooldown: number;
   mpCost: number;
 }
@@ -62,20 +82,20 @@ export const buildCastDescriptors = realizes(
   ): CastDescriptor[] {
     const out: CastDescriptor[] = [];
     for (const row of equipped) {
-      if (row.characterId !== characterId || row.slotType.tag !== 'active')
+      if (row.characterId !== characterId || row.slotType.tag !== 'Active')
         continue;
       if (row.slotIndex >= activeCap || row.slotIndex >= SLOT_KEYS.length)
         continue;
       const defId = instanceDefId(row.cardInstanceId);
       const def = defId === undefined ? undefined : defs(defId);
       if (!def) continue;
-      const { range, halfAngle, color } =
-        SHAPE_GEOMETRY[def.baseShape.tag as CastShape];
+      const shape = CAST_SHAPE_OF[def.baseShape.tag];
+      const { range, halfAngle, color } = SHAPE_GEOMETRY[shape];
       out.push({
         slotIndex: row.slotIndex,
         key: SLOT_KEYS[row.slotIndex],
         name: def.name,
-        shape: def.baseShape.tag as CastShape,
+        shape,
         range,
         halfAngle: halfAngle ?? Math.PI,
         color,

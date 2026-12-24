@@ -4,30 +4,35 @@
 import { describe, it, expect } from 'vitest';
 import { buildCastDescriptors, type CardDefRow } from './castSlots';
 import { SHAPE_GEOMETRY } from './castGeometry';
+import { CardType, ShapeType } from './generated/types';
 import { verifies, SwTraceables } from '../../src/clew/traceables/clew';
 
+// Tags are PascalCase here because that is what the generated bindings deliver
+// at runtime, whatever casing the module declares. An earlier version of this
+// file invented lower-case tags, so it went on passing while the real mapping
+// matched no row at all and the action bar was empty.
 const ME = 1n;
 const row = (
   slotIndex: number,
   cardInstanceId: bigint,
   characterId = ME,
-  tag = 'active',
+  slotType: CardType = { tag: 'Active' },
 ) => ({
   characterId,
   cardInstanceId,
-  slotType: { tag },
+  slotType,
   slotIndex,
 });
 const DEFS: Record<number, CardDefRow> = {
   10: {
     name: 'Ember Strike',
-    baseShape: { tag: 'cone' },
+    baseShape: { tag: 'Cone' },
     baseCooldown: 1.2,
     mpCost: 10,
   },
   11: {
     name: 'Frost Nova',
-    baseShape: { tag: 'circle' },
+    baseShape: { tag: 'Circle' },
     baseCooldown: 4,
     mpCost: 25,
   },
@@ -83,7 +88,7 @@ verifies(
 
       it('ignores passive slots, other characters, and slots above the cap', () => {
         const out = build([
-          row(0, 100n, ME, 'passive'),
+          row(0, 100n, ME, { tag: 'Passive' }),
           row(1, 100n, 2n),
           row(5, 101n),
         ]);
@@ -92,6 +97,23 @@ verifies(
 
       it('binds slot 9 to the zero key', () => {
         expect(build([row(9, 100n)], 10)[0].key).toBe('ZERO');
+      });
+
+      // The regression: the generated bindings deliver PascalCase tags, so a
+      // mapping written against lower case silently matched nothing and no
+      // card was castable. Pin both crossings against the generated enums
+      // themselves, so a casing change upstream fails here rather than in a
+      // playtest.
+      it('reads the casing the generated bindings actually deliver', () => {
+        expect(Object.keys(CardType.variants)).toContain('Active');
+        expect(Object.keys(ShapeType.variants)).toEqual(
+          expect.arrayContaining(['Cone', 'Line', 'Arc', 'Circle']),
+        );
+
+        const out = build([row(0, 100n)]);
+        expect(out).toHaveLength(1);
+        expect(out[0].shape).toBe('cone');
+        expect(out[0].range).toBe(SHAPE_GEOMETRY.cone.range);
       });
     });
   },
