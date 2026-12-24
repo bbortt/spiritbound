@@ -25,6 +25,8 @@ Your body (gear) is always lost on death.
    If PvP ever exists, it is strictly level-and-zone gated.
 4. **Every drop has value.** Duplicate cards are merge fuel or spirit sacrifices.
    Gear loss keeps the crafting economy alive forever.
+5. **A game for friends.** Every zone is playable solo, but the game is never
+   _only_ solo: grouping is rewarded, never required (see Social & Group Play).
 
 ## Character Systems
 
@@ -297,6 +299,37 @@ access, then buys insurance.
   live at the **account** level, separate from the transient character-level group/
   alliance.
   Whether alliances are transient coalitions or persistent guilds: open.
+- **Group quests:** a quest kind whose objective cannot be completed alone and
+  which pays _massively_ more XP than the solo quests around it (#106 owns the
+  format; the multiplier is a balance number, not fixed here).
+  This is the lever that makes grouping attractive instead of mandatory: a solo
+  player always has a route to the level cap, a grouped player gets there
+  faster.
+  Group quests are therefore always _optional_ content — never on the path
+  through a zone, never holding a zone unlock behind them.
+  "Playable solo" is about access; the XP gap is about pace.
+
+### Anti-goal: the dead-MMO loop
+
+The failure mode this design is aimed against, observed first-hand in Aion 2:
+solo-grind to the cap, then run the same dungeons in speedrun mode forever.
+Three things made it hollow, and each has a counter here:
+
+- **Nothing to do together on the way up.** Levelling was a private activity, so
+  the social layer never formed.
+  Counter: group quests, above.
+- **Only the boss mattered.** Trash was an obstacle to run past, so "playing" the
+  dungeon meant skipping it.
+  Counter: every mob drops (see Dungeons).
+- **Engagement patches made it worse.** "Clear dungeon X twenty times for the
+  gear set" turned the last remaining content into a chore counter.
+  Counter: rewards come from drops and tiers, never from
+  repeat-the-same-content counters.
+  Cumulative account XP (race unlocks, below) is not that shape — it accrues
+  from whatever you choose to play; "clear dungeon X twenty times" is the shape
+  to refuse.
+  If a retention mechanic is ever proposed that way, it is the symptom — fix the
+  content instead.
 
 ## Death Rules (souls-like, softened)
 
@@ -415,6 +448,16 @@ Instanced group (or solo) content separate from the open world.
    Multiple Hollow tiers (Hollow I → Hollow V, etc.) give infinite scaling
    goals post-cap.
    Higher tiers require a "Hollow Key" (rare drop) to enter.
+
+**Every mob drops (design rule):** every enemy in a dungeon, trash included, can
+drop something worth stopping for.
+Today that is the flat global drop chance in `content/config.json`, which
+already satisfies the rule; whether dungeon enemies ever get drop tables of
+their own is open.
+A group that sprints to the last boss gives up most of the run's value,
+so the optimal way to play a dungeon is to play it.
+This is the direct counter to the speedrun loop in the anti-goal above, and it
+makes dungeon length a content decision rather than a tax.
 
 **Permadeath in dungeons:** death is still permanent.
 However, two softeners
