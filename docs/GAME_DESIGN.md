@@ -198,6 +198,92 @@ Every weapon is an **area of effect** with a shape, plus a stat type:
   etc.) that feeds whatever card you cast, and (2) it applies a **geometry
   modifier** that bends an ability's **range and width** (e.g. a melee swing reaches
   _further and wider_ — but weaker — when swung with a staff).
+  How that modifier composes with a card's own shape is pinned down in the next
+  section.
+
+The examples above are the weapon's _own_ swing.
+When a card is cast, the weapon does not replace the card's area, it bends it.
+
+### Spells define the area, weapons define the reach
+
+**Decided:** the card decides the _kind_ of area, the weapon decides how far and
+how wide it reaches.
+Daggers deal more damage on smaller areas, and two-hand weapons reach further and
+wider for less damage.
+
+A card cast composes the two in a fixed order:
+
+1. **The card picks the shape.**
+   `line`, `cone`, `arc` or `circle`, from the card's `shape`.
+   The weapon never changes the shape of a card cast.
+2. **The shape's table entry is the base area.**
+   `SW-064` gives each shape one base reach and one base half-angle (`circle`
+   has no angle, only a reach).
+   That is the card's area under a neutral weapon, and it is the only place a
+   card's geometry is stored.
+3. **The main-hand weapon scales the base.**
+   It carries a **reach modifier** and a **width modifier**, each a _relative_
+   factor where neutral leaves the card untouched.
+   Reach is the base reach times the reach modifier.
+   Half-angle is the base half-angle times the width modifier.
+   A relative factor is chosen over a flat addend because the base values differ
+   severalfold between shapes, so the same addend would mean something different
+   on a `line` than on an `arc`.
+4. **The result is what the client hit-tests.**
+   An angle never exceeds a full circle, which `coneHitsCircle` already clamps.
+
+Two edges follow from that order, and an implementer should not have to guess
+either:
+
+- A `circle` has no half-angle, so the width modifier does nothing to a `circle`
+  card.
+  A wide weapon widens a `circle` only through reach, which is its radius.
+- A character with no main-hand item equipped has a neutral weapon, not a
+  missing one: the card keeps its base area.
+
+**Reach and width are paid for in power, and the price is the weapon's stat
+line.**
+The weapon is already the stat carrier for every card you cast, so a weapon that
+reaches further or wider carries a smaller stat line, and a weapon that reaches
+less carries a larger one.
+The trade is therefore paid on every cast of every card at once, which is what
+makes the balance rule below hold per card rather than per weapon.
+
+| Weapon   | Reach modifier | Width modifier | Stat line |
+| -------- | -------------- | -------------- | --------- |
+| Dagger   | below neutral  | below neutral  | high      |
+| Two-hand | above neutral  | above neutral  | low       |
+
+The table gives directions only.
+**No modifier value exists yet, and none is set here.**
+
+#### What is not decided
+
+- **The modifiers do not exist.**
+  Nothing in `content/equipment.json`, its validator or `docs/BALANCE.md`
+  carries a reach or width modifier today.
+  Their values belong to `docs/BALANCE.md`, owned by `item-balancer`, and are
+  deliberately left empty until that is written.
+  The multiplicative form above is the structure, and BALANCE may revise it if
+  playtest shows a flat addend reads better.
+- **Weapons carry absolute geometry, which is a different kind of number.**
+  The four shipped weapons store a shape, a range and a width: cone/120/0.3,
+  arc/140/0.5, circle/280/1.8 and line/320/0.6.
+  Those are _absolute_ values in their own units, not relative factors, and
+  they do not share a unit with a card's half-angle in degrees.
+  They cannot be read as modifiers by relabelling, so what the four weapons
+  become under this model is a BALANCE decision.
+- **The bare swing keeps the weapon's own absolute geometry.**
+  A swing with no card has no card area to bend, so `SW-008` stands unchanged:
+  the weapon's own shape, range and width, falling back to the bare-handed
+  defaults.
+  Wiring the client to it is #117.
+  Whether a weapon ends up carrying both an absolute set for the swing and a
+  modifier set for cards, or one set from which the other is derived, is open.
+- **The power-vs-area validator rule is stated in absolute terms.**
+  It caps the stat line of any weapon whose `geometryWidth` is above 1.0 (see
+  `docs/BALANCE.md`).
+  It will need restating in modifier terms once the modifiers exist.
 
 ### PvP
 
@@ -224,6 +310,231 @@ Because the weapon trades **power for area** (skinny+strong vs wide+weak), it is
 built-in balance axis. **No single weapon may give both high damage and wide shape
 on the same card** — that would break the tradeoff. (Enforced by the
 `ability-balancer` skill.)
+
+### Casting is a different technique from attacking
+
+Today a spell and an attack differ in one way: `school` picks which stat scales
+the damage.
+Same key, same cursor aim, same four shapes, same cooldown, same MP.
+**Decided:** casting should _feel_ different.
+The shape of the answer is three kinds of card, and the rest of this section
+pins down how the second and third behave:
+
+- **Instant cards**, exactly as a card is today.
+- **Cast-time cards**, which commit the caster for a duration before they
+  resolve.
+- **A long-cast tier** of cast-time cards, whose payoff scales with how much the
+  caster commits.
+  The longer and more exposed the cast, the more it pays, up to a payoff that
+  can take most of a target's life in one release.
+
+**Every duration, every interrupt threshold and every damage figure in this
+section is a placeholder owned by the balancer, and none is set here.**
+Any length quoted below is an illustration of the shape, never a target.
+Whether a very long cast can be survived at all is something playtests will
+show, and the design does not promise it.
+
+#### Cast time is a per-card property
+
+- An **instant** card is exactly what a card is today: one press, the shape is
+  read at that moment, the damage lands in the same call.
+- A **cast-time** card carries a duration.
+  Pressing its key **commits** the character for that long, and the shape is read
+  when the cast **completes**, not when it starts.
+- A cast-time card commits once per press.
+  Held-key quick cast repeats instant cards only, otherwise a finished cast
+  would silently start the next one.
+- The duration is divided by the caster's `castingSpeed`, the stat that already
+  exists as "higher is faster" and that nothing reads today.
+  It is fixed at commit from the caster's stats at that moment.
+- This is a cast, not a channel: it resolves once, at the end.
+  Damage over a held duration is not part of this decision.
+
+#### The caster is committed and rooted
+
+- **Movement input is ignored, not a cancel.**
+  A stray click is routine in a click-to-move game, and a cancel on every click
+  would make a long cast unusable.
+  Ignored input is dropped, never queued, so nothing executes when the cast ends.
+- Leaving the cast is a separate, deliberate input: the **cancel**.
+  It costs what an interruption costs, which is the MP already paid (see below).
+- Aim stays live.
+  The caster cannot move but can turn, and the shape is read from the cursor at
+  completion, against where enemies are at completion.
+  A boss that moves during a long cast is still a target.
+- While casting there are no other cards, no basic swing and no second cast, and
+  equipment changes are refused.
+  Otherwise a long cast is a free bar to fill while spamming instants, or a
+  window to swap into a better weapon at the last second.
+
+#### What interrupts a cast
+
+**Decided: a hit interrupts a cast when the damage it deals is above a
+threshold.**
+Not any damage, and not only specific enemy abilities.
+A chip hit does not break a cast, and a real one does.
+
+- The comparison is on the damage the hit actually deals to the caster, after
+  mitigation, and it is strictly greater than: a hit that equals the threshold
+  does not break the cast.
+  A hit that is fully absorbed deals nothing and breaks nothing.
+- **The threshold scales with the card's level, and/or the skill level behind
+  it, rather than being a constant.**
+  That is the rule.
+  The curve, and which of those levels it reads, is a balance number and is not
+  set here.
+- Also ending a cast: the caster's own cancel, the caster's death, and a
+  disconnect.
+  Healing, buffs and an enemy dying do not.
+- The check is per hit, not a running total, so it reads as one number against
+  one hit.
+
+**The consequence is the point: a long cast is survivable through mitigation,
+not through luck.**
+Because only hits above the threshold break a cast, a protected caster is
+protected by their allies absorbing or preventing the big hits:
+
+- A tank who stands where the enemy chooses to hit, and takes the big hit
+  instead of the caster.
+- A ward or a shield on the caster that drops a big hit below the threshold.
+- A group that kills or controls the enemy that would deliver the big hit before
+  it lands.
+
+The small hits that get through are survivable by design, so the cast does not
+depend on nothing touching the caster.
+That is what makes the tank-protects-the-caster fantasy work mechanically and
+not just thematically: the group has something to do about each threat, and a
+failure is one a player can point at.
+It also gives an enemy's telegraphed cast, which already hits harder than its
+swing by design, a second job: a hit worth stopping is one that can break a cast.
+
+Protection is positional today.
+An idle enemy aggroes onto the closest living character in range (`SW-010`), and
+there is no threat table or taunt.
+Standing closer to the enemy than the caster is the tanking tool this feature has,
+and a dedicated one is not part of this decision.
+
+#### What a failed cast costs
+
+**Decided: MP is deducted up front, when the cast starts, and an interrupted
+cast still costs it.**
+There is no refund and no partial refund.
+
+- **MP is paid at the start.**
+  Pressing the key checks the MP and deducts it once, at that moment.
+- **An interrupted cast, a cancelled cast and a cast that ends in the caster's
+  death have all paid.**
+  Nothing is returned.
+- **A completed cast costs the card's MP**, which it has already paid, and
+  starts its cooldown as an instant card does.
+- Cooldown is not decided by the above.
+  The position here is that it starts on completion only, since a cooldown meters
+  successful output.
+  That position is the one part of this subsection the owner has not ruled on.
+
+This is consistent with `CON-040` as it stands, which deducts MP once, in one
+transaction, with no refund path for a cast that has been applied.
+What a cast time changes is that "paid" and "resolved" are no longer the same
+moment.
+`CON-040` fuses them: it checks MP, deducts it and applies the damage in one
+transaction, so a rejection anywhere rolls the MP back.
+A cast time puts a duration between the two, so for a cast-time card the check
+and the deduction happen at **commit**, atomic with creating the cast, and the
+damage at **release** deducts nothing.
+Payment lands at the start.
+A release the server rejects, for example a listed enemy in another zone, does
+not consume the cast.
+Instant cards keep `CON-040` verbatim, and amending it for cast-time cards
+belongs to the implementing story, not to this document.
+
+#### The long-cast payoff is a group mechanic
+
+The long-cast tier exists for a card with a long cast that, if it completes,
+takes most of its target's life, while the rest of the group keeps the caster
+alive for the whole duration.
+How long, and how much, is the balancer's to find.
+
+This is **Design Pillar 5 ("A game for friends")** on the combat side.
+Group quests are the lever in Social & Group Play that makes grouping attractive
+without making it mandatory, and a long cast is the same lever inside a fight: a
+moment that is strictly better with other people and never required.
+That holds only if three things stay true:
+
+- No zone, quest or boss requires a cast-time card, so a hand without one is
+  never locked out.
+- A solo player can still attempt a long cast, by clearing the adds or kiting
+  them out of aggro first.
+  It is hard alone and easier with company, which is the same shape as a group
+  quest's pace gap.
+- The dependency runs both ways.
+  The caster is nothing without the group's protection, and the protectors are
+  nothing without a caster whose payoff is worth guarding.
+  That gives a support or defensive build something to do in a fight that is not
+  dealing damage, which is the emergent-class idea applied to combat.
+
+It also answers the anti-goal above from the other end.
+A fight where one person's long cast depends on five other people is something to
+do _together_, in the middle of the content, not around it.
+
+The group needs to see it.
+Cast state is visible to nearby players, so the protectors can see who is
+casting and how long remains.
+
+#### Permadeath
+
+**Decided and accepted: a long cast near the end can cost a player their
+character, and that is part of the game.**
+Standing still through a long cast in a game where death is permanent is an
+enormous commitment, and that commitment is what the long-cast tier is.
+A cast interrupted near its end, by a hit that kills the rooted caster, loses the
+character and every second spent on the cast.
+This is a known cost of the souls-like frame, taken deliberately, and the design
+does not soften it.
+
+#### The server owns the cast
+
+**The server must own cast state; a client-side cast bar is cosmetic.**
+A client that reports "cast complete" is a client that one-shots bosses for free.
+The reasoning is the one that made `damageEnemy` derive the card from the
+caller's own equipped row instead of trusting a `cardDefId` (`SW-062`): the
+client may assert what it sees, never what it is owed.
+
+- **Commit** resolves the card from the caller's own equipped slot, checks and
+  deducts the MP, and records the start and end on the server's clock.
+- **Interruption** is evaluated where damage lands on a character, so the check
+  lives in the server's hit path.
+- **Release** is accepted only for a cast whose server-side end has passed and
+  that was not interrupted.
+  The client's timestamps are never consulted.
+- Cooldown is client-side today (`CON-040`), so this is the first server-side
+  clock on a player's own action.
+  Whether cooldown joins it is left to the specs.
+
+One exposure gets more expensive.
+`ARCH-003` has the client confirm which enemies a cast connected with and the
+server validate no geometry, an accepted exposure for a hit worth one card's
+damage.
+A long-cast payoff makes the same claim worth far more, so the story that
+implements this should look again at a server-side range check on the listed
+enemies.
+
+#### Deliberately unset
+
+None of these are decided, and none belong in this document.
+Each is the balancer's:
+
+- how long any cast takes, and the longest one allowed
+- how much damage a cast pays, how a long cast scales with its commitment, and how
+  it compares to the same time spent on instants
+- the interrupt threshold's curve against card or skill level, and how it relates
+  to enemy swing and telegraph damage
+- how much `castingSpeed` is worth against a long cast
+- how long a completed cast stays releasable before it lapses
+- which input is the cancel
+- whether a cast-time card can open a combo chain, and when its window starts
+
+They are balance numbers and belong in `docs/BALANCE.md` once the mechanism
+exists.
 
 ### Inventory vs deck
 
@@ -308,6 +619,10 @@ access, then buys insurance.
   Group quests are therefore always _optional_ content — never on the path
   through a zone, never holding a zone unlock behind them.
   "Playable solo" is about access; the XP gap is about pace.
+- **Long casts:** the same lever, inside a fight.
+  A cast-time card whose payoff depends on the group protecting the caster is
+  content that is strictly better with other people and never required (see
+  Combat & Mechanics → Casting is a different technique from attacking).
 
 ### Anti-goal: the dead-MMO loop
 
@@ -520,6 +835,12 @@ Permanent progress that survives every death — _access and cosmetics, never po
 - Exact Soul Ember drop rate and spawn sources (owned by item-balancer).
 - Concrete balance numbers (stat conversion rates, avoidance caps, XP curve, scaling
   curves, gear stat budgets, drop rates) — all pending playtest.
+- Weapon reach and width modifiers: the model is decided, the values do not
+  exist (see Combat & Mechanics → Spells define the area, weapons define the
+  reach).
+- Cast-time numbers: durations, damage payoff, the interrupt threshold's curve
+  against card or skill level, `castingSpeed` scaling and the release window are
+  unset (see Combat & Mechanics → Casting).
 - Equipment system: content pipeline + server tables + combat wiring now
   implemented (content/equipment.json → validated → seedItems →
   ItemDefinition/ItemInstance/EquippedItem tables; equipItem/unequipItem
