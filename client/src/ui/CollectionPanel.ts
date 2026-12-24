@@ -492,10 +492,13 @@ export class CollectionPanel {
     const color = RARITY_COLOR[rarity] ?? '#aaa';
     const type = cardTypeOf(def);
     const school = schoolOf(def);
+    // baseCooldown is an f32 column, so 1.6 arrives as 1.600000023841858.
+    // Authored cooldowns carry one decimal; round to that before showing it.
+    const cooldown = Math.round(def.baseCooldown * 10) / 10;
     return `<div class="sb-tooltip">
       <div class="sb-tooltip-title" style="color:${color}">${def.name}</div>
       <div>${rarity} · ${type} · ${school}</div>
-      <div>Power: ${def.basePower} · Cooldown: ${def.baseCooldown}s · MP: ${def.mpCost}</div>
+      <div>Power: ${def.basePower} · Cooldown: ${cooldown}s · MP: ${def.mpCost}</div>
       <div>Merge Lv: ${inst.mergeLevel} · Min Lv: ${def.minCharacterLevel}</div>
       ${
         canSpiritHandle(this._spiritLevel, rarityKeyOf(def))
