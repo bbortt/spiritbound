@@ -263,7 +263,7 @@ async function readStarterWeapon(char: TestCharacter): Promise<{
   return { instances, slotOrdinal: equipped[0]?.slot_ordinal };
 }
 
-/** Damage one bare right-click swing (cardDefId 0) takes off a fresh enemy. */
+/** Damage one bare right-click swing (hand slot -1) takes off a fresh enemy. */
 async function bareSwingDamage(char: TestCharacter): Promise<number> {
   await callReducer(char.token, 'spawn_enemy', {
     zoneId: 1,
@@ -280,7 +280,7 @@ async function bareSwingDamage(char: TestCharacter): Promise<number> {
 
   await callReducer(char.token, 'damage_enemy', {
     enemyId: enemy.enemy_id,
-    cardDefId: 0,
+    handSlot: -1,
   });
   const [after] = await sqlRows(
     char.token,

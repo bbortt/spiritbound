@@ -3,7 +3,7 @@ A cast naming a hand slot the caller has nothing equipped in is rejected, never 
 
 **Lens**: CON
 
-**Status**: planned
+**Status**: active
 
 **Description**
 `damageEnemy` called with an active slot index the caller has no
@@ -64,3 +64,9 @@ than a module panic.
 
 - [SW-062](SW-062-damage-enemy-identifies-the-card-by-the-callers-own-hand-slot.md)
 - [SW-063](SW-063-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md)
+
+## Changes
+
+- **2026-12-24** — Set active: implementation of STR-018 began.
+  The spec is authored, reviewed and approved, so it now generates a
+  traceable for the code written in this increment to anchor against.

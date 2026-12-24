@@ -121,7 +121,7 @@ async function farmUnequippableItem(char: TestCharacter, rounds = 40) {
     for (let hit = 0; hit < 8; hit++) {
       await callReducer(char.token, 'damage_enemy', {
         enemyId: enemy.enemy_id,
-        cardDefId: 1,
+        handSlot: 0,
       });
       const [check] = await sqlRows(
         char.token,

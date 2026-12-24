@@ -1803,109 +1803,148 @@ export const spawnEnemy = db.reducer(
   },
 );
 
+/** The hand-slot argument that means "no card — swing the equipped weapon". */
+const BARE_SWING_SLOT = -1;
+
+/**
+ * Walk the caller's own hand to the card definition behind an active slot:
+ * equipped_card row → card_instance → card_definition. Every miss — an index
+ * above the account spirit's active cap, an empty slot, an instance
+ * sacrificeCard deleted without clearing the row, a definition gone behind it —
+ * is a rejection, never a fall-back to the bare swing or another slot.
+ */
+function _castCard(ctx: any, char: any, handSlot: number) {
+  const spirit = ctx.db.personalSpirit.accountIdentity.find(ctx.sender);
+  if (!spirit) throw new SenderError('No spirit bonded');
+  if (handSlot < 0 || handSlot >= computeHandSlots(spirit.level).active)
+    throw new SenderError(`Hand slot ${handSlot} is outside the active hand`);
+
+  const row = [
+    ...ctx.db.equippedCard.by_character.filter(char.characterId),
+  ].find((e: any) => e.slotType.tag === 'active' && e.slotIndex === handSlot);
+  const card =
+    row && ctx.db.cardInstance.cardInstanceId.find(row.cardInstanceId);
+  const def = card && ctx.db.cardDefinition.cardDefId.find(card.cardDefId);
+  if (!def) throw new SenderError(`Nothing equipped in hand slot ${handSlot}`);
+  return def;
+}
+
 /**
  * damageEnemy — resolve a player-initiated hit against an enemy.
  * Client confirms the geometric connection locally (aim + weapon shape vs target
- * position) and tells the server which card (if any) it hit with; the server is
- * the sole authority on how much damage that becomes — cardDefId 0 means a bare
- * weapon swing (no card), matching cardDefinition's 1-based ids.
+ * position) and tells the server which of its own hand slots it cast from; the
+ * server derives the card from the caller's equipped_card row and is the sole
+ * authority on how much damage that becomes. Slot -1 is a bare weapon swing
+ * (no card). No argument can name a card definition.
  */
 export const damageEnemy = realizes(
   ArchTraceables.ARCH_003_CLIENT_CONFIRMS_HIT_GEOMETRY_SERVER_RESOLVES_DAMAGE,
-  realizes(
-    SwTraceables.SW_008_BARE_WEAPON_SWING_SUBSTITUTES_WEAPON_STATS_FOR_A_CARD,
-    db.reducer(
-      { enemyId: t.u64(), cardDefId: t.u32() },
-      (ctx, { enemyId, cardDefId }) => {
-        const char = activeCharacter(ctx);
-        if (!char) throw new SenderError('No active character');
+  concerns(
+    ConTraceables.CON_039_A_CAST_FROM_AN_UNEQUIPPED_HAND_SLOT_IS_REJECTED_NOT_IGNORED,
+    realizes(
+      [
+        SwTraceables.SW_008_BARE_WEAPON_SWING_SUBSTITUTES_WEAPON_STATS_FOR_A_CARD,
+        SwTraceables.SW_062_DAMAGE_ENEMY_IDENTIFIES_THE_CARD_BY_THE_CALLERS_OWN_HAND_SLOT,
+      ] as const,
+      db.reducer(
+        { enemyId: t.u64(), handSlot: t.i32() },
+        (ctx, { enemyId, handSlot }) => {
+          const char = activeCharacter(ctx);
+          if (!char) throw new SenderError('No active character');
 
-        const e = ctx.db.enemy.enemyId.find(enemyId);
-        if (!e || !e.alive) return;
-        if (e.zoneId !== char.zoneId)
-          throw new SenderError('Enemy not in same zone');
+          // Resolved before the enemy lookup: a cast from an empty slot is a
+          // desynchronised client, and must not hide behind the quiet return a
+          // dead or absent enemy gets.
+          const def =
+            handSlot === BARE_SWING_SLOT
+              ? null
+              : _castCard(ctx, char, handSlot);
 
-        // Dealing damage is combat, not just taking it — otherwise a ranged
-        // character outside an enemy's aggro range regenerates at full rate
-        // while killing it. Only the combat clock moves: HP's accrual window
-        // is pushed out by the gate reading this stamp, so re-basing
-        // lastHpRegenAt here would double-count. The stamped row replaces the
-        // local one, because _grantXp below writes from what it is handed.
-        const attacker = { ...char, lastCombatAt: ctx.timestamp };
-        ctx.db.character.characterId.update(attacker);
+          const e = ctx.db.enemy.enemyId.find(enemyId);
+          if (!e || !e.alive) return;
+          if (e.zoneId !== char.zoneId)
+            throw new SenderError('Enemy not in same zone');
 
-        const weapon = _findEquippedWeapon(ctx, attacker.characterId);
-        const weaponSchool = (weapon?.weaponSchool?.tag ?? 'physical') as
-          'physical' | 'magical';
-        const weaponWidth = weapon?.geometryWidth ?? 0.4;
-        const weaponRange = weapon?.geometryRange ?? 150;
-        const attackerStats = buildEffectiveStats(ctx, attacker);
+          // Dealing damage is combat, not just taking it — otherwise a ranged
+          // character outside an enemy's aggro range regenerates at full rate
+          // while killing it. Only the combat clock moves: HP's accrual window
+          // is pushed out by the gate reading this stamp, so re-basing
+          // lastHpRegenAt here would double-count. The stamped row replaces the
+          // local one, because _grantXp below writes from what it is handed.
+          const attacker = { ...char, lastCombatAt: ctx.timestamp };
+          ctx.db.character.characterId.update(attacker);
 
-        let cardBasePower: number;
-        let cardSchool: 'physical' | 'magical';
-        let cardBaseShape: 'cone' | 'line' | 'arc' | 'circle';
+          const weapon = _findEquippedWeapon(ctx, attacker.characterId);
+          const weaponSchool = (weapon?.weaponSchool?.tag ?? 'physical') as
+            'physical' | 'magical';
+          const weaponWidth = weapon?.geometryWidth ?? 0.4;
+          const weaponRange = weapon?.geometryRange ?? 150;
+          const attackerStats = buildEffectiveStats(ctx, attacker);
 
-        if (cardDefId !== 0) {
-          const def = ctx.db.cardDefinition.cardDefId.find(cardDefId);
-          if (!def) throw new SenderError('Card definition not found');
-          cardBasePower = def.basePower;
-          cardSchool = def.scalingSchool.tag as 'physical' | 'magical';
-          cardBaseShape = def.baseShape.tag as
-            'cone' | 'line' | 'arc' | 'circle';
-        } else {
-          // Bare weapon swing — no card. Feeds the weapon's own weaponDamage stat
-          // through the same scaling/mitigation pipeline as a card cast.
-          cardBasePower = attackerStats.weaponDamage;
-          cardSchool = weaponSchool;
-          cardBaseShape = (weapon?.geometryShape?.tag ?? 'cone') as
-            'cone' | 'line' | 'arc' | 'circle';
-        }
+          let cardBasePower: number;
+          let cardSchool: 'physical' | 'magical';
+          let cardBaseShape: 'cone' | 'line' | 'arc' | 'circle';
 
-        const result = resolveHit({
-          cardBasePower,
-          cardMergeLevel: 0,
-          cardSchool,
-          cardBaseShape,
-          characterLevel: attacker.level,
-          weaponSchool,
-          weaponWidth,
-          weaponRange,
-          attackerStats,
-          defenderStats: EMPTY_STAT_BLOCK, // enemies have no gear/stats yet
-          randomRoll: ctx.random(),
-        });
+          if (def) {
+            cardBasePower = def.basePower;
+            cardSchool = def.scalingSchool.tag as 'physical' | 'magical';
+            cardBaseShape = def.baseShape.tag as
+              'cone' | 'line' | 'arc' | 'circle';
+          } else {
+            // Bare weapon swing — no card. Feeds the weapon's own weaponDamage stat
+            // through the same scaling/mitigation pipeline as a card cast.
+            cardBasePower = attackerStats.weaponDamage;
+            cardSchool = weaponSchool;
+            cardBaseShape = (weapon?.geometryShape?.tag ?? 'cone') as
+              'cone' | 'line' | 'arc' | 'circle';
+          }
 
-        const newHp = e.currentHp - result.damage;
-        if (newHp <= 0) {
-          ctx.db.enemy.enemyId.update({ ...e, currentHp: 0, alive: false });
-          // Schedule respawn, at the configured delay
-          ctx.db.enemyRespawnSchedule.insert({
-            scheduledId: 0n,
-            scheduledAt: ScheduleAt.time(
-              ctx.timestamp.microsSinceUnixEpoch + ENEMY_RESPAWN_US,
-            ),
-            enemyId: e.enemyId,
+          const result = resolveHit({
+            cardBasePower,
+            cardMergeLevel: 0,
+            cardSchool,
+            cardBaseShape,
+            characterLevel: attacker.level,
+            weaponSchool,
+            weaponWidth,
+            weaponRange,
+            attackerStats,
+            defenderStats: EMPTY_STAT_BLOCK, // enemies have no gear/stats yet
+            randomRoll: ctx.random(),
           });
-          // Reward scales with the gap between the killer and what they killed:
-          // trivial mobs pay nothing, above-level mobs pay a capped bonus — and
-          // a killer who has out-levelled the enemy's whole zone earns nothing
-          // there at all, checked ahead of the curve rather than clamped after.
-          const killZone = ctx.db.zone.zoneId.find(e.zoneId);
-          const xp = computeKillXpReward(
-            CONFIG.xp.baseMonsterXp,
-            e.level,
-            attacker.level,
-            killZone?.maxLevel,
-            CONFIG.xp.levelDiffPenalty,
-          );
-          if (xp > 0) _grantXp(ctx, attacker, BigInt(xp));
-          // Independent drop rolls, level-gated + rarity-weighted (see BALANCE.md).
-          _dropCardFromEnemy(ctx, e, attacker);
-          _dropItemFromEnemy(ctx, e, attacker);
-        } else {
-          ctx.db.enemy.enemyId.update({ ...e, currentHp: newHp });
-        }
-      },
+
+          const newHp = e.currentHp - result.damage;
+          if (newHp <= 0) {
+            ctx.db.enemy.enemyId.update({ ...e, currentHp: 0, alive: false });
+            // Schedule respawn, at the configured delay
+            ctx.db.enemyRespawnSchedule.insert({
+              scheduledId: 0n,
+              scheduledAt: ScheduleAt.time(
+                ctx.timestamp.microsSinceUnixEpoch + ENEMY_RESPAWN_US,
+              ),
+              enemyId: e.enemyId,
+            });
+            // Reward scales with the gap between the killer and what they killed:
+            // trivial mobs pay nothing, above-level mobs pay a capped bonus — and
+            // a killer who has out-levelled the enemy's whole zone earns nothing
+            // there at all, checked ahead of the curve rather than clamped after.
+            const killZone = ctx.db.zone.zoneId.find(e.zoneId);
+            const xp = computeKillXpReward(
+              CONFIG.xp.baseMonsterXp,
+              e.level,
+              attacker.level,
+              killZone?.maxLevel,
+              CONFIG.xp.levelDiffPenalty,
+            );
+            if (xp > 0) _grantXp(ctx, attacker, BigInt(xp));
+            // Independent drop rolls, level-gated + rarity-weighted (see BALANCE.md).
+            _dropCardFromEnemy(ctx, e, attacker);
+            _dropItemFromEnemy(ctx, e, attacker);
+          } else {
+            ctx.db.enemy.enemyId.update({ ...e, currentHp: newHp });
+          }
+        },
+      ),
     ),
   ),
 );

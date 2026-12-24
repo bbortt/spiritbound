@@ -3,7 +3,7 @@ The client builds one cast controller per active hand slot from the subscribed e
 
 **Lens**: SW
 
-**Status**: planned
+**Status**: active
 
 **Description**
 `GameScene` holds a cast controller per occupied active hand slot rather
@@ -78,3 +78,9 @@ exclusion.
 - [SW-028](SW-028-equip-card-enforces-level-gate-and-hand-slot-cap-replacing-only-the-exact-slot.md)
 - [SW-062](SW-062-damage-enemy-identifies-the-card-by-the-callers-own-hand-slot.md)
 - [SW-064](SW-064-cast-geometry-is-derived-from-the-cards-shape-not-stored-per-card.md)
+
+## Changes
+
+- **2026-12-24** — Set active: implementation of STR-018 began.
+  The spec is authored, reviewed and approved, so it now generates a
+  traceable for the code written in this increment to anchor against.

@@ -171,7 +171,7 @@ export async function findEquippedCardInstanceId(
 
 /**
  * Kill enemies spawned at the character's own position, using the character's
- * already-equipped card (cast at cardDefId 1, ember-strike, granted on first
+ * already-equipped card (cast from hand slot 0, ember-strike, granted on first
  * life — see startLife in index.ts) to one-or-few-shot each one, until at
  * least one item drop appears at that position. Item drops are a probabilistic
  * ITEM_DROP_CHANCE (20%) roll per kill (see rules/drops.ts) — there is no
@@ -204,7 +204,7 @@ export async function farmItemDrop(
     for (let hit = 0; hit < 6; hit++) {
       await callReducer(char.token, 'damage_enemy', {
         enemyId: enemy.enemy_id,
-        cardDefId: 1,
+        handSlot: 0,
       });
       const [check] = await sqlRows(
         char.token,
@@ -258,7 +258,7 @@ export async function farmCardOfRarity(
     for (let hit = 0; hit < 6; hit++) {
       await callReducer(char.token, 'damage_enemy', {
         enemyId: enemy.enemy_id,
-        cardDefId: 1,
+        handSlot: 0,
       });
       const [check] = await sqlRows(
         char.token,

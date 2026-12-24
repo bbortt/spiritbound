@@ -435,7 +435,7 @@ effective maximum, never on a corpse).
 
 ## Bare weapon swing (no card)
 
-`spacetimedb/src/index.ts#damageEnemy` — `cardDefId: 0` means a bare weapon
+`spacetimedb/src/index.ts#damageEnemy` — hand slot `-1` means a bare weapon
 swing (right-click basic attack, no card cast).
 It's fed through the same
 `resolveHit` pipeline as a card cast, with `cardBasePower` set to the

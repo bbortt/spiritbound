@@ -3,7 +3,7 @@ damageEnemy identifies the cast card by the caller's own hand slot, never by a c
 
 **Lens**: SW
 
-**Status**: planned
+**Status**: active
 
 **Description**
 `damageEnemy` takes a hand slot index, not a `cardDefId`.
@@ -95,3 +95,9 @@ integration cases cover its failure branches end-to-end instead.
 - [SW-008](SW-008-bare-weapon-swing-substitutes-weapon-stats-for-a-card.md)
 - [SW-028](SW-028-equip-card-enforces-level-gate-and-hand-slot-cap-replacing-only-the-exact-slot.md)
 - [CON-039](CON-039-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)
+
+## Changes
+
+- **2026-12-24** — Set active: implementation of STR-018 began.
+  The spec is authored, reviewed and approved, so it now generates a
+  traceable for the code written in this increment to anchor against.
