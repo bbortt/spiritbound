@@ -175,6 +175,15 @@ it would be to keep one. And to not give it back.
 
 ---
 
+## Before the First Step
+
+Click the ground, and you walk to it.
+Right-click, and your weapon swings where the cursor points.
+The red circles are enemies — kill them, and they drop cards and gear.
+Stand over a drop and press F to take it before it fades.
+
+---
+
 ## Notes on the Revision
 
 ### What was compressed
@@ -213,6 +222,12 @@ The inversion, stated once and not explained.
 The first fall was the formed taking magic.
 The second is the formless taking souls.
 Same sin, other side of the bond.
+
+**Before the First Step — the controls.**
+Not verse, and not part of the poem: the four lines a player needs before the
+first life, placed after the last image so nothing in the song has to carry them.
+They are written to be lifted out whole — an NPC can say them verbatim later,
+when the prologue beat is gone.
 
 **Panel XIV — The Turn.**
 A variant of the refrain rather than a new stanza.

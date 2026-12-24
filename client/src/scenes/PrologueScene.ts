@@ -86,7 +86,7 @@ export class PrologueScene extends Phaser.Scene {
     this.input.keyboard?.on('keydown-ESC', () => this._finish());
     // Registering the Key is what makes the plugin drop browser auto-repeat for
     // the handler below (KeyboardPlugin.js:797 only computes `repeat` when a Key
-    // exists); without it a held SPACE walks all 30 beats in about a second and
+    // exists); without it a held SPACE walks every beat in about a second and
     // burns the once-per-account flag.
     this.input.keyboard?.addKey('SPACE');
     this.input.keyboard?.on('keydown-SPACE', () => this._advance());
