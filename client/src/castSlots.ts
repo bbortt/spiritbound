@@ -2,22 +2,8 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 import { realizes, SwTraceables } from '../../src/clew/traceables/clew';
-import { SHAPE_GEOMETRY, type CastShape } from './castGeometry';
+import { CAST_SHAPE_OF, SHAPE_GEOMETRY, type CastShape } from './castGeometry';
 import type { CardType, ShapeType } from './generated/types';
-
-/**
- * The module declares every enum variant in lower case, but the generated
- * client bindings arrive PascalCase — `{ tag: 'Active' }`, `{ tag: 'Cone' }` —
- * so the two ends of the wire spell the same variant differently. This map is
- * the single place that crossing happens, and `Record<ShapeType['tag'], …>`
- * makes a new variant a compile error rather than an `undefined` lookup.
- */
-const CAST_SHAPE_OF: Record<ShapeType['tag'], CastShape> = {
-  Cone: 'cone',
-  Line: 'line',
-  Arc: 'arc',
-  Circle: 'circle',
-};
 
 /** Phaser key names for active slots 0..9: the number row as it reads, 0 last. */
 export const SLOT_KEYS = [

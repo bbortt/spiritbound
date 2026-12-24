@@ -25,8 +25,8 @@ import { CharacterSheet } from '../ui/CharacterSheet';
 import { computeEffectiveStats } from '../effectiveStats';
 import { xpProgress } from '../levelCurve';
 import { enemyLevelColor } from '../enemyLevelBand';
-import { coneHitsCircle } from '../hitCone';
 import { shapeHitsCircle } from '../castGeometry';
+import { basicAttackGeometry, findMainHandDef } from '../weaponGeometry';
 import { buildCastDescriptors, type CastDescriptor } from '../castSlots';
 import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 import { computeHandSlots } from '../handSlots';
@@ -91,9 +91,7 @@ function _rarityTag(tag: unknown): string {
   return String((tag as any)?.tag ?? tag).match(/^(\w+)/)?.[1] ?? 'Common';
 }
 
-// Basic attack (right-click)
-const ATTACK_RANGE = 280;
-const ATTACK_HALF_ANG = (15 * Math.PI) / 180;
+// Basic attack (right-click); its shape and reach come from the equipped weapon
 const ATTACK_COOLDOWN = 500;
 
 // ── Map layout ────────────────────────────────────────────────────────────────
@@ -1464,6 +1462,25 @@ export class GameScene extends Phaser.Scene {
 
   // ── Combat ────────────────────────────────────────────────────────────────────
 
+  /**
+   * Read from the subscribed rows at swing time rather than cached: a swing is
+   * rare next to row arrivals, and a cache would need rebuilding on three tables
+   * (equipped item, item instance, item definition) that arrive in no fixed order.
+   */
+  private _basicAttackGeometry() {
+    const id = this.localCharacter?.characterId;
+    const weapon =
+      id === undefined
+        ? undefined
+        : findMainHandDef(
+            id,
+            this.localEquippedItem.values(),
+            (instId) => this.localItemInst.get(instId)?.itemDefId,
+            (defId) => this._itemDefs.get(defId),
+          );
+    return basicAttackGeometry(weapon);
+  }
+
   private _fireBasicAttack(worldX: number, worldY: number) {
     if (this.time.now - this.lastAttackTime < ATTACK_COOLDOWN) return;
     this.lastAttackTime = this.time.now;
@@ -1477,18 +1494,11 @@ export class GameScene extends Phaser.Scene {
 
     const nx = dx / dist;
     const ny = dy / dist;
-    const travelDist = Math.min(dist, ATTACK_RANGE);
+    const geo = this._basicAttackGeometry();
+    const travelDist = Math.min(dist, geo.range);
 
     this._muzzleFlash(ox, oy);
-    this._showConePreview(
-      ox,
-      oy,
-      nx,
-      ny,
-      ATTACK_RANGE,
-      ATTACK_HALF_ANG,
-      0xffffff,
-    );
+    this._showConePreview(ox, oy, nx, ny, geo.range, geo.halfAngle, 0xffffff);
 
     const proj = this.add.graphics();
     proj.fillStyle(0xffffaa, 1);
@@ -1513,16 +1523,16 @@ export class GameScene extends Phaser.Scene {
     for (const [, data] of this.dbEnemies) {
       if (!data.alive) continue;
       if (
-        coneHitsCircle(
+        shapeHitsCircle(
+          geo.shape,
           data.x,
           data.y,
           ox,
           oy,
           nx,
           ny,
-          ATTACK_RANGE,
-          ATTACK_HALF_ANG,
           ENEMY_R,
+          geo.range,
         )
       )
         hit.push(data);

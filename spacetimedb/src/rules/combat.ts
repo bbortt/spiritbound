@@ -69,8 +69,8 @@ export interface HitResult {
   damage: number;
   isCrit: boolean;
   glancingFraction: number; // 0 = clean hit; 0..MAX = partial reduction
-  effectiveRange: number; // final range after weapon modifier
-  effectiveWidth: number; // final width after weapon modifier
+  effectiveRange: number; // the weapon's range, unmodified; currently unread
+  effectiveWidth: number; // the weapon's width, unmodified; currently unread
 }
 
 // ─── Core functions ───────────────────────────────────────────────────────────
@@ -167,7 +167,10 @@ export const resolveHit = concerns(
         ),
       );
 
-      // ── 6. Weapon geometry bends range and width ──────────────────────────────
+      // ── 6. Weapon geometry is echoed, not applied ─────────────────────────────
+      // effectiveRange/effectiveWidth are the weapon's own values passed straight
+      // through. Nothing bends them and no caller reads them yet — damage above
+      // never sees geometry, and the client alone confirms who was hit.
       // Balance rule: wide weapons are weaker (lower attackBonus), so a wide+strong
       // weapon is impossible by item-balancer constraints — the geometry is the tradeoff.
       return {

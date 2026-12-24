@@ -3,8 +3,24 @@
 
 import { realizes, SwTraceables } from '../../src/clew/traceables/clew';
 import { coneHitsCircle } from './hitCone';
+import type { ShapeType } from './generated/types';
 
 export type CastShape = 'line' | 'cone' | 'arc' | 'circle';
+
+/**
+ * The module declares every enum variant in lower case, but the generated
+ * client bindings arrive PascalCase — `{ tag: 'Cone' }` — so the two ends of
+ * the wire spell the same variant differently. This map is the single place
+ * that crossing happens, for a card's shape and a weapon's alike, and
+ * `Record<ShapeType['tag'], …>` makes a variant added upstream a compile error
+ * rather than an `undefined` lookup.
+ */
+export const CAST_SHAPE_OF: Record<ShapeType['tag'], CastShape> = {
+  Cone: 'cone',
+  Line: 'line',
+  Arc: 'arc',
+  Circle: 'circle',
+};
 
 /**
  * Reach and width per card shape, anchored on Ember Strike's shipped cone.
@@ -30,6 +46,9 @@ export const SHAPE_GEOMETRY: Record<
  * coneHitsCircle: cos(π) is exactly -1 but the dot product for a target
  * directly behind lands just under it on a share of bearings, so the angle
  * test whiffs point-blank.
+ *
+ * `range` overrides the shape table's reach, for a basic attack whose reach
+ * comes from the weapon; the angle still comes from the table.
  */
 export const shapeHitsCircle = realizes(
   SwTraceables.SW_064_CAST_GEOMETRY_IS_DERIVED_FROM_THE_CARDS_SHAPE_NOT_STORED_PER_CARD,
@@ -42,8 +61,9 @@ export const shapeHitsCircle = realizes(
     nx: number,
     ny: number,
     targetRadius: number,
+    range: number = SHAPE_GEOMETRY[shape].range,
   ): boolean {
-    const { range, halfAngle } = SHAPE_GEOMETRY[shape];
+    const { halfAngle } = SHAPE_GEOMETRY[shape];
     if (halfAngle === null)
       return Math.hypot(ex - ox, ey - oy) <= range + targetRadius;
     return coneHitsCircle(
