@@ -1,0 +1,27 @@
+[Unit]
+Description=spiritbound database (SpacetimeDB standalone)
+After=network.target
+
+[Service]
+Type=simple
+User=spiritbound
+Group=spiritbound
+ExecStart=/srv/spiritbound/bin/spacetimedb-standalone start \
+  --listen-addr 127.0.0.1:3000 \
+  --data-dir /srv/spiritbound/data \
+  --jwt-priv-key-path /srv/spiritbound/secrets/jwt-priv.pem \
+  --jwt-pub-key-path /srv/spiritbound/secrets/jwt-pub.pem \
+  --page_pool_max_size 1073741824
+Restart=on-failure
+RestartSec=5
+
+# The database writes to its data directory and nowhere else.
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/spiritbound/data
+
+[Install]
+WantedBy=multi-user.target
