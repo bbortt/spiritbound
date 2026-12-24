@@ -20,6 +20,7 @@ import { callReducer, sqlRows, isServerUp } from './client';
 import {
   characterLevel,
   createTestCharacter,
+  SWINGS_PER_KILL,
   latestBy,
   raiseToLevel,
   type TestCharacter,
@@ -116,12 +117,12 @@ async function farmUnequippableItem(char: TestCharacter, rounds = 40) {
 
     // `spawnEnemy` hardcodes 100 maxHp and ignores its `level` argument for
     // combat stats — level only drives XP and drop eligibility — so this is
-    // the same handful of casts the level-2 farm in helpers.ts needs.
+    // the same swing budget the level-2 farm in helpers.ts needs.
     let killed = false;
-    for (let hit = 0; hit < 8; hit++) {
+    for (let hit = 0; hit < SWINGS_PER_KILL; hit++) {
       await callReducer(char.token, 'damage_enemy', {
-        enemyId: enemy.enemy_id,
-        handSlot: 0,
+        handSlot: -1,
+        enemyIds: [enemy.enemy_id],
       });
       const [check] = await sqlRows(
         char.token,
@@ -193,7 +194,7 @@ async function farmUnequippableItem(char: TestCharacter, rounds = 40) {
       `rounds (${unkilled} of them left the enemy alive) — with kills ` +
       'landing, equipment.json spreads minLevel across 1..10, so either the ' +
       'drop roll or the level curve has regressed; with kills failing, the ' +
-      "8-hit budget no longer matches spawnEnemy's maxHp",
+      "swing budget no longer matches spawnEnemy's maxHp",
   );
 }
 

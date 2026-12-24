@@ -279,8 +279,8 @@ async function bareSwingDamage(char: TestCharacter): Promise<number> {
   if (!enemy) throw new Error('bareSwingDamage: no enemy spawned');
 
   await callReducer(char.token, 'damage_enemy', {
-    enemyId: enemy.enemy_id,
     handSlot: -1,
+    enemyIds: [enemy.enemy_id],
   });
   const [after] = await sqlRows(
     char.token,

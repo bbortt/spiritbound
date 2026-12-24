@@ -1507,7 +1507,7 @@ export class GameScene extends Phaser.Scene {
       onComplete: () => proj.destroy(),
     });
 
-    let hitAny = false;
+    const hit: EnemyGfx[] = [];
     for (const [, data] of this.dbEnemies) {
       if (!data.alive) continue;
       if (
@@ -1522,18 +1522,25 @@ export class GameScene extends Phaser.Scene {
           ATTACK_HALF_ANG,
           ENEMY_R,
         )
-      ) {
-        // Hand slot -1 = bare weapon swing (no card) — server resolves real damage.
-        callReducer('damageEnemy', () =>
-          this.conn.reducers.damageEnemy({
-            enemyId: data.enemyId,
-            handSlot: -1,
-          }),
-        );
-        hitAny = true;
-      }
+      )
+        hit.push(data);
     }
-    if (hitAny) this.cameras.main.shake(100, 0.002);
+    // Hand slot -1 = bare weapon swing (no card) — server resolves real damage.
+    // Nothing connected means nothing to send: a swing costs no MP.
+    if (hit.length > 0) {
+      this._sendCast(-1, hit);
+      this.cameras.main.shake(100, 0.002);
+    }
+  }
+
+  /** One reducer call per cast — see damageEnemy: the server bills it once. */
+  private _sendCast(handSlot: number, hit: EnemyGfx[]) {
+    callReducer('damageEnemy', () =>
+      this.conn.reducers.damageEnemy({
+        handSlot,
+        enemyIds: hit.map((data) => data.enemyId),
+      }),
+    );
   }
 
   private _executeCast(d: CastDescriptor, nx: number, ny: number) {
@@ -1559,22 +1566,17 @@ export class GameScene extends Phaser.Scene {
       onComplete: () => proj.destroy(),
     });
 
-    let hitAny = false;
+    const hit: EnemyGfx[] = [];
     for (const [, data] of this.dbEnemies) {
       if (!data.alive) continue;
-      if (shapeHitsCircle(d.shape, data.x, data.y, ox, oy, nx, ny, ENEMY_R)) {
-        // The server derives the card from this slot; the client never names one.
-        callReducer('damageEnemy', () =>
-          this.conn.reducers.damageEnemy({
-            enemyId: data.enemyId,
-            handSlot: d.slotIndex,
-          }),
-        );
-        this._hitFlash(data, d.color);
-        hitAny = true;
-      }
+      if (shapeHitsCircle(d.shape, data.x, data.y, ox, oy, nx, ny, ENEMY_R))
+        hit.push(data);
     }
-    if (hitAny) this.cameras.main.shake(120, 0.003);
+    // One call per cast, empty list included: the server charges the card's MP
+    // for casting, not for connecting, and the client never names a card.
+    this._sendCast(d.slotIndex, hit);
+    for (const data of hit) this._hitFlash(data, d.color);
+    if (hit.length > 0) this.cameras.main.shake(120, 0.003);
   }
 
   private _hitFlash(data: EnemyGfx, color: number) {
