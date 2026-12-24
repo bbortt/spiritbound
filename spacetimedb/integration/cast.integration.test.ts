@@ -72,7 +72,10 @@ verifies(
         const enemyId = await spawnEnemyAt(char);
         const before = await enemyHp(char, enemyId);
 
-        await callReducer(char.token, 'damage_enemy', { enemyId, handSlot: 0 });
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 0,
+          enemyIds: [enemyId],
+        });
 
         expect(await enemyHp(char, enemyId)).toBeLessThan(before);
       }, 30_000);
@@ -83,8 +86,8 @@ verifies(
         const before = await enemyHp(char, enemyId);
 
         await callReducer(char.token, 'damage_enemy', {
-          enemyId,
           handSlot: -1,
+          enemyIds: [enemyId],
         });
 
         expect(await enemyHp(char, enemyId)).toBeLessThan(before);
@@ -96,7 +99,10 @@ verifies(
         const before = await enemyHp(char, enemyId);
 
         await expect(
-          callReducer(char.token, 'damage_enemy', { enemyId, cardDefId: 1 }),
+          callReducer(char.token, 'damage_enemy', {
+            enemyIds: [enemyId],
+            cardDefId: 1,
+          }),
         ).rejects.toThrow();
 
         expect(await enemyHp(char, enemyId)).toBe(before);
@@ -116,7 +122,10 @@ verifies(
 
         // A level-1 spirit has two active slots; only slot 0 is filled.
         await expect(
-          callReducer(char.token, 'damage_enemy', { enemyId, handSlot: 1 }),
+          callReducer(char.token, 'damage_enemy', {
+            handSlot: 1,
+            enemyIds: [enemyId],
+          }),
         ).rejects.toThrow(REJECTED);
 
         expect(await enemyHp(char, enemyId)).toBe(before);
@@ -128,10 +137,16 @@ verifies(
         const before = await enemyHp(char, enemyId);
 
         await expect(
-          callReducer(char.token, 'damage_enemy', { enemyId, handSlot: 7 }),
+          callReducer(char.token, 'damage_enemy', {
+            handSlot: 7,
+            enemyIds: [enemyId],
+          }),
         ).rejects.toThrow(REJECTED);
         await expect(
-          callReducer(char.token, 'damage_enemy', { enemyId, handSlot: -2 }),
+          callReducer(char.token, 'damage_enemy', {
+            handSlot: -2,
+            enemyIds: [enemyId],
+          }),
         ).rejects.toThrow(REJECTED);
 
         expect(await enemyHp(char, enemyId)).toBe(before);
@@ -155,10 +170,175 @@ verifies(
         expect(dangling).toHaveLength(1);
 
         await expect(
-          callReducer(char.token, 'damage_enemy', { enemyId, handSlot: 0 }),
+          callReducer(char.token, 'damage_enemy', {
+            handSlot: 0,
+            enemyIds: [enemyId],
+          }),
         ).rejects.toThrow(REJECTED);
 
         expect(await enemyHp(char, enemyId)).toBe(before);
+      }, 30_000);
+    });
+  },
+);
+
+async function characterMp(char: TestCharacter): Promise<number> {
+  const [row] = await sqlRows(
+    char.token,
+    `SELECT current_mp FROM character WHERE character_id = ${char.characterId}`,
+  );
+  return row.current_mp;
+}
+
+/** The instant MP has been paid up to, in microseconds (a one-element array on the wire). */
+async function mpPaidUpTo(char: TestCharacter): Promise<number> {
+  const [row] = await sqlRows(
+    char.token,
+    `SELECT last_mp_regen_at FROM character WHERE character_id = ${char.characterId}`,
+  );
+  return row.last_mp_regen_at[0];
+}
+
+/** The MP the starter card in slot 0 costs, read from the card's own row. */
+async function slotZeroCost(char: TestCharacter): Promise<number> {
+  const [row] = await sqlRows(
+    char.token,
+    `SELECT mp_cost FROM card_definition WHERE slug = 'ember-strike'`,
+  );
+  return row.mp_cost;
+}
+
+/**
+ * Casts at nothing until the pool cannot pay for another cast. An empty list
+ * is still a paid cast, so this drains MP without touching any enemy.
+ */
+async function drainBelowCost(char: TestCharacter, cost: number) {
+  while ((await characterMp(char)) >= cost)
+    await callReducer(char.token, 'damage_enemy', {
+      handSlot: 0,
+      enemyIds: [],
+    });
+}
+
+verifies(
+  ConTraceables.CON_040_A_CAST_THE_CALLER_CANNOT_PAY_FOR_IS_REJECTED_WHOLE_AND_ITS_MP_IS_DEDUCTED_WITH_ITS_DAMAGE,
+  () => {
+    describe('a cast is paid for once, in the transaction that deals its damage', () => {
+      it('a cast the caller cannot afford is rejected and changes nothing', async () => {
+        const char = await createTestCharacter('BrokeSpirit');
+        const cost = await slotZeroCost(char);
+        const enemyId = await spawnEnemyAt(char);
+        await drainBelowCost(char, cost);
+        const mpBefore = await characterMp(char);
+        const hpBefore = await enemyHp(char, enemyId);
+
+        await expect(
+          callReducer(char.token, 'damage_enemy', {
+            handSlot: 0,
+            enemyIds: [enemyId],
+          }),
+        ).rejects.toThrow(/Not enough MP/);
+
+        expect(await enemyHp(char, enemyId)).toBe(hpBefore);
+        expect(await characterMp(char)).toBe(mpBefore);
+      }, 60_000);
+
+      it('a paid cast lowers MP by exactly the cost and the enemy HP together', async () => {
+        const char = await createTestCharacter('PayingSpirit');
+        const cost = await slotZeroCost(char);
+        const enemyId = await spawnEnemyAt(char);
+        const mpBefore = await characterMp(char);
+        const hpBefore = await enemyHp(char, enemyId);
+
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 0,
+          enemyIds: [enemyId],
+        });
+
+        expect(await characterMp(char)).toBe(mpBefore - cost);
+        expect(await enemyHp(char, enemyId)).toBeLessThan(hpBefore);
+      }, 30_000);
+
+      it('a cast hitting several enemies is charged once', async () => {
+        const char = await createTestCharacter('ConeSpirit');
+        const cost = await slotZeroCost(char);
+        const ids = [
+          await spawnEnemyAt(char),
+          await spawnEnemyAt(char),
+          await spawnEnemyAt(char),
+        ];
+        const mpBefore = await characterMp(char);
+        const hpBefore = await Promise.all(ids.map((id) => enemyHp(char, id)));
+
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 0,
+          enemyIds: ids,
+        });
+
+        expect(await characterMp(char)).toBe(mpBefore - cost);
+        for (const [i, id] of ids.entries())
+          expect(await enemyHp(char, id)).toBeLessThan(hpBefore[i]);
+      }, 30_000);
+
+      it('naming one enemy many times buys neither extra hits nor extra charges', async () => {
+        const char = await createTestCharacter('EchoSpirit');
+        const cost = await slotZeroCost(char);
+        const enemyId = await spawnEnemyAt(char);
+        const mpBefore = await characterMp(char);
+        const hpBefore = await enemyHp(char, enemyId);
+
+        // Eight hits would kill a 100 HP enemy at any plausible card damage;
+        // one hit cannot.
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 0,
+          enemyIds: Array(8).fill(enemyId),
+        });
+
+        expect(await characterMp(char)).toBe(mpBefore - cost);
+        const hpAfter = await enemyHp(char, enemyId);
+        expect(hpAfter).toBeLessThan(hpBefore);
+        expect(hpAfter).toBeGreaterThan(0);
+      }, 30_000);
+
+      it('a cast that connects with nothing still costs the card, and hurts nobody', async () => {
+        const char = await createTestCharacter('WhiffSpirit');
+        const cost = await slotZeroCost(char);
+        const enemyId = await spawnEnemyAt(char);
+        const mpBefore = await characterMp(char);
+        const hpBefore = await enemyHp(char, enemyId);
+
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 0,
+          enemyIds: [],
+        });
+
+        expect(await characterMp(char)).toBe(mpBefore - cost);
+        expect(await enemyHp(char, enemyId)).toBe(hpBefore);
+      }, 30_000);
+
+      it('spending restamps the MP clock, so an idle stamp cannot refund the cast', async () => {
+        const char = await createTestCharacter('StaleStampSpirit');
+        const stampBefore = await mpPaidUpTo(char);
+
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 0,
+          enemyIds: [],
+        });
+
+        expect(await mpPaidUpTo(char)).toBeGreaterThan(stampBefore);
+      }, 30_000);
+
+      it('a bare swing costs no MP', async () => {
+        const char = await createTestCharacter('FreeSwingSpirit');
+        const enemyId = await spawnEnemyAt(char);
+        const mpBefore = await characterMp(char);
+
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: -1,
+          enemyIds: [enemyId],
+        });
+
+        expect(await characterMp(char)).toBe(mpBefore);
       }, 30_000);
     });
   },

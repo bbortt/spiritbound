@@ -486,6 +486,11 @@ note bottom of CardInstance
   client-trusted flat damage numbers. hand slot -1 in
   damageEnemy means a bare weapon swing (no card): its
   "cardBasePower" is the weapon's own weaponDamage stat.
+  One damageEnemy call is one cast: it takes the hand slot
+  plus the list of enemy ids the cast hit, charges the
+  card's mpCost once (rejecting the whole cast when
+  currentMp is short) and applies every hit in the same
+  transaction. A bare swing costs no MP.
 end note
 
 note bottom of ItemDefinition

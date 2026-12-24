@@ -6,7 +6,7 @@ damageEnemy identifies the cast card by the caller's own hand slot, never by a c
 **Status**: active
 
 **Description**
-`damageEnemy` takes a hand slot index, not a `cardDefId`.
+`damageEnemy` takes a hand slot index and the list of enemy ids the cast hit, not a `cardDefId`.
 For a slot
 index `>= 0` the reducer reads the caller's own `equipped_card` row at
 `(slotType: active, slotIndex)`, follows `cardInstanceId` to the
@@ -95,9 +95,14 @@ integration cases cover its failure branches end-to-end instead.
 - [SW-008](SW-008-bare-weapon-swing-substitutes-weapon-stats-for-a-card.md)
 - [SW-028](SW-028-equip-card-enforces-level-gate-and-hand-slot-cap-replacing-only-the-exact-slot.md)
 - [CON-039](CON-039-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)
+- [CON-040](CON-040-a-cast-the-caller-cannot-pay-for-is-rejected-whole-and-its-mp-is-deducted-with-its-damage.md)
 
 ## Changes
 
 - **2026-12-24** — Set active: implementation of STR-018 began.
   The spec is authored, reviewed and approved, so it now generates a
   traceable for the code written in this increment to anchor against.
+- **2026-12-24** — `damageEnemy` now takes the hand slot plus a list of enemy ids (`{ handSlot, enemyIds }`) instead of one enemy id per call.
+  The slot-to-card walk, the signed slot and the rejection rules described above are unchanged; only the number of enemies one call resolves changed, so that a cast is one call and its MP can be charged once
+  ([CON-040](CON-040-a-cast-the-caller-cannot-pay-for-is-rejected-whole-and-its-mp-is-deducted-with-its-damage.md)).
+  The generated bindings change signature again and are regenerated with this change.

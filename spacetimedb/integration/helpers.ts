@@ -29,6 +29,13 @@ import {
 const FARM_ENEMY_LEVEL = 2;
 
 /**
+ * Bare swings a farmed enemy is given before the helper moves on. Swings cost
+ * no MP, so unlike card casts they cannot run the pool dry mid-farm; the budget
+ * only has to outlast a 100 HP enemy at the starter dagger's damage.
+ */
+export const SWINGS_PER_KILL = 15;
+
+/**
  * `seedCards` assigns `cardDefId = index + 1` over content/cards.json, stable
  * and 1-based (see spacetimedb/src/index.ts#_doSeedCards) — reading the same
  * file here maps a dropped card's def id back to its rarity without needing
@@ -199,12 +206,13 @@ export async function farmItemDrop(
     );
     if (!enemy) continue;
 
-    // A single ember-strike hit does ~20-30 damage against an unmitigated
-    // 100 HP enemy; a handful of casts always finishes it off.
-    for (let hit = 0; hit < 6; hit++) {
+    // Bare swings (slot -1) cost no MP, so farming never runs the pool dry.
+    // The starter weapon's swing does less than a card cast, so the loop gets
+    // a generous cap.
+    for (let hit = 0; hit < SWINGS_PER_KILL; hit++) {
       await callReducer(char.token, 'damage_enemy', {
-        enemyId: enemy.enemy_id,
-        handSlot: 0,
+        handSlot: -1,
+        enemyIds: [enemy.enemy_id],
       });
       const [check] = await sqlRows(
         char.token,
@@ -255,10 +263,10 @@ export async function farmCardOfRarity(
     );
     if (!enemy) continue;
 
-    for (let hit = 0; hit < 6; hit++) {
+    for (let hit = 0; hit < SWINGS_PER_KILL; hit++) {
       await callReducer(char.token, 'damage_enemy', {
-        enemyId: enemy.enemy_id,
-        handSlot: 0,
+        handSlot: -1,
+        enemyIds: [enemy.enemy_id],
       });
       const [check] = await sqlRows(
         char.token,

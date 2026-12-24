@@ -11,6 +11,6 @@ import {
 } from 'spacetimedb';
 
 export default {
-  enemyId: __t.u64(),
   handSlot: __t.i32(),
+  enemyIds: __t.array(__t.u64()),
 };

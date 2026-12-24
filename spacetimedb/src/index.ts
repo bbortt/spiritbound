@@ -1830,12 +1830,16 @@ function _castCard(ctx: any, char: any, handSlot: number) {
 }
 
 /**
- * damageEnemy — resolve a player-initiated hit against an enemy.
+ * damageEnemy — resolve one player-initiated cast against the enemies it hit.
  * Client confirms the geometric connection locally (aim + weapon shape vs target
- * position) and tells the server which of its own hand slots it cast from; the
- * server derives the card from the caller's equipped_card row and is the sole
- * authority on how much damage that becomes. Slot -1 is a bare weapon swing
- * (no card). No argument can name a card definition.
+ * position) and tells the server which of its own hand slots it cast from and
+ * which enemies it connected with; the server derives the card from the
+ * caller's equipped_card row and is the sole authority on how much damage that
+ * becomes and what it costs. Slot -1 is a bare weapon swing (no card, no MP).
+ * No argument can name a card definition.
+ *
+ * One call is one cast, so the MP check, the single deduction and every hit
+ * share a transaction: a SenderError anywhere rolls the whole cast back.
  */
 export const damageEnemy = realizes(
   ArchTraceables.ARCH_003_CLIENT_CONFIRMS_HIT_GEOMETRY_SERVER_RESOLVES_DAMAGE,
@@ -1845,10 +1849,11 @@ export const damageEnemy = realizes(
       [
         SwTraceables.SW_008_BARE_WEAPON_SWING_SUBSTITUTES_WEAPON_STATS_FOR_A_CARD,
         SwTraceables.SW_062_DAMAGE_ENEMY_IDENTIFIES_THE_CARD_BY_THE_CALLERS_OWN_HAND_SLOT,
+        ConTraceables.CON_040_A_CAST_THE_CALLER_CANNOT_PAY_FOR_IS_REJECTED_WHOLE_AND_ITS_MP_IS_DEDUCTED_WITH_ITS_DAMAGE,
       ] as const,
       db.reducer(
-        { enemyId: t.u64(), handSlot: t.i32() },
-        (ctx, { enemyId, handSlot }) => {
+        { handSlot: t.i32(), enemyIds: t.array(t.u64()) },
+        (ctx, { handSlot, enemyIds }) => {
           const char = activeCharacter(ctx);
           if (!char) throw new SenderError('No active character');
 
@@ -1860,94 +1865,129 @@ export const damageEnemy = realizes(
               ? null
               : _castCard(ctx, char, handSlot);
 
-          const e = ctx.db.enemy.enemyId.find(enemyId);
-          if (!e || !e.alive) return;
-          if (e.zoneId !== char.zoneId)
-            throw new SenderError('Enemy not in same zone');
-
-          // Dealing damage is combat, not just taking it — otherwise a ranged
-          // character outside an enemy's aggro range regenerates at full rate
-          // while killing it. Only the combat clock moves: HP's accrual window
-          // is pushed out by the gate reading this stamp, so re-basing
-          // lastHpRegenAt here would double-count. The stamped row replaces the
-          // local one, because _grantXp below writes from what it is handed.
-          const attacker = { ...char, lastCombatAt: ctx.timestamp };
-          ctx.db.character.characterId.update(attacker);
-
-          const weapon = _findEquippedWeapon(ctx, attacker.characterId);
-          const weaponSchool = (weapon?.weaponSchool?.tag ?? 'physical') as
-            'physical' | 'magical';
-          const weaponWidth = weapon?.geometryWidth ?? 0.4;
-          const weaponRange = weapon?.geometryRange ?? 150;
-          const attackerStats = buildEffectiveStats(ctx, attacker);
-
-          let cardBasePower: number;
-          let cardSchool: 'physical' | 'magical';
-          let cardBaseShape: 'cone' | 'line' | 'arc' | 'circle';
-
-          if (def) {
-            cardBasePower = def.basePower;
-            cardSchool = def.scalingSchool.tag as 'physical' | 'magical';
-            cardBaseShape = def.baseShape.tag as
-              'cone' | 'line' | 'arc' | 'circle';
-          } else {
-            // Bare weapon swing — no card. Feeds the weapon's own weaponDamage stat
-            // through the same scaling/mitigation pipeline as a card cast.
-            cardBasePower = attackerStats.weaponDamage;
-            cardSchool = weaponSchool;
-            cardBaseShape = (weapon?.geometryShape?.tag ?? 'cone') as
-              'cone' | 'line' | 'arc' | 'circle';
-          }
-
-          const result = resolveHit({
-            cardBasePower,
-            cardMergeLevel: 0,
-            cardSchool,
-            cardBaseShape,
-            characterLevel: attacker.level,
-            weaponSchool,
-            weaponWidth,
-            weaponRange,
-            attackerStats,
-            defenderStats: EMPTY_STAT_BLOCK, // enemies have no gear/stats yet
-            randomRoll: ctx.random(),
-          });
-
-          const newHp = e.currentHp - result.damage;
-          if (newHp <= 0) {
-            ctx.db.enemy.enemyId.update({ ...e, currentHp: 0, alive: false });
-            // Schedule respawn, at the configured delay
-            ctx.db.enemyRespawnSchedule.insert({
-              scheduledId: 0n,
-              scheduledAt: ScheduleAt.time(
-                ctx.timestamp.microsSinceUnixEpoch + ENEMY_RESPAWN_US,
-              ),
-              enemyId: e.enemyId,
+          // Charged before any enemy is touched, so an unpayable cast changes
+          // nothing. Restamping lastMpRegenAt is part of spending: a character
+          // idle at full MP carries an hour-old stamp, and without the restamp
+          // the next tick would pay that whole window back as a refund.
+          if (def && def.mpCost > 0) {
+            if (char.currentMp < def.mpCost)
+              throw new SenderError(
+                `Not enough MP: ${def.name} costs ${def.mpCost}, have ${char.currentMp}`,
+              );
+            ctx.db.character.characterId.update({
+              ...char,
+              currentMp: char.currentMp - def.mpCost,
+              lastMpRegenAt: ctx.timestamp,
             });
-            // Reward scales with the gap between the killer and what they killed:
-            // trivial mobs pay nothing, above-level mobs pay a capped bonus — and
-            // a killer who has out-levelled the enemy's whole zone earns nothing
-            // there at all, checked ahead of the curve rather than clamped after.
-            const killZone = ctx.db.zone.zoneId.find(e.zoneId);
-            const xp = computeKillXpReward(
-              CONFIG.xp.baseMonsterXp,
-              e.level,
-              attacker.level,
-              killZone?.maxLevel,
-              CONFIG.xp.levelDiffPenalty,
-            );
-            if (xp > 0) _grantXp(ctx, attacker, BigInt(xp));
-            // Independent drop rolls, level-gated + rarity-weighted (see BALANCE.md).
-            _dropCardFromEnemy(ctx, e, attacker);
-            _dropItemFromEnemy(ctx, e, attacker);
-          } else {
-            ctx.db.enemy.enemyId.update({ ...e, currentHp: newHp });
           }
+
+          // A list naming one enemy many times would buy several hits for one
+          // cost, so each enemy is resolved once.
+          for (const enemyId of new Set(enemyIds))
+            _resolveCastHit(ctx, char.characterId, def, enemyId);
         },
       ),
     ),
   ),
 );
+
+/**
+ * One enemy's share of a cast: zone check, combat stamp, damage, and the kill
+ * rewards. Re-reads the caller's row each time because the cast's own MP
+ * deduction, and a level-up from an earlier kill in the same cast, have already
+ * rewritten it. A dead or absent enemy is a quiet skip — the ordinary race
+ * between a hit and a respawn — but the cast has still been paid for.
+ */
+function _resolveCastHit(
+  ctx: any,
+  characterId: bigint,
+  def: any,
+  enemyId: bigint,
+): void {
+  const char = ctx.db.character.characterId.find(characterId);
+  if (!char) return;
+  const e = ctx.db.enemy.enemyId.find(enemyId);
+  if (!e || !e.alive) return;
+  if (e.zoneId !== char.zoneId) throw new SenderError('Enemy not in same zone');
+
+  // Dealing damage is combat, not just taking it — otherwise a ranged
+  // character outside an enemy's aggro range regenerates at full rate
+  // while killing it. Only the combat clock moves: HP's accrual window
+  // is pushed out by the gate reading this stamp, so re-basing
+  // lastHpRegenAt here would double-count. The stamped row replaces the
+  // local one, because _grantXp below writes from what it is handed.
+  const attacker = { ...char, lastCombatAt: ctx.timestamp };
+  ctx.db.character.characterId.update(attacker);
+
+  const weapon = _findEquippedWeapon(ctx, attacker.characterId);
+  const weaponSchool = (weapon?.weaponSchool?.tag ?? 'physical') as
+    'physical' | 'magical';
+  const weaponWidth = weapon?.geometryWidth ?? 0.4;
+  const weaponRange = weapon?.geometryRange ?? 150;
+  const attackerStats = buildEffectiveStats(ctx, attacker);
+
+  let cardBasePower: number;
+  let cardSchool: 'physical' | 'magical';
+  let cardBaseShape: 'cone' | 'line' | 'arc' | 'circle';
+
+  if (def) {
+    cardBasePower = def.basePower;
+    cardSchool = def.scalingSchool.tag as 'physical' | 'magical';
+    cardBaseShape = def.baseShape.tag as 'cone' | 'line' | 'arc' | 'circle';
+  } else {
+    // Bare weapon swing — no card. Feeds the weapon's own weaponDamage stat
+    // through the same scaling/mitigation pipeline as a card cast.
+    cardBasePower = attackerStats.weaponDamage;
+    cardSchool = weaponSchool;
+    cardBaseShape = (weapon?.geometryShape?.tag ?? 'cone') as
+      'cone' | 'line' | 'arc' | 'circle';
+  }
+
+  const result = resolveHit({
+    cardBasePower,
+    cardMergeLevel: 0,
+    cardSchool,
+    cardBaseShape,
+    characterLevel: attacker.level,
+    weaponSchool,
+    weaponWidth,
+    weaponRange,
+    attackerStats,
+    defenderStats: EMPTY_STAT_BLOCK, // enemies have no gear/stats yet
+    randomRoll: ctx.random(),
+  });
+
+  const newHp = e.currentHp - result.damage;
+  if (newHp <= 0) {
+    ctx.db.enemy.enemyId.update({ ...e, currentHp: 0, alive: false });
+    // Schedule respawn, at the configured delay
+    ctx.db.enemyRespawnSchedule.insert({
+      scheduledId: 0n,
+      scheduledAt: ScheduleAt.time(
+        ctx.timestamp.microsSinceUnixEpoch + ENEMY_RESPAWN_US,
+      ),
+      enemyId: e.enemyId,
+    });
+    // Reward scales with the gap between the killer and what they killed:
+    // trivial mobs pay nothing, above-level mobs pay a capped bonus — and
+    // a killer who has out-levelled the enemy's whole zone earns nothing
+    // there at all, checked ahead of the curve rather than clamped after.
+    const killZone = ctx.db.zone.zoneId.find(e.zoneId);
+    const xp = computeKillXpReward(
+      CONFIG.xp.baseMonsterXp,
+      e.level,
+      attacker.level,
+      killZone?.maxLevel,
+      CONFIG.xp.levelDiffPenalty,
+    );
+    if (xp > 0) _grantXp(ctx, attacker, BigInt(xp));
+    // Independent drop rolls, level-gated + rarity-weighted (see BALANCE.md).
+    _dropCardFromEnemy(ctx, e, attacker);
+    _dropItemFromEnemy(ctx, e, attacker);
+  } else {
+    ctx.db.enemy.enemyId.update({ ...e, currentHp: newHp });
+  }
+}
 
 /**
  * How far above the enemy's own level a definition may still be eligible.
