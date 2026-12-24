@@ -255,6 +255,7 @@ package "Runtime (instances)" <<Frame>> {
     race_id : u32 {FK}
     level : u32
     xp : u64
+    marks : u64                      ' this life's money: earned from kills, ZEROED on death
     zone_id : u32 {FK}
     pos_x : f32
     pos_y : f32

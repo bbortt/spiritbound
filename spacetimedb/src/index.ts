@@ -50,6 +50,7 @@ import {
   type CardForRetention,
 } from './rules/death';
 import { computeKillXpReward } from './rules/leveling';
+import { computeKillMarks } from './rules/currency';
 
 import { resolveHit, resolveHeal } from './rules/combat';
 import { EMPTY_STAT_BLOCK, type StatBlock } from './types';
@@ -284,15 +285,18 @@ const itemDefinition = table(
 // ACCOUNT-LEVEL TABLES  (survive permadeath)
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const accountProgress = table(
-  { name: 'account_progress', public: true },
-  {
-    accountIdentity: t.identity().primaryKey(),
-    totalXpAllLives: t.u64(),
-    tutorialCompleted: t.bool(),
-    prologueSeen: t.bool(),
-    unlockedMilestoneIds: t.array(t.u32()),
-  },
+const accountProgress = concerns(
+  ConTraceables.CON_041_MARKS_LIVE_ON_THE_CHARACTER_ROW_AND_NEVER_ON_ACCOUNT_PROGRESS,
+  table(
+    { name: 'account_progress', public: true },
+    {
+      accountIdentity: t.identity().primaryKey(),
+      totalXpAllLives: t.u64(),
+      tutorialCompleted: t.bool(),
+      prologueSeen: t.bool(),
+      unlockedMilestoneIds: t.array(t.u32()),
+    },
+  ),
 );
 
 const personalSpirit = table(
@@ -326,42 +330,49 @@ const cardInstance = table(
 // CHARACTER-LEVEL TABLES  (lost on permadeath)
 // ═══════════════════════════════════════════════════════════════════════════════
 
-const character = table(
-  {
-    name: 'character',
-    public: true,
-    indexes: [
-      {
-        accessor: 'by_account',
-        algorithm: 'btree',
-        columns: ['accountIdentity'],
-      },
-      { accessor: 'by_zone', algorithm: 'btree', columns: ['zoneId'] },
-    ],
-  },
-  {
-    characterId: t.u64().primaryKey().autoInc(),
-    accountIdentity: t.identity(),
-    level: t.u32(),
-    xp: t.u64(),
-    zoneId: t.u32(),
-    posX: t.f32(),
-    posY: t.f32(),
-    currentHp: t.i32(),
-    currentMp: t.i32(),
-    alive: t.bool(),
-    createdAt: t.timestamp(),
-    diedAt: t.option(t.timestamp()),
-    lastLevelUpAt: t.option(t.timestamp()), // client watches this to trigger the level-up effect
-    // The out-of-combat gate's clock: stamped by damage dealt or taken. Unset
-    // means "has never fought", which counts as out of combat.
-    lastCombatAt: t.option(t.timestamp()),
-    // How far each resource's regeneration has been paid up to. Separate
-    // because the two rates pay for different spans of time, and because HP's
-    // accrual is gated while MP's is not.
-    lastHpRegenAt: t.timestamp(),
-    lastMpRegenAt: t.timestamp(),
-  },
+const character = concerns(
+  ConTraceables.CON_041_MARKS_LIVE_ON_THE_CHARACTER_ROW_AND_NEVER_ON_ACCOUNT_PROGRESS,
+  table(
+    {
+      name: 'character',
+      public: true,
+      indexes: [
+        {
+          accessor: 'by_account',
+          algorithm: 'btree',
+          columns: ['accountIdentity'],
+        },
+        { accessor: 'by_zone', algorithm: 'btree', columns: ['zoneId'] },
+      ],
+    },
+    {
+      characterId: t.u64().primaryKey().autoInc(),
+      accountIdentity: t.identity(),
+      level: t.u32(),
+      xp: t.u64(),
+      // The life's money. Character-owned like the gear it buys, so it is
+      // created at zero with every life and destroyed with the character it
+      // was carried by — there is deliberately no account-level copy.
+      marks: t.u64(),
+      zoneId: t.u32(),
+      posX: t.f32(),
+      posY: t.f32(),
+      currentHp: t.i32(),
+      currentMp: t.i32(),
+      alive: t.bool(),
+      createdAt: t.timestamp(),
+      diedAt: t.option(t.timestamp()),
+      lastLevelUpAt: t.option(t.timestamp()), // client watches this to trigger the level-up effect
+      // The out-of-combat gate's clock: stamped by damage dealt or taken. Unset
+      // means "has never fought", which counts as out of combat.
+      lastCombatAt: t.option(t.timestamp()),
+      // How far each resource's regeneration has been paid up to. Separate
+      // because the two rates pay for different spans of time, and because HP's
+      // accrual is gated while MP's is not.
+      lastHpRegenAt: t.timestamp(),
+      lastMpRegenAt: t.timestamp(),
+    },
+  ),
 );
 
 const equippedCard = table(
@@ -1103,6 +1114,26 @@ const _grantXp = realizes(
   ),
 );
 
+/**
+ * Add marks to a character — the per-life currency, earned from kills and
+ * destroyed with the character that carried it. Reads the row back rather
+ * than taking one as a parameter: the XP grant in the same kill path has
+ * already rewritten the row, so the caller's copy is stale by the time this
+ * runs and writing from it would undo the level it just granted.
+ */
+const _grantMarks = realizes(
+  SwTraceables.SW_065_A_KILL_THAT_PAYS_XP_ALSO_PAYS_MARKS,
+  function _grantMarks(ctx: any, characterId: bigint, amount: bigint): void {
+    if (amount <= 0n) return;
+    const row = ctx.db.character.characterId.find(characterId);
+    if (!row) return;
+    ctx.db.character.characterId.update({
+      ...row,
+      marks: row.marks + amount,
+    });
+  },
+);
+
 /** Zone-1 enemies are level 2 — see docs/BALANCE.md for the zone/level table. */
 const ZONE_1_ENEMY_LEVEL = concerns(
   SysTraceables.SYS_011_XP_AND_DROP_ELIGIBILITY_SCALE_WITH_THE_ENEMYS_OWN_LEVEL,
@@ -1256,6 +1287,7 @@ export const startLife = realizes(
   [
     SwTraceables.SW_053_STARTLIFE_COMPUTES_THE_START_ZONE_FROM_TUTORIAL_COMPLETION_NOT_CALLER_INPUT,
     SwTraceables.SW_056_EVERY_LIFE_STARTS_WITH_THE_STARTER_WEAPON_EQUIPPED,
+    SwTraceables.SW_066_DEATH_DESTROYS_THE_MARKS_A_CHARACTER_CARRIED_AND_THE_NEXT_LIFE_STARTS_AT_ZERO,
     ConTraceables.CON_035_A_GRADUATED_ACCOUNT_STARTS_BELOW_ITS_START_ZONES_MAX_LEVEL,
   ] as const,
   db.reducer({ spiritName: t.string() }, (ctx, { spiritName }) => {
@@ -1300,6 +1332,9 @@ export const startLife = realizes(
       accountIdentity: ctx.sender,
       level: startLevel,
       xp: 0n,
+      // A new life is poor by construction: the previous character's marks
+      // died with it and nothing carries them across (see _handleDeath).
+      marks: 0n,
       zoneId: startZoneId,
       posX: 480, // tile (10,8) — first enemy spawn area, grass
       posY: 432,
@@ -1426,6 +1461,7 @@ const _handleDeath = concerns(
   realizes(
     [
       SwTraceables.SW_026_DEATH_ALWAYS_DESTROYS_GEAR_AND_A_SPIRITLESS_ACCOUNT_LOSES_EVERY_CARD,
+      SwTraceables.SW_066_DEATH_DESTROYS_THE_MARKS_A_CHARACTER_CARRIED_AND_THE_NEXT_LIFE_STARTS_AT_ZERO,
       ConTraceables.CON_033_TUTORIAL_COMPLETION_STAMPS_ON_DEATH_ONCE_THE_CHARACTERS_ZONE_APPROPRIATE_MAX_LEVEL_WAS_REACHED,
     ] as const,
     function _handleDeath(ctx: any, char: any): void {
@@ -1433,6 +1469,10 @@ const _handleDeath = concerns(
         ...char,
         alive: false,
         currentHp: 0,
+        // Money is the body's, so it dies here with everything else the body
+        // was carrying. The dead row keeps no balance: what was lost is what
+        // the living row no longer has, and the next life starts at zero.
+        marks: 0n,
         diedAt: ctx.timestamp,
       });
 
@@ -1981,6 +2021,14 @@ function _resolveCastHit(
       CONFIG.xp.levelDiffPenalty,
     );
     if (xp > 0) _grantXp(ctx, attacker, BigInt(xp));
+    // Money drops with the kill and dies with whoever is carrying it when
+    // they do. The rate is an operator dial; the eligibility is XP's own, so
+    // a kill that paid no XP pays no marks either.
+    _grantMarks(
+      ctx,
+      attacker.characterId,
+      BigInt(computeKillMarks(CONFIG.currency.marksPerKill, xp)),
+    );
     // Independent drop rolls, level-gated + rarity-weighted (see BALANCE.md).
     _dropCardFromEnemy(ctx, e, attacker);
     _dropItemFromEnemy(ctx, e, attacker);

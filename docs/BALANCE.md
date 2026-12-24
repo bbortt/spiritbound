@@ -346,6 +346,35 @@ feature depends on: the level curve (`ARCH-006`) and `computeXpReward` plus
 its config block (`ARCH-011`), which the client needs to render the floating
 reward number now that the enemy row no longer carries it.
 
+## Marks (currency)
+
+Marks are the per-life money: earned from kills, held on the `character`
+row, and destroyed with it, so a new life starts at zero (`SW-066`,
+`CON-041`).
+Nothing in the game spends them yet — the first pass exists so the number is
+earned, visible, and losable, not because a rate has been derived.
+
+`damageEnemy`'s kill path calls
+`computeKillMarks(config.currency.marksPerKill, xp)` (`rules/currency.ts`)
+and adds the result through the server's `_grantMarks` helper.
+
+| `config.json` key       | Value |
+| ----------------------- | ----: |
+| `currency.marksPerKill` |     5 |
+
+**This is a first pass, not a tuned number.**
+
+- 5 marks per kill is a working drop, chosen so the loop runs: there is no
+  vendor, no trade, and no sink yet, so there is nothing to price against.
+- A kill pays marks only when it also pays XP, so zone mastery (`SW-050`)
+  and the level-gap falloff gate the money exactly as they gate XP.
+- The rate is flat per kill and does not scale with enemy level or rarity —
+  the same "every enemy pays the same" placeholder `baseMonsterXp` carries,
+  for the same reason.
+- `currency.marksPerKill` is validated as a non-negative integer: it is
+  written straight into a `u64` column, so a fractional rate would throw
+  mid-kill rather than round.
+
 ## Spirit rarity ceiling
 
 `rules/death.ts` — `computeRarityCeiling(spiritLevel)`.

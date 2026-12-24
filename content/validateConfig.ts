@@ -169,6 +169,13 @@ export const ConfigSchema = concerns(
       baseMonsterXp: positive,
       levelDiffPenalty: LevelDiffPenaltySchema,
     }),
+    // Marks are written to a u64 column, so a fractional or negative rate
+    // would not be a balance choice but a BigInt conversion that throws
+    // mid-kill. Zero is allowed and means "kills stop paying", which is an
+    // operator's call to make.
+    currency: z.object({
+      marksPerKill: z.number().int().min(0),
+    }),
     drops: z.object({
       despawnSeconds: positive,
       pickupRangePx: positive,

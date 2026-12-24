@@ -129,6 +129,55 @@ export async function createTestCharacter(
   return { ...identity, characterId: char.character_id, x, y };
 }
 
+/**
+ * A character's marks — the per-life currency column (u64, read over SQL as
+ * whatever numeric form SpacetimeDB chose, hence Number()).
+ */
+export async function characterMarks(char: TestCharacter): Promise<number> {
+  const [row] = await sqlRows(
+    char.token,
+    `SELECT marks FROM character WHERE character_id = ${char.characterId}`,
+  );
+  if (!row) throw new Error(`characterMarks: no character ${char.characterId}`);
+  return Number(row.marks);
+}
+
+/**
+ * Spawn one farm enemy on the character's own tile and swing it dead — the
+ * smallest unit of "a kill that really happened", for tests that need the
+ * kill's rewards (XP, marks) rather than a particular drop. Same spawn level
+ * and swing budget as farmItemDrop above, for the same reasons.
+ */
+export async function killOneEnemy(char: TestCharacter): Promise<number> {
+  await callReducer(char.token, 'spawn_enemy', {
+    zoneId: 1,
+    x: char.x,
+    y: char.y,
+    level: FARM_ENEMY_LEVEL,
+  });
+  const enemy = latestBy(
+    await sqlRows(
+      char.token,
+      `SELECT enemy_id FROM enemy WHERE pos_x = ${char.x} AND pos_y = ${char.y} AND alive = true`,
+    ),
+    'enemy_id',
+  );
+  if (!enemy) throw new Error('killOneEnemy: spawn produced no enemy');
+
+  for (let hit = 0; hit < SWINGS_PER_KILL; hit++) {
+    await callReducer(char.token, 'damage_enemy', {
+      handSlot: -1,
+      enemyIds: [enemy.enemy_id],
+    });
+    const [check] = await sqlRows(
+      char.token,
+      `SELECT alive FROM enemy WHERE enemy_id = ${enemy.enemy_id}`,
+    );
+    if (!check || !check.alive) return enemy.enemy_id;
+  }
+  throw new Error('killOneEnemy: enemy survived the whole swing budget');
+}
+
 /** A character's current level, read straight off the row. */
 export async function characterLevel(char: TestCharacter): Promise<number> {
   const [row] = await sqlRows(
