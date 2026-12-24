@@ -281,10 +281,24 @@ until you pass `--delete-data=always` (the `=` is required; the flag takes an
 optional value, so the spaced form eats the database name instead), which destroys every character in the
 database.
 
-Scheduled work is the trap worth knowing in advance: `db.init` runs **once per
-database**, so a schedule added after the database exists never starts.
-Making it start means republishing with a wipe.
-If the alpha's characters are meant to survive, land anything scheduled —
-notably the spawn director,
-[#97](https://github.com/bbortt/spiritbound/issues/97) — before the first
-playtest rather than after it.
+Adding a timer is **not** such a change, although it reads like one.
+`db.init` really does run once per database, so a schedule seeded only there
+would never start on a database that already exists — regen shipped that way
+and sat dead until its row was inserted by hand.
+That is why `_ensureRepeatingSchedules` runs from `clientConnected` instead,
+inserting each repeating schedule's row whenever its table is empty.
+A schedule added to the module later therefore starts by itself, as long as it
+is registered there and not only in `init`.
+
+Measured against v2.18.0 rather than assumed.
+A database holding seeded rows took a republish that added a new scheduled
+table, with no `--delete-data`, and reported `Updated database`.
+Every existing row survived, and the new schedule's row was in place
+afterwards.
+
+So the spawn director ([#97](https://github.com/bbortt/spiritbound/issues/97))
+and anything else scheduled can land after the first playtest without costing
+anyone their character.
+What forces a wipe is a schema change that cannot be applied to rows that
+already exist — altering or dropping a populated column — not new tables and
+not new schedules.
