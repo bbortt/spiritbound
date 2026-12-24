@@ -1,7 +1,7 @@
 **Title**
 Every equipped active card is castable from its own hand slot, and the server identifies the card by that slot
 
-**Status**: planned
+**Status**: active
 
 **Business Value**
 The Hand is already described as "currently-castable active cards"

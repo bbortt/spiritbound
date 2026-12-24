@@ -26,6 +26,9 @@ import { computeEffectiveStats } from '../effectiveStats';
 import { xpProgress } from '../levelCurve';
 import { enemyLevelColor } from '../enemyLevelBand';
 import { coneHitsCircle } from '../hitCone';
+import { shapeHitsCircle } from '../castGeometry';
+import { buildCastDescriptors, type CastDescriptor } from '../castSlots';
+import { computeHandSlots } from '../handSlots';
 import { nextTutorialHint, type HintTrigger } from '../tutorialHints';
 import {
   classifyKillXp,
@@ -92,10 +95,6 @@ const ATTACK_RANGE = 280;
 const ATTACK_HALF_ANG = (15 * Math.PI) / 180;
 const ATTACK_COOLDOWN = 500;
 
-// Card 1 — Ember Strike geometry (fixed; actual power values come from DB)
-const EMBER_RANGE = 320;
-const EMBER_HALF_ANG = (30 * Math.PI) / 180;
-
 // ── Map layout ────────────────────────────────────────────────────────────────
 
 const ZONE = buildEntryZone();
@@ -141,7 +140,6 @@ type CastCfg = {
   getPlayerPos: () => { x: number; y: number };
   isAlive: () => boolean;
   hasMp: () => boolean;
-  spendMp: () => void;
   onFire: (nx: number, ny: number) => void;
 };
 
@@ -153,6 +151,17 @@ class CastController {
   private readonly cfg: CastCfg;
   private readonly indicatorGfx: Phaser.GameObjects.Graphics;
   private readonly overlayGfx: Phaser.GameObjects.Graphics;
+  private readonly onKeyDown = () => {
+    if (this.holding || !this.cfg.isAlive()) return;
+    this.holding = true;
+  };
+  private readonly onKeyUp = () => {
+    if (!this.holding) return;
+    this.holding = false;
+    this.indicatorGfx.clear();
+    this._tryFire();
+  };
+  private readonly onEsc = () => this.cancelIfHolding();
 
   constructor(scene: Phaser.Scene, cfg: CastCfg) {
     this.scene = scene;
@@ -168,8 +177,14 @@ class CastController {
     this.indicatorGfx.clear();
   }
 
-  setCooldown(ms: number): void {
-    this.cfg.cooldown = ms;
+  /** Unbind the keys and drop the graphics; the set is rebuilt when the hand changes. */
+  destroy() {
+    const kb = this.scene.input.keyboard!;
+    kb.off(`keydown-${this.cfg.key}`, this.onKeyDown);
+    kb.off(`keyup-${this.cfg.key}`, this.onKeyUp);
+    kb.off('keydown-ESC', this.onEsc);
+    this.indicatorGfx.destroy();
+    this.overlayGfx.destroy();
   }
 
   update() {
@@ -219,19 +234,9 @@ class CastController {
   private _bindKeys() {
     const kb = this.scene.input.keyboard!;
 
-    kb.on(`keydown-${this.cfg.key}`, () => {
-      if (this.holding || !this.cfg.isAlive()) return;
-      this.holding = true;
-    });
-
-    kb.on(`keyup-${this.cfg.key}`, () => {
-      if (!this.holding) return;
-      this.holding = false;
-      this.indicatorGfx.clear();
-      this._tryFire();
-    });
-
-    kb.on('keydown-ESC', () => this.cancelIfHolding());
+    kb.on(`keydown-${this.cfg.key}`, this.onKeyDown);
+    kb.on(`keyup-${this.cfg.key}`, this.onKeyUp);
+    kb.on('keydown-ESC', this.onEsc);
   }
 
   private _tryFire() {
@@ -246,7 +251,6 @@ class CastController {
     const dy = ptr.worldY - y;
     const dist = Math.sqrt(dx * dx + dy * dy);
     if (dist === 0) return;
-    this.cfg.spendMp();
     this.cooldownEnd = now + this.cfg.cooldown;
     this.cfg.onFire(dx / dist, dy / dist);
   }
@@ -272,12 +276,17 @@ export class GameScene extends Phaser.Scene {
 
   private lastAttackTime = 0;
 
-  private emberCast!: CastController;
-  private emberDef: CardDefinition | null = null;
-  private emberMpCost = 10; // default; overwritten when card_definition row arrives
+  // One controller per occupied active hand slot, keyed by slot index. `sig`
+  // lets a rebuild keep a slot's controller (and its running cooldown) when
+  // nothing about it changed.
+  private casts = new Map<
+    number,
+    { sig: string; desc: CastDescriptor; ctrl: CastController }
+  >();
   private slot1X = 0;
   private slot1Y = 0;
-  private slot1Label!: Phaser.GameObjects.Text;
+  private slotArt!: Phaser.GameObjects.Graphics;
+  private slotLabels: Phaser.GameObjects.Text[] = [];
 
   private hudBars!: Phaser.GameObjects.Graphics;
   private hpText!: Phaser.GameObjects.Text;
@@ -362,14 +371,14 @@ export class GameScene extends Phaser.Scene {
     this.moveLine = this.add.graphics().setDepth(0);
     this.facingLine = this.add.graphics().setDepth(2);
 
-    // ── HUD (must run before _createCasts so slot1X/Y are set) ───────────────
+    // ── HUD (must run before _rebuildCasts so slot1X/Y are set) ──────────────
     this._createHud();
 
     // ── Death overlay (hidden by default) ────────────────────────────────────
     this._createDeathOverlay();
 
     // ── Cast controllers ──────────────────────────────────────────────────────
-    this._createCasts();
+    this._rebuildCasts();
 
     // ── Input ─────────────────────────────────────────────────────────────────
     this._setupInput();
@@ -447,27 +456,32 @@ export class GameScene extends Phaser.Scene {
       this.localCardInst.set(row.cardInstanceId, row);
       this.collectionPanel.onCardInsert(row);
       this.spiritPanel.onCardInsert(row);
+      this._rebuildCasts();
     });
     this.conn.db.cardInstance.onUpdate?.((_ctx, old, row) => {
       this.localCardInst.set(row.cardInstanceId, row);
       this.collectionPanel.onCardUpdate(old, row);
       this.spiritPanel.onCardUpdate(old, row);
+      this._rebuildCasts();
     });
     this.conn.db.cardInstance.onDelete((_ctx, row) => {
       this.localCardInst.delete(row.cardInstanceId);
       this.collectionPanel.onCardDelete(row);
       this.spiritPanel.onCardDelete(row);
+      this._rebuildCasts();
     });
 
     this.conn.db.equippedCard.onInsert((_ctx, row) => {
       this.localEquipped.set(row.equippedCardId, row);
       this.collectionPanel.onEquippedInsert(row);
       this.spiritPanel.onEquippedInsert(row);
+      this._rebuildCasts();
     });
     this.conn.db.equippedCard.onDelete((_ctx, row) => {
       this.localEquipped.delete(row.equippedCardId);
       this.collectionPanel.onEquippedDelete(row);
       this.spiritPanel.onEquippedDelete(row);
+      this._rebuildCasts();
     });
 
     // ── CollectionPanel / SpiritPanel ─────────────────────────────────────────
@@ -605,7 +619,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this._updateHud();
-    this.emberCast.update();
+    for (const { ctrl } of this.casts.values()) ctrl.update();
     this._updateEnemyMovement(delta);
     this._updateCastTelegraphs();
     this._updateProximity();
@@ -672,6 +686,7 @@ export class GameScene extends Phaser.Scene {
       this._updateHud();
       this.characterSheet?.setCharacter(row);
       this.inventoryPanel?.setCharacterLevel(row.level);
+      this._rebuildCasts();
     } else if (row.zoneId === (this.localCharacter?.zoneId ?? 1)) {
       this._addOtherPlayer(row);
     }
@@ -731,6 +746,7 @@ export class GameScene extends Phaser.Scene {
     if (this._isLocal(row.accountIdentity)) {
       this.localCharacter = null;
       this._updateHud();
+      this._rebuildCasts();
     } else {
       const g = this.otherCircles.get(row.characterId);
       if (g) {
@@ -760,6 +776,7 @@ export class GameScene extends Phaser.Scene {
     this.spiritPanel?.setSpiritLevel(row.level);
     this.spiritPanel?.setSpiritName(row.name);
     this.characterSheet?.setSpiritLevel(row.level);
+    this._rebuildCasts();
   }
 
   // ── Enemy table callbacks ──────────────────────────────────────────────────────
@@ -999,12 +1016,7 @@ export class GameScene extends Phaser.Scene {
     this._cardDefs.set(row.cardDefId, row);
     this.collectionPanel?.onCardDefInsert(row);
     this.spiritPanel?.onCardDefInsert(row);
-    if (row.slug === 'ember-strike') {
-      this.emberDef = row;
-      this.emberMpCost = row.mpCost;
-      this.emberCast.setCooldown(row.baseCooldown * 1000);
-      this.slot1Label?.setText(row.name);
-    }
+    this._rebuildCasts();
   }
 
   private _onItemDefRow(row: ItemDefinition) {
@@ -1015,25 +1027,75 @@ export class GameScene extends Phaser.Scene {
 
   // ── Cast controllers ──────────────────────────────────────────────────────────
 
-  private _createCasts() {
-    this.emberCast = new CastController(this, {
-      key: 'ONE',
-      range: EMBER_RANGE,
-      halfAngle: EMBER_HALF_ANG,
-      indicatorColor: 0xff7700,
-      cooldown: 1200, // default until card_definition row arrives
-      mpCost: this.emberMpCost,
-      slotX: this.slot1X,
-      slotY: this.slot1Y,
-      getPlayerPos: () => ({ x: this.playerCircle.x, y: this.playerCircle.y }),
-      isAlive: () => !!this.localCharacter?.alive,
-      // Both read the subscribed server row. The client used to keep its own
-      // MP counter, spending and regenerating it locally, which is why the bar
-      // snapped back on reconnect — currentMp is the server's number and the
-      // only one that survives.
-      hasMp: () => (this.localCharacter?.currentMp ?? 0) >= this.emberMpCost,
-      spendMp: () => {},
-      onFire: (nx, ny) => this._executeEmberStrike(nx, ny),
+  private _cancelCasts() {
+    for (const { ctrl } of this.casts.values()) ctrl.cancelIfHolding();
+  }
+
+  /**
+   * Reconcile the controllers and the HUD slots with the subscribed rows.
+   * Called on every row arrival a slot resolves through, since subscriptions
+   * do not deliver in dependency order; a slot whose definition is still in
+   * flight simply binds nothing until the next call.
+   */
+  private _rebuildCasts() {
+    if (!this.slotArt) return;
+    const char = this.localCharacter;
+    const activeCap = this.localSpirit
+      ? computeHandSlots(this.localSpirit.level).active
+      : 0;
+    const descs = char
+      ? buildCastDescriptors(
+          char.characterId,
+          activeCap,
+          this.localEquipped.values(),
+          (id) => this.localCardInst.get(id)?.cardDefId,
+          (id) => this._cardDefs.get(id),
+        )
+      : [];
+
+    const wanted = new Map(descs.map((d) => [d.slotIndex, d] as const));
+    for (const [slot, cur] of this.casts) {
+      const next = wanted.get(slot);
+      if (next && JSON.stringify(next) === cur.sig) continue;
+      cur.ctrl.destroy();
+      this.casts.delete(slot);
+    }
+    for (const d of descs) {
+      if (this.casts.has(d.slotIndex)) continue;
+      const ctrl = new CastController(this, {
+        key: d.key,
+        range: d.range,
+        halfAngle: d.halfAngle,
+        indicatorColor: d.color,
+        cooldown: d.cooldownMs,
+        mpCost: d.mpCost,
+        slotX: this.slot1X + d.slotIndex * (CARD_SW + CARD_GAP),
+        slotY: this.slot1Y,
+        getPlayerPos: () => ({
+          x: this.playerCircle.x,
+          y: this.playerCircle.y,
+        }),
+        isAlive: () => !!this.localCharacter?.alive,
+        // Gate on the subscribed server row: the client keeps no MP counter of
+        // its own, because currentMp is the number that survives a reconnect.
+        hasMp: () => (this.localCharacter?.currentMp ?? 0) >= d.mpCost,
+        onFire: (nx, ny) => this._executeCast(d, nx, ny),
+      });
+      this.casts.set(d.slotIndex, { sig: JSON.stringify(d), desc: d, ctrl });
+    }
+
+    this.slotArt.clear();
+    this.slotLabels.forEach((label, i) => {
+      const desc = this.casts.get(i)?.desc;
+      label.setText(desc?.name ?? '');
+      if (!desc) return;
+      this.slotArt.fillStyle(desc.color, 0.45);
+      this.slotArt.fillRect(
+        this.slot1X + i * (CARD_SW + CARD_GAP) + 2,
+        this.slot1Y + 2,
+        CARD_SW - 4,
+        CARD_SH - 4,
+      );
     });
   }
 
@@ -1046,7 +1108,7 @@ export class GameScene extends Phaser.Scene {
       if (pointer.rightButtonDown()) return;
       if (!this.localCharacter?.alive) return;
 
-      this.emberCast.cancelIfHolding();
+      this._cancelCasts();
 
       let dest = this._resolveClickTarget(pointer.worldX, pointer.worldY);
       dest = this._clampWalkable(dest.x, dest.y);
@@ -1461,11 +1523,11 @@ export class GameScene extends Phaser.Scene {
           ENEMY_R,
         )
       ) {
-        // cardDefId 0 = bare weapon swing (no card) — server resolves real damage.
+        // Hand slot -1 = bare weapon swing (no card) — server resolves real damage.
         callReducer('damageEnemy', () =>
           this.conn.reducers.damageEnemy({
             enemyId: data.enemyId,
-            cardDefId: 0,
+            handSlot: -1,
           }),
         );
         hitAny = true;
@@ -1474,23 +1536,15 @@ export class GameScene extends Phaser.Scene {
     if (hitAny) this.cameras.main.shake(100, 0.002);
   }
 
-  private _executeEmberStrike(nx: number, ny: number) {
+  private _executeCast(d: CastDescriptor, nx: number, ny: number) {
     const ox = this.playerCircle.x;
     const oy = this.playerCircle.y;
 
     this._muzzleFlash(ox, oy);
-    this._showConePreview(
-      ox,
-      oy,
-      nx,
-      ny,
-      EMBER_RANGE,
-      EMBER_HALF_ANG,
-      0xff7700,
-    );
+    this._showConePreview(ox, oy, nx, ny, d.range, d.halfAngle, d.color);
 
     const proj = this.add.graphics();
-    proj.fillStyle(0xff7700, 1);
+    proj.fillStyle(d.color, 1);
     proj.fillCircle(0, 0, 7);
     proj.setPosition(ox, oy);
     proj.setDepth(3);
@@ -1498,9 +1552,9 @@ export class GameScene extends Phaser.Scene {
     // Resolved at cast time, for the same reason the basic attack is.
     this.tweens.add({
       targets: proj,
-      x: ox + nx * EMBER_RANGE,
-      y: oy + ny * EMBER_RANGE,
-      duration: (EMBER_RANGE / 400) * 1000,
+      x: ox + nx * d.range,
+      y: oy + ny * d.range,
+      duration: (d.range / 400) * 1000,
       ease: 'Linear',
       onComplete: () => proj.destroy(),
     });
@@ -1508,37 +1562,24 @@ export class GameScene extends Phaser.Scene {
     let hitAny = false;
     for (const [, data] of this.dbEnemies) {
       if (!data.alive) continue;
-      if (
-        coneHitsCircle(
-          data.x,
-          data.y,
-          ox,
-          oy,
-          nx,
-          ny,
-          EMBER_RANGE,
-          EMBER_HALF_ANG,
-          ENEMY_R,
-        )
-      ) {
-        if (this.emberDef) {
-          callReducer('damageEnemy', () =>
-            this.conn.reducers.damageEnemy({
-              enemyId: data.enemyId,
-              cardDefId: this.emberDef!.cardDefId,
-            }),
-          );
-        }
-        this._emberBurnFlash(data);
+      if (shapeHitsCircle(d.shape, data.x, data.y, ox, oy, nx, ny, ENEMY_R)) {
+        // The server derives the card from this slot; the client never names one.
+        callReducer('damageEnemy', () =>
+          this.conn.reducers.damageEnemy({
+            enemyId: data.enemyId,
+            handSlot: d.slotIndex,
+          }),
+        );
+        this._hitFlash(data, d.color);
         hitAny = true;
       }
     }
     if (hitAny) this.cameras.main.shake(120, 0.003);
   }
 
-  private _emberBurnFlash(data: EnemyGfx) {
+  private _hitFlash(data: EnemyGfx, color: number) {
     const flash = this.add.graphics();
-    flash.fillStyle(0xff6600, 0.7);
+    flash.fillStyle(color, 0.7);
     flash.fillCircle(0, 0, ENEMY_R + 6);
     flash.setPosition(data.x, data.y);
     flash.setDepth(1.5);
@@ -1901,7 +1942,7 @@ export class GameScene extends Phaser.Scene {
 
   private _showDeathOverlay(survived: string[] = [], lost: string[] = []) {
     this.isDead = true;
-    this.emberCast.cancelIfHolding();
+    this._cancelCasts();
     this.moveLine.clear();
     this.collectionPanel.close();
     this.spiritPanel.close();
@@ -2038,20 +2079,25 @@ export class GameScene extends Phaser.Scene {
       g.strokeRect(px + i * (CARD_SW + CARD_GAP), passiveY, CARD_SW, CARD_SH);
     }
 
-    const art = this.add.graphics().setScrollFactor(0).setDepth(10);
-    art.fillStyle(0xc43a08, 1);
-    art.fillRect(ax + 2, activeY + 2, CARD_SW - 4, CARD_SH - 4);
-
-    this.slot1Label = this.add
-      .text(ax + CARD_SW / 2, activeY + CARD_SH / 2, 'Ember\nStrike', {
-        fontSize: '9px',
-        color: '#ffffff',
-        fontFamily: 'monospace',
-        align: 'center',
-      })
-      .setOrigin(0.5)
-      .setScrollFactor(0)
-      .setDepth(11);
+    this.slotArt = this.add.graphics().setScrollFactor(0).setDepth(10);
+    this.slotLabels = Array.from({ length: activeCount }, (_, i) =>
+      this.add
+        .text(
+          ax + i * (CARD_SW + CARD_GAP) + CARD_SW / 2,
+          activeY + CARD_SH / 2,
+          '',
+          {
+            fontSize: '9px',
+            color: '#ffffff',
+            fontFamily: 'monospace',
+            align: 'center',
+            wordWrap: { width: CARD_SW - 4 },
+          },
+        )
+        .setOrigin(0.5)
+        .setScrollFactor(0)
+        .setDepth(11),
+    );
   }
 
   // ── HUD update ────────────────────────────────────────────────────────────────

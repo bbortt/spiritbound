@@ -12,5 +12,5 @@ import {
 
 export default {
   enemyId: __t.u64(),
-  cardDefId: __t.u32(),
+  handSlot: __t.i32(),
 };

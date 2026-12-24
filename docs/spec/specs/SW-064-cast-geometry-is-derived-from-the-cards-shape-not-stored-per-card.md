@@ -3,7 +3,7 @@ Cast geometry is derived from the card's shape through one table, not stored per
 
 **Lens**: SW
 
-**Status**: planned
+**Status**: active
 
 **Description**
 A card's cast range and half-angle come from its `shape` — one entry per
@@ -93,3 +93,9 @@ spec rejects.
 - [ARCH-003](ARCH-003-client-confirms-hit-geometry-server-resolves-damage.md)
 - [CON-009](CON-009-main-hand-items-require-full-weapon-geometry-everything-else-forbids-it.md)
 - [SW-063](SW-063-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md)
+
+## Changes
+
+- **2026-12-24** — Set active: implementation of STR-018 began.
+  The spec is authored, reviewed and approved, so it now generates a
+  traceable for the code written in this increment to anchor against.

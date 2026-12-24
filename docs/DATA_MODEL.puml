@@ -483,7 +483,7 @@ note bottom of CardInstance
   IMPLEMENTED: damageEnemy/applyDamage (index.ts) call
   rules/combat.ts#resolveHit with real effectiveStats on
   both sides (index.ts#buildEffectiveStats) — no more
-  client-trusted flat damage numbers. cardDefId 0 in
+  client-trusted flat damage numbers. hand slot -1 in
   damageEnemy means a bare weapon swing (no card): its
   "cardBasePower" is the weapon's own weaponDamage stat.
 end note
