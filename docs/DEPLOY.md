@@ -131,8 +131,29 @@ reverse proxy below is what should be exposed.
 `--page_pool_max_size` defaults to 8 GiB, which is more than a Pi has — the
 value above caps it at 1 GiB and must stay a multiple of 64 KiB.
 
-Run it as a systemd unit so it comes back after a reboot, with
-`Restart=on-failure` and the command above as `ExecStart`.
+The repository ships that command as a systemd unit,
+`deploy/spiritbound-db.service`, so the database comes back after a reboot.
+It runs as its own `spiritbound` user, which owns the data directory and the keys and nothing else.
+The unit can write only to `/srv/spiritbound/data`.
+
+On the build machine, from the checkout:
+
+```sh
+scp deploy/spiritbound-db.service pi@raspberrypi.local:/tmp/
+```
+
+On the Pi:
+
+```sh
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin spiritbound
+sudo chown -R spiritbound: /srv/spiritbound/data /srv/spiritbound/secrets
+sudo install -m 644 /tmp/spiritbound-db.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now spiritbound-db
+```
+
+From then on the keys are readable only with `sudo`, so back them up that way.
+`journalctl -u spiritbound-db` shows why it will not start; a permission error there is the unit's sandbox, and `ReadWritePaths` is where to widen it.
 
 ## Publish the module
 
@@ -208,9 +229,37 @@ mixed content.
 So the client and the database both need TLS, which is the main reason to put
 them behind one origin.
 Caddy obtains a certificate automatically when ports 80 and 443 reach it from
-the internet; behind a Cloudflare tunnel the certificate is the edge's and
-Caddy can serve plain HTTP locally.
-Which of those to use is [#91](https://github.com/bbortt/spiritbound/issues/91).
+the internet, and a port-forward on the home router provides exactly that
+([#91](https://github.com/bbortt/spiritbound/issues/91)).
+
+## Reach it from the internet
+
+The alpha is reachable through a port-forward on the home router and a dynamic DNS hostname.
+Forward TCP 80 and 443 to the Pi.
+Caddy needs 80 as well as 443, because it uses it to obtain and renew the certificate.
+If the router's WAN address differs from what a "what is my IP" site reports, the ISP shares one address between customers and no port-forward can work.
+
+A home IP changes, so something has to keep the hostname's A record pointing at it.
+Many routers can do this themselves for the common providers; use that when yours can, because it needs nothing on the Pi.
+Otherwise run `ddclient`, which Raspberry Pi OS packages (`sudo apt install ddclient`).
+Its configuration is `/etc/ddclient.conf`, readable by root only because it holds the provider's credentials:
+
+```text
+daemon=300
+protocol=<provider>
+login=<provider-specific>
+password=<provider-specific>
+play.example.com
+```
+
+`daemon=300` refreshes every five minutes.
+Everything in angle brackets is the provider's, so take it from their documentation.
+Find the IP through a web lookup rather than the Pi's own interface, which holds the LAN address behind the router.
+That directive differs between `ddclient` versions, so take it from `man ddclient` on the host.
+
+Only 80 and 443 should ever be forwarded, never 3000.
+The database stays on `127.0.0.1` through the `--listen-addr` flag above, so the reverse proxy is the only public surface.
+Anything else this Pi runs must stay unreachable from the internet the same way.
 
 ## Redeploy
 
