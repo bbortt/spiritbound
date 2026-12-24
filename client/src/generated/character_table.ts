@@ -15,6 +15,7 @@ export default __t.row({
   accountIdentity: __t.identity().name('account_identity'),
   level: __t.u32(),
   xp: __t.u64(),
+  marks: __t.u64(),
   zoneId: __t.u32().name('zone_id'),
   posX: __t.f32().name('pos_x'),
   posY: __t.f32().name('pos_y'),

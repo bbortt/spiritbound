@@ -29,6 +29,9 @@
       "higherLevelBonusCap": 1.5
     }
   },
+  "currency": {
+    "marksPerKill": 5
+  },
   "drops": {
     "despawnSeconds": 60,
     "pickupRangePx": 80

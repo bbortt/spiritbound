@@ -15,10 +15,13 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { callReducer, sqlRows, isServerUp } from './client';
 import {
   createTestCharacter,
+  characterMarks,
   findEquippedCardInstanceId,
+  killOneEnemy,
   latestBy,
   type TestCharacter,
 } from './helpers';
+import configJson from '../../content/config.json';
 import {
   verifies,
   SwTraceables,
@@ -62,6 +65,27 @@ async function enemyHp(char: TestCharacter, enemyId: number): Promise<number> {
 
 /** Every rejection must be the reducer's own SenderError, not a module panic. */
 const REJECTED = /outside the active hand|Nothing equipped/;
+
+verifies(SwTraceables.SW_065_A_KILL_THAT_PAYS_XP_ALSO_PAYS_MARKS, () => {
+  describe('marks drop with the kill', () => {
+    it('a kill that pays XP pays currency.marksPerKill to the killer', async () => {
+      const char = await createTestCharacter('MarksSpirit');
+      const before = await characterMarks(char);
+      expect(before, 'a first life starts with nothing').toBe(0);
+
+      const enemyId = await killOneEnemy(char);
+
+      const [enemy] = await sqlRows(
+        char.token,
+        `SELECT alive FROM enemy WHERE enemy_id = ${enemyId}`,
+      );
+      expect(enemy?.alive, 'the kill must actually have happened').toBe(false);
+
+      const after = await characterMarks(char);
+      expect(after - before).toBe(configJson.currency.marksPerKill);
+    }, 60_000);
+  });
+});
 
 verifies(
   SwTraceables.SW_062_DAMAGE_ENEMY_IDENTIFIES_THE_CARD_BY_THE_CALLERS_OWN_HAND_SLOT,

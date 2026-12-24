@@ -28,6 +28,7 @@ import { enemyLevelColor } from '../enemyLevelBand';
 import { coneHitsCircle } from '../hitCone';
 import { shapeHitsCircle } from '../castGeometry';
 import { buildCastDescriptors, type CastDescriptor } from '../castSlots';
+import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 import { computeHandSlots } from '../handSlots';
 import { nextTutorialHint, type HintTrigger } from '../tutorialHints';
 import {
@@ -293,6 +294,7 @@ export class GameScene extends Phaser.Scene {
   private mpText!: Phaser.GameObjects.Text;
   private levelText!: Phaser.GameObjects.Text;
   private spiritLevelText!: Phaser.GameObjects.Text;
+  private marksText!: Phaser.GameObjects.Text;
   private xpBarGfx!: Phaser.GameObjects.Graphics;
   private xpBarText!: Phaser.GameObjects.Text;
 
@@ -2043,6 +2045,19 @@ export class GameScene extends Phaser.Scene {
       .setScrollFactor(0)
       .setDepth(11);
 
+    // The life's money, right under the two levels: it is what those two
+    // numbers are being gambled against, and it is gone the moment the
+    // character is.
+    this.marksText = this.add
+      .text(W - 16, 62, 'Marks 0', {
+        fontSize: '14px',
+        color: '#ffdd55',
+        fontFamily: 'monospace',
+      })
+      .setOrigin(1, 0)
+      .setScrollFactor(0)
+      .setDepth(11);
+
     // XP bar — thin strip along the bottom edge, full width.
     this.xpBarGfx = this.add.graphics().setScrollFactor(0).setDepth(10);
     this.xpBarText = this.add
@@ -2104,64 +2119,69 @@ export class GameScene extends Phaser.Scene {
 
   // ── HUD update ────────────────────────────────────────────────────────────────
 
-  private _updateHud() {
-    const c = this.localCharacter;
-    const BAR_W = 200,
-      BAR_H = 18,
-      X = 12;
+  private _updateHud = realizes(
+    SwTraceables.SW_067_THE_HUD_AND_THE_CHARACTER_SHEET_SHOW_THE_ACTIVE_CHARACTERS_OWN_MARKS,
+    () => {
+      const c = this.localCharacter;
+      const BAR_W = 200,
+        BAR_H = 18,
+        X = 12;
 
-    this.hudBars.clear();
-    this.hudBars.fillStyle(0x2a0000, 0.85).fillRect(X, 12, BAR_W, BAR_H);
-    this.hudBars.fillStyle(0x001a3a, 0.85).fillRect(X, 38, BAR_W, BAR_H);
+      this.hudBars.clear();
+      this.hudBars.fillStyle(0x2a0000, 0.85).fillRect(X, 12, BAR_W, BAR_H);
+      this.hudBars.fillStyle(0x001a3a, 0.85).fillRect(X, 38, BAR_W, BAR_H);
 
-    if (c) {
-      const hp = Math.max(0, c.currentHp);
-      const mp = Math.max(0, c.currentMp);
-      const { maxHp: mhp, maxMp: mmp } = this._localMaxResources();
+      if (c) {
+        const hp = Math.max(0, c.currentHp);
+        const mp = Math.max(0, c.currentMp);
+        const { maxHp: mhp, maxMp: mmp } = this._localMaxResources();
 
-      if (hp > 0)
-        this.hudBars
-          .fillStyle(0xef5350, 1)
-          .fillRect(X, 12, BAR_W * (hp / mhp), BAR_H);
-      if (mp > 0)
-        this.hudBars
-          .fillStyle(0x42a5f5, 1)
-          .fillRect(X, 38, BAR_W * (mp / mmp), BAR_H);
+        if (hp > 0)
+          this.hudBars
+            .fillStyle(0xef5350, 1)
+            .fillRect(X, 12, BAR_W * (hp / mhp), BAR_H);
+        if (mp > 0)
+          this.hudBars
+            .fillStyle(0x42a5f5, 1)
+            .fillRect(X, 38, BAR_W * (mp / mmp), BAR_H);
 
-      this.hpText.setText(`HP  ${hp} / ${mhp}`);
-      this.mpText.setText(`MP  ${mp} / ${mmp}`);
-      this.levelText.setText(`Lv ${c.level}`);
+        this.hpText.setText(`HP  ${hp} / ${mhp}`);
+        this.mpText.setText(`MP  ${mp} / ${mmp}`);
+        this.levelText.setText(`Lv ${c.level}`);
+        this.marksText.setText(`Marks ${c.marks}`);
 
-      const { level, levelStart, levelEnd } = xpProgress(c.xp);
-      const span = levelEnd - levelStart;
-      const progress = c.xp - levelStart;
-      const frac = span > 0n ? Number(progress) / Number(span) : 1;
+        const { level, levelStart, levelEnd } = xpProgress(c.xp);
+        const span = levelEnd - levelStart;
+        const progress = c.xp - levelStart;
+        const frac = span > 0n ? Number(progress) / Number(span) : 1;
 
-      const barW = this.cameras.main.width;
-      const barH = 6;
-      const barY = this.cameras.main.height - barH;
-      this.xpBarGfx.clear();
-      this.xpBarGfx.fillStyle(0x1a1a2a, 0.9).fillRect(0, barY, barW, barH);
-      this.xpBarGfx
-        .fillStyle(0xffdd55, 1)
-        .fillRect(0, barY, barW * Math.max(0, Math.min(1, frac)), barH);
-      this.xpBarText.setPosition(barW / 2, barY - 10);
-      this.xpBarText.setText(
-        level >= 50
-          ? `Lv ${level} — MAX`
-          : `Lv ${level} — ${progress} / ${span} XP`,
-      );
-    } else {
-      this.hpText.setText('HP  ---');
-      this.mpText.setText('MP  ---');
-      this.xpBarGfx.clear();
-      this.xpBarText.setText('');
-    }
+        const barW = this.cameras.main.width;
+        const barH = 6;
+        const barY = this.cameras.main.height - barH;
+        this.xpBarGfx.clear();
+        this.xpBarGfx.fillStyle(0x1a1a2a, 0.9).fillRect(0, barY, barW, barH);
+        this.xpBarGfx
+          .fillStyle(0xffdd55, 1)
+          .fillRect(0, barY, barW * Math.max(0, Math.min(1, frac)), barH);
+        this.xpBarText.setPosition(barW / 2, barY - 10);
+        this.xpBarText.setText(
+          level >= 50
+            ? `Lv ${level} — MAX`
+            : `Lv ${level} — ${progress} / ${span} XP`,
+        );
+      } else {
+        this.hpText.setText('HP  ---');
+        this.mpText.setText('MP  ---');
+        this.marksText.setText('Marks ---');
+        this.xpBarGfx.clear();
+        this.xpBarText.setText('');
+      }
 
-    if (this.localSpirit) {
-      this.spiritLevelText.setText(`Spirit Lv ${this.localSpirit.level}`);
-    }
-  }
+      if (this.localSpirit) {
+        this.spiritLevelText.setText(`Spirit Lv ${this.localSpirit.level}`);
+      }
+    },
+  );
 
   // ── Card drops ────────────────────────────────────────────────────────────────
 

@@ -25,13 +25,16 @@ import { describe, it, expect, beforeAll } from 'vitest';
 import { callReducer, sqlRows, isServerUp, ReducerError } from './client';
 import {
   createTestCharacter,
+  characterMarks,
   findEquippedCardInstanceId,
   farmItemDrop,
   farmCardOfRarity,
+  killOneEnemy,
   type TestCharacter,
 } from './helpers';
 import {
   verifies,
+  ConTraceables,
   SwTraceables,
   SysTraceables,
 } from '../../src/clew/traceables/clew';
@@ -213,6 +216,64 @@ verifies(
           'item instance must be destroyed on death',
         ).toHaveLength(0);
       }, 60_000);
+    });
+  },
+);
+
+verifies(
+  [
+    SwTraceables.SW_066_DEATH_DESTROYS_THE_MARKS_A_CHARACTER_CARRIED_AND_THE_NEXT_LIFE_STARTS_AT_ZERO,
+    ConTraceables.CON_041_MARKS_LIVE_ON_THE_CHARACTER_ROW_AND_NEVER_ON_ACCOUNT_PROGRESS,
+  ] as const,
+  () => {
+    describe("marks are the body's: earned, destroyed, never account-level", () => {
+      it('a life starts at zero, death destroys what it held, the next life starts at zero', async () => {
+        const char = await createTestCharacter('MarksBodySpirit');
+        expect(
+          await characterMarks(char),
+          'a first life starts with nothing',
+        ).toBe(0);
+
+        await killOneEnemy(char);
+        const earned = await characterMarks(char);
+        expect(
+          earned,
+          'a kill must actually pay before it can be lost',
+        ).toBeGreaterThan(0);
+
+        await killLethally(char);
+        const [corpse] = await sqlRows(
+          char.token,
+          `SELECT alive, marks FROM character WHERE character_id = ${char.characterId}`,
+        );
+        expect(corpse.alive).toBe(false);
+        expect(Number(corpse.marks), 'the corpse keeps none of it').toBe(0);
+
+        // The next life is a different row on the same identity. It spawns
+        // at the shared start position inside a seeded enemy's aggro range,
+        // so the move back to the private sector comes first — the same
+        // race tutorialCompletion's restartLife guards against.
+        await callReducer(char.token, 'start_life', {
+          spiritName: 'MarksBodySpiritSecond',
+        });
+        await callReducer(char.token, 'move', { x: char.x, y: char.y });
+        const [next] = await sqlRows(
+          char.token,
+          `SELECT alive, marks FROM character WHERE account_identity = 0x${char.identity} AND alive = true`,
+        );
+        expect(next, 'start_life must have created the next life').toBeTruthy();
+        expect(next.alive).toBe(true);
+        expect(
+          Number(next.marks),
+          "the new life starts with none of the old one's money",
+        ).toBe(0);
+
+        // The account row has no currency column to fall back on: adding one
+        // breaks here rather than passing review.
+        await expect(
+          sqlRows(char.token, 'SELECT marks FROM account_progress'),
+        ).rejects.toThrow();
+      }, 90_000);
     });
   },
 );

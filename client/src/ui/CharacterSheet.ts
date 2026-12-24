@@ -9,6 +9,7 @@ import type {
   StatBlock,
 } from '../db';
 import { RACE_BASE, computeEffectiveStats } from '../effectiveStats';
+import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 import { BODY_SLOTS, findEquippedInSlot } from '../paperDoll';
 
 const RARITY_COLOR: Record<string, string> = {
@@ -333,16 +334,19 @@ export class CharacterSheet {
     this._attachSlotListeners();
   }
 
-  private _renderHeader(): string {
-    const c = this._character;
-    const total = this._effectiveStats();
-    const hp = c?.currentHp ?? total.maxHp;
-    const mp = c?.currentMp ?? total.maxMp;
-    return `
-      <div class="sb-char-header">Level <b>${c?.level ?? 1}</b> &nbsp;|&nbsp; Spirit Lv <b>${this._spiritLevel}</b></div>
+  private _renderHeader = realizes(
+    SwTraceables.SW_067_THE_HUD_AND_THE_CHARACTER_SHEET_SHOW_THE_ACTIVE_CHARACTERS_OWN_MARKS,
+    (): string => {
+      const c = this._character;
+      const total = this._effectiveStats();
+      const hp = c?.currentHp ?? total.maxHp;
+      const mp = c?.currentMp ?? total.maxMp;
+      return `
+      <div class="sb-char-header">Level <b>${c?.level ?? 1}</b> &nbsp;|&nbsp; Spirit Lv <b>${this._spiritLevel}</b> &nbsp;|&nbsp; Marks <b>${c ? c.marks : 0n}</b></div>
       <div class="sb-hp-mp"><span class="hp">HP: ${hp}/${total.maxHp}</span> &nbsp; <span class="mp">MP: ${mp}/${total.maxMp}</span></div>
     `;
-  }
+    },
+  );
 
   private _renderBodySlot(
     slotTag: string,
