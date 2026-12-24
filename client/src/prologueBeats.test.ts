@@ -5,7 +5,7 @@ import { describe, it, expect } from 'vitest';
 // `?raw` rather than node:fs: this package is browser-only and has no node
 // types, and vite's own declaration covers the import.
 import POEM from '../../docs/PROLOGUE.md?raw';
-import { PROLOGUE_BEATS } from './prologueBeats';
+import { PROLOGUE_BEATS, type Beat } from './prologueBeats';
 import { verifies, ArchTraceables } from '../../src/clew/traceables/clew';
 
 verifies(
@@ -28,6 +28,48 @@ verifies(
         ),
       )('beat $i ($plate): $line', ({ line }) => {
         expect(POEM).toContain(line);
+      });
+    });
+
+    describe('the controls beat teaches the controls before the first life', () => {
+      /** Identified by its last line, so rewording the other three keeps the test. */
+      const isControlsBeat = (beat: Beat) =>
+        beat.lines.some((line) => line.includes('press F to take it'));
+
+      const controlsIndex = PROLOGUE_BEATS.findIndex(isControlsBeat);
+
+      it('is present in the beat list, exactly once', () => {
+        // A single beat, because the ordering below reads one index: a second
+        // copy would sit further down and satisfy nothing.
+        expect(PROLOGUE_BEATS.filter(isControlsBeat)).toHaveLength(1);
+        expect(controlsIndex).toBeGreaterThanOrEqual(0);
+      });
+
+      it('carries the whole explainer: move, swing, what the red circle is, drops', () => {
+        const said = PROLOGUE_BEATS[controlsIndex].lines.join('\n');
+        expect(said).toMatch(/click the ground/i);
+        expect(said).toMatch(/right-click/i);
+        expect(said).toMatch(/enemies/i);
+        expect(said).toMatch(/press F/i);
+      });
+
+      it('runs before any beat that assumes the player has fought', () => {
+        const after = PROLOGUE_BEATS.slice(controlsIndex + 1);
+
+        // The vocabulary a beat would have to use to presume a fight — the
+        // words the reactive hints need once the player has met a mob.
+        const assumesAFight = (beat: Beat) =>
+          beat.lines.some((line) =>
+            ['your wounds', 'Ember Strike', 'aggro', 'you died'].some(
+              (marker) => line.includes(marker),
+            ),
+          );
+
+        expect(after.filter(assumesAFight)).toEqual([]);
+        // Why that is true today: everything after the controls beat is a
+        // silent image, so nothing can presume a fight the player has not
+        // had. Appending a spoken beat after them fails here first.
+        expect(after.flatMap((beat) => beat.lines)).toEqual([]);
       });
     });
   },

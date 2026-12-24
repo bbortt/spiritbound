@@ -405,6 +405,23 @@ const BEATS: readonly Beat[] = [
     holdMs: 6000,
     parallax: [0.05, 0.12, 0.25],
   },
+  // The controls, said plainly on a black card once the images are done.
+  // Last beat in the list, and the only text after it is none: the player is
+  // told how to move, swing, recognise an enemy and take a drop before the
+  // first life, not after the first death. The lines are written to be lifted
+  // out whole when an NPC can say them instead.
+  {
+    plate: null,
+    lines: [
+      'Click the ground, and you walk to it.',
+      'Right-click, and your weapon swings where the cursor points.',
+      'The red circles are enemies — kill them, and they drop cards and gear.',
+      'Stand over a drop and press F to take it before it fades.',
+    ],
+    voice: 'spoken',
+    holdMs: 10000,
+    parallax: [0, 0, 0],
+  },
 ];
 
 export const PROLOGUE_BEATS = realizes(
