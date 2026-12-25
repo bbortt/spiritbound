@@ -701,6 +701,8 @@ export class GameScene extends Phaser.Scene {
         const hpLost = old.currentHp - row.currentHp;
         if (hpLost > 0) this._showPlayerHitFeedback(hpLost);
 
+        if (row.marks > old.marks) this._showMarksGained(row.marks - old.marks);
+
         // lastLevelUpAt is the server's official level-up signal; comparing
         // level numbers directly is equivalent (the server always bumps both
         // together) and sidesteps Timestamp equality checks.
@@ -1402,24 +1404,75 @@ export class GameScene extends Phaser.Scene {
       onComplete: () => vignette.destroy(),
     });
 
-    const px = this.playerCircle.x;
-    const py = this.playerCircle.y;
+    this._floatText(
+      this.playerCircle.x,
+      this.playerCircle.y - PLAYER_R - 10,
+      `-${damage}`,
+      { color: '#ff4444', fontSize: '18px', strokeThickness: 3 },
+    );
+  }
+
+  /**
+   * The marks a kill just paid, rising off the character who earned them, in
+   * the same gold as the XP float on the corpse.
+   *
+   * The amount read is the difference on the character row, which is what the
+   * server actually credited — not a client-side re-derivation of
+   * `computeKillMarks`. The row is where the number is authoritative, a
+   * re-derivation would be a second mirror to keep honest, and reading the
+   * delta shows whatever pays marks next without being taught about it.
+   *
+   * Only a gain floats. Death zeroes the same column on the same row, and
+   * `-317` over your own corpse is the death overlay's news to break, not a
+   * combat readout's.
+   */
+  private _showMarksGained = realizes(
+    SwTraceables.SW_067_THE_HUD_AND_THE_CHARACTER_SHEET_SHOW_THE_ACTIVE_CHARACTERS_OWN_MARKS,
+    (amount: bigint) => {
+      this._floatText(
+        this.playerCircle.x,
+        // Clear of where a hit's own number sits: the mob's last swing can land
+        // in the same frame as the blow that killed it.
+        this.playerCircle.y - PLAYER_R - 34,
+        `+${amount} Marks`,
+        { color: '#ffdd55', duration: 1000 },
+      );
+    },
+  );
+
+  /**
+   * A number that rises off a world position and fades — the one shape every
+   * combat readout in this scene uses: damage dealt, damage taken, the XP a
+   * kill paid and the marks it paid. Written once because a fourth hand-rolled
+   * copy of the same tween is how they drift apart.
+   */
+  private _floatText(
+    x: number,
+    y: number,
+    label: string,
+    opts: {
+      color: string;
+      fontSize?: string;
+      strokeThickness?: number;
+      duration?: number;
+    },
+  ) {
     const txt = this.add
-      .text(px, py - PLAYER_R - 10, `-${damage}`, {
-        fontSize: '18px',
-        color: '#ff4444',
+      .text(x, y, label, {
+        fontSize: opts.fontSize ?? '16px',
+        color: opts.color,
         fontFamily: 'monospace',
         stroke: '#000000',
-        strokeThickness: 3,
+        strokeThickness: opts.strokeThickness ?? 2,
       })
       .setOrigin(0.5)
       .setDepth(10);
 
     this.tweens.add({
       targets: txt,
-      y: py - PLAYER_R - 50,
+      y: y - 40,
       alpha: 0,
-      duration: 800,
+      duration: opts.duration ?? 800,
       ease: 'Quad.easeOut',
       onComplete: () => txt.destroy(),
     });
@@ -1613,25 +1666,7 @@ export class GameScene extends Phaser.Scene {
     amount: number,
     color: string,
   ) {
-    const txt = this.add
-      .text(x, y, `-${amount}`, {
-        fontSize: '16px',
-        color,
-        fontFamily: 'monospace',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5)
-      .setDepth(10);
-
-    this.tweens.add({
-      targets: txt,
-      y: y - 40,
-      alpha: 0,
-      duration: 800,
-      ease: 'Quad.easeOut',
-      onComplete: () => txt.destroy(),
-    });
+    this._floatText(x, y, `-${amount}`, { color });
   }
 
   /**
@@ -1654,25 +1689,9 @@ export class GameScene extends Phaser.Scene {
    * "No XP" when this one mob was simply beneath them.
    */
   private _showFloatingXp(x: number, y: number, display: KillXpDisplay) {
-    const label = killXpLabel(display);
-    const txt = this.add
-      .text(x, y, label, {
-        fontSize: '16px',
-        color: display.kind === 'granted' ? '#ffdd55' : '#888888',
-        fontFamily: 'monospace',
-        stroke: '#000000',
-        strokeThickness: 2,
-      })
-      .setOrigin(0.5)
-      .setDepth(10);
-
-    this.tweens.add({
-      targets: txt,
-      y: y - 40,
-      alpha: 0,
+    this._floatText(x, y, killXpLabel(display), {
+      color: display.kind === 'granted' ? '#ffdd55' : '#888888',
       duration: 1000,
-      ease: 'Quad.easeOut',
-      onComplete: () => txt.destroy(),
     });
   }
 
