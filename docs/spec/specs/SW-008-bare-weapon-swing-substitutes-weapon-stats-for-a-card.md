@@ -67,6 +67,11 @@ and that a target just inside the weapon's reach connects through `shapeHitsCirc
 
 ## Changes
 
+- **2026-12-25** — `weaponSchool`'s only remaining job is the one this spec gives it: the school a bare swing deals.
+  It used to do a second, unrelated one — gating `resolveHit`'s attack bonus on matching the card's school — which [SW-069](SW-069-a-weapon-scales-each-school-by-its-own-affinity-not-by-a-school-match.md) replaced with a per-weapon affinity.
+  `HitInput` no longer carries the field at all, because the caller settles it into `cardSchool` before resolution and nothing downstream reads it.
+  The substitution this spec pins is unchanged.
+
 - **2026-12-20** — The bare-swing sentinel moved from `cardDefId === 0` to a hand slot index of `-1`, in the title, the description and the verification.
   `damageEnemy` no longer takes a card definition id at all: it takes the hand slot to cast from and derives the card itself, so that a card the caller has not equipped cannot be named.
   That removed the field `0` was a sentinel in, so the sentinel moved with it.

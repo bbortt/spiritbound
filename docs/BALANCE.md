@@ -119,6 +119,56 @@ Accuracy-vs-avoidance interaction is currently `effectiveAvoidance =
 max(0, rawAvoidance - accuracyStat * 0.002)` — the `0.002` conversion rate is
 a placeholder, not a tuned value.
 
+## Weapon school affinity
+
+How much of the attacker's `physicalAttack` / `magicAttack` the equipped
+main-hand lets through, per school (`SW-069`).
+The attack bonus is the character's **whole** stat for the card's school —
+every slot's contribution — times this fraction.
+
+| `config.json` key          | Value | Meaning                                                          |
+| -------------------------- | ----: | ---------------------------------------------------------------- |
+| `combat.offSchoolAffinity` |  0.15 | What a weapon passes through for the school it is _not_ made of. |
+
+A weapon that declares nothing gets `1.0` for its own school and that for the
+other; a weapon may declare `physicalAffinity` and/or `magicAffinity` to
+override either, and declaring one does not forfeit the other.
+Bare-handed is `1.0` physical and the default for magic.
+
+**This replaced a boolean, and that is the change worth knowing.**
+
+- The bonus used to be all or nothing on `cardSchool === weaponSchool`.
+  Because `magicAttack` aggregates across all ten slots, a caster in full caster
+  gear holding a dagger had **every point of it discarded** — not reduced.
+  At 0.15 that character now keeps 15% of it, which is the "traditional weapons
+  scale spells poorly" the design wanted rather than "a dagger cancels your
+  build".
+- 0.15 is a first pass.
+  It is low enough that a magical main-hand is the obvious caster choice and
+  high enough that the rest of the gear is not wasted.
+  Nothing has been derived from it.
+- Bare-handed magic is deliberately the default rather than `1.0`: holding a
+  dagger must never scale a spell worse than holding nothing.
+- The bound is `CON-045`: an item's declared affinity is `0.0`–`1.0`
+  inclusive, and the config default is strictly below `1.0`, because at `1.0`
+  it stops being a default and becomes the rule abolished.
+- A weapon declaring `1.0` for both is legal, and **nothing currently makes it
+  pay for that.**
+  `CON-013`'s stat budget only bites above `geometryWidth > 1.0` and never
+  reads an affinity at all, so a narrow weapon can be equally good at both
+  schools for free.
+  No shipped weapon declares anything, so this is a hole in the authoring rules
+  rather than a live balance problem — but it is the one to close before an
+  exceptional weapon is written.
+- Where both sides are declared, the off-school one may not exceed the
+  on-school one (`CON-045`): a weapon favouring the school it is not made of
+  should declare that school instead.
+- **`geometryWidth` still taxes a weapon's stat budget for an area its spells
+  never receive** (`CON-013`): the Apprentice Staff sits at the 20-point cap
+  for a 1.8 width that only its bare swing uses.
+  That mismatch is untouched here and is the next thing in this area worth
+  fixing.
+
 ## Enemy balance values
 
 Chase-AI tuning, shared by every enemy.

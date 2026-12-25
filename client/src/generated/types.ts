@@ -239,6 +239,8 @@ export const ItemDefinition = __t.object('ItemDefinition', {
   get weaponSchool() {
     return __t.option(DamageSchool);
   },
+  physicalAffinity: __t.option(__t.f32()),
+  magicAffinity: __t.option(__t.f32()),
   get geometryShape() {
     return __t.option(ShapeType);
   },

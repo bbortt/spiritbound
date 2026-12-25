@@ -52,8 +52,20 @@ export interface HitInput {
   // Character
   characterLevel: number;
 
-  // Weapon (the main-hand item bends geometry AND routes stats)
-  weaponSchool: DamageSchool; // what stat type the weapon carries
+  // Weapon (the main-hand item bends geometry AND routes stats).
+  //
+  // `weaponSchool` is deliberately absent: it decides what school a bare swing
+  // deals, which the caller settles into `cardSchool` before it gets here, and
+  // this function no longer gates anything on it.
+  /**
+   * What share of the attacker's `physicalAttack` / `magicAttack` this weapon
+   * lets through, per school. 1.0 is the weapon's own school; a traditional
+   * weapon passes a fraction of the other; an exceptional one declares its own
+   * pair. Resolved by the caller from the item row — see
+   * rules/weaponAffinity.ts.
+   */
+  weaponPhysicalAffinity: number;
+  weaponMagicAffinity: number;
   weaponWidth: number; // higher = wider AoE, lower per-target damage
   weaponRange: number; // bends effective reach of the card
 
@@ -102,7 +114,8 @@ export const resolveHit = concerns(
         cardSchool,
         cardBaseShape,
         characterLevel,
-        weaponSchool,
+        weaponPhysicalAffinity,
+        weaponMagicAffinity,
         weaponWidth,
         weaponRange,
         attackerStats,
@@ -113,15 +126,26 @@ export const resolveHit = concerns(
       // ── 1. Scale base power by character level ───────────────────────────────
       const scaledPower = scalePower(cardBasePower, characterLevel);
 
-      // ── 2. Apply attack bonus (only if weapon school matches card school) ─────
-      // A mage swinging a sword still fires the card, but gains no weapon bonus.
-      // This is the soft-lock that makes synergy feel rewarding without hard locks.
-      const schoolMatches = cardSchool === weaponSchool;
-      const attackBonus = schoolMatches
-        ? cardSchool === 'physical'
+      // ── 2. Apply attack bonus, scaled by the weapon's affinity for the school ─
+      // The bonus is the attacker's whole attack stat for the card's school —
+      // every slot's contribution, not the weapon's share of it — multiplied by
+      // how much of that school this weapon carries.
+      //
+      // It used to be a boolean: a card whose school did not match the weapon's
+      // got nothing at all. That read as "the wrong weapon helps you less" and
+      // behaved as "the wrong weapon cancels your build", because the gear that
+      // raised magicAttack was in nine other slots and the main-hand threw all
+      // of it away. A fraction says the intended thing instead, and lets an
+      // exceptional weapon be good at both without being two items.
+      const affinity =
+        cardSchool === 'physical'
+          ? weaponPhysicalAffinity
+          : weaponMagicAffinity;
+      const schoolAttack =
+        cardSchool === 'physical'
           ? attackerStats.physicalAttack
-          : attackerStats.magicAttack
-        : 0;
+          : attackerStats.magicAttack;
+      const attackBonus = Math.max(0, affinity) * schoolAttack;
 
       let rawDamage = scaledPower + attackBonus;
 

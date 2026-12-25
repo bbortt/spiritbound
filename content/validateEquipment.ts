@@ -63,6 +63,27 @@ export const StatModifiersSchema = z.object({
 
 export type StatModifiers = z.infer<typeof StatModifiersSchema>;
 
+/**
+ * An optional override for how much of one school's attack stat a weapon
+ * carries. A share of a stat the attacker already has, so one is the ceiling;
+ * zero is allowed and means the weapon carries none of it.
+ * Omitted means "derive it from `weaponSchool`", which is what every ordinary
+ * weapon wants.
+ */
+const AffinitySchema = realizes(
+  ConTraceables.CON_045_A_WEAPONS_OFF_SCHOOL_AFFINITY_STAYS_UNDER_ITS_ON_SCHOOL_ONE,
+  z
+    .number()
+    .min(0, { message: 'an affinity cannot be negative' })
+    .max(1, {
+      message:
+        'an affinity cannot exceed 1.0 — it is the share of an attack stat ' +
+        'the weapon passes through, not a multiplier on it',
+    })
+    .nullable()
+    .optional(),
+);
+
 export const ItemSchema = realizes(
   ConTraceables.CON_009_MAIN_HAND_ITEMS_REQUIRE_FULL_WEAPON_GEOMETRY_EVERYTHING_ELSE_FORBIDS_IT,
   z
@@ -77,6 +98,10 @@ export const ItemSchema = realizes(
       minLevel: z.number().int().nonnegative(),
       armorWeight: z.enum(ARMOR_WEIGHT).nullable(),
       weaponSchool: z.enum(SCHOOL).nullable(),
+      // Declaring one does not forfeit the other: a sword naming only
+      // magicAffinity keeps the 1.0 physical its school gives it.
+      physicalAffinity: AffinitySchema,
+      magicAffinity: AffinitySchema,
       geometryShape: z.enum(SHAPE).nullable(),
       geometryWidth: z.number().positive().nullable(),
       geometryRange: z.number().positive().nullable(),
@@ -115,6 +140,30 @@ export const ItemSchema = realizes(
             message: 'geometryRange is required for main_hand items',
           });
         }
+        // A weapon that scales its off-school better than the school it claims
+        // to be has the wrong weaponSchool, not an interesting design: that
+        // field is what names the weapon's stronger side, and a sword passing
+        // more magic than physical is a wand with a blade painted on. Only
+        // checkable when the on-school side is declared too — the other case
+        // compares against a derived 1.0, which nothing can exceed.
+        const onSchool =
+          item.weaponSchool === 'magical'
+            ? item.magicAffinity
+            : item.physicalAffinity;
+        const offSchool =
+          item.weaponSchool === 'magical'
+            ? item.physicalAffinity
+            : item.magicAffinity;
+        if (onSchool != null && offSchool != null && offSchool > onSchool) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['magicAffinity'],
+            message:
+              `off-school affinity (${offSchool}) exceeds on-school ` +
+              `(${onSchool}) — a ${item.weaponSchool} weapon that favours the ` +
+              'other school should declare that school instead',
+          });
+        }
       } else {
         if (item.weaponSchool !== null) {
           ctx.addIssue({
@@ -132,6 +181,16 @@ export const ItemSchema = realizes(
             code: 'custom',
             path: ['geometryShape'],
             message: 'geometry fields must be null unless slot is main_hand',
+          });
+        }
+        // Only the main-hand routes attack stats, so an affinity anywhere else
+        // would be read by nothing — and reading as a boot that boosts spells
+        // is exactly the kind of quiet lie the schema exists to catch.
+        if (item.physicalAffinity != null || item.magicAffinity != null) {
+          ctx.addIssue({
+            code: 'custom',
+            path: ['physicalAffinity'],
+            message: 'affinities must be unset unless slot is main_hand',
           });
         }
       }

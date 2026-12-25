@@ -199,6 +199,25 @@ const InventorySchema = z
     }
   });
 
+/**
+ * How much of the *other* school's attack stat a weapon that declares nothing
+ * lets through. Strictly below one, because at one it stops being a default and
+ * becomes the abolition of the rule — every weapon equally good at every
+ * school. Zero is allowed, and restores the all-or-nothing behaviour this
+ * fraction replaced, which is an operator's call to make.
+ */
+const OffSchoolAffinitySchema = realizes(
+  ConTraceables.CON_045_A_WEAPONS_OFF_SCHOOL_AFFINITY_STAYS_UNDER_ITS_ON_SCHOOL_ONE,
+  z
+    .number()
+    .min(0, { message: 'offSchoolAffinity cannot be negative' })
+    .lt(1, {
+      message:
+        'offSchoolAffinity must be below 1.0 — at 1.0 every weapon scales ' +
+        'every school equally and the weapon choice stops mattering',
+    }),
+);
+
 export const ConfigSchema = concerns(
   SysTraceables.SYS_009_SERVER_OPERATORS_TUNE_BALANCE_THROUGH_A_VALIDATED_CONFIG_FILE,
   z.object({
@@ -216,6 +235,9 @@ export const ConfigSchema = concerns(
     // operator's call to make.
     currency: z.object({
       marksPerKill: z.number().int().min(0),
+    }),
+    combat: z.object({
+      offSchoolAffinity: OffSchoolAffinitySchema,
     }),
     drops: z.object({
       despawnSeconds: positive,

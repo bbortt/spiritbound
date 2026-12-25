@@ -39,6 +39,8 @@ export default __t.row({
   get weaponSchool() {
     return __t.option(DamageSchool).name('weapon_school');
   },
+  physicalAffinity: __t.option(__t.f32()).name('physical_affinity'),
+  magicAffinity: __t.option(__t.f32()).name('magic_affinity'),
   get geometryShape() {
     return __t.option(ShapeType).name('geometry_shape');
   },
