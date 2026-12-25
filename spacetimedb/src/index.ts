@@ -51,6 +51,7 @@ import {
 } from './rules/death';
 import { computeKillXpReward } from './rules/leveling';
 import { computeKillMarks } from './rules/currency';
+import { decideExpand, hasRoomForOne, startingSlots } from './rules/inventory';
 
 import { resolveHit, resolveHeal } from './rules/combat';
 import { EMPTY_STAT_BLOCK, type StatBlock } from './types';
@@ -371,6 +372,11 @@ const character = concerns(
       // created at zero with every life and destroyed with the character it
       // was carried by — there is deliberately no account-level copy.
       marks: t.u64(),
+      // How many item slots this character's bag holds, widened a row at a time
+      // with the marks above. Counted in slots rather than rows so the only
+      // place that knows a row's width is the config, and character-owned for
+      // the same reason the marks are: the rows a life bought die with it.
+      bagSlots: t.u32(),
       zoneId: t.u32(),
       posX: t.f32(),
       posY: t.f32(),
@@ -1352,6 +1358,9 @@ export const startLife = realizes(
       // A new life is poor by construction: the previous character's marks
       // died with it and nothing carries them across (see _handleDeath).
       marks: 0n,
+      // And it carries as little: the rows the last life paid for went with the
+      // marks that bought them.
+      bagSlots: startingSlots(CONFIG.inventory),
       zoneId: startZoneId,
       posX: 480, // tile (10,8) — first enemy spawn area, grass
       posY: 432,
@@ -1815,10 +1824,64 @@ export const unequipItem = db.reducer(
     if (!slot || slot.characterId !== char.characterId)
       throw new SenderError('Equipped item not found on this character');
 
+    // Deliberately not gated on bag capacity, unlike pickupItem: nothing in the
+    // game can discard an item — permadeath is the only thing that deletes an
+    // instance — so refusing this would leave a full-bagged character unable to
+    // change gear until they died. The bag reads over capacity until they
+    // equip something again.
     _withProportionalResourceUpdate(ctx, char, () => {
       ctx.db.equippedItem.equippedItemId.delete(equippedItemId);
     });
   },
+);
+
+/**
+ * How many of this character's item instances are in the bag rather than on the
+ * body. Equipping moves nothing between tables, so worn gear is still an
+ * `item_instance` row — it just does not occupy a slot, or a full set of armour
+ * would fill a starting bag on its own.
+ */
+function _carriedItemCount(ctx: any, characterId: bigint): number {
+  const worn = new Set<bigint>(
+    [...ctx.db.equippedItem.by_character.filter(characterId)].map(
+      (s: any) => s.itemInstanceId,
+    ),
+  );
+  let carried = 0;
+  for (const inst of ctx.db.itemInstance.by_character.filter(characterId))
+    if (!worn.has((inst as any).itemInstanceId)) carried++;
+  return carried;
+}
+
+/**
+ * expandBag — buy one more row of bag slots with marks.
+ *
+ * The decision is `decideExpand`'s, which the inventory panel also asks before
+ * it greys its button out, so a disabled button and a refused call agree on
+ * why. Both the deduction and the widening happen in the one row write: a
+ * crash between them would otherwise sell a row and keep the money, or the
+ * reverse.
+ */
+export const expandBag = realizes(
+  SwTraceables.SW_068_A_BAG_ROW_COSTS_MARKS_AND_THE_PRICE_CLIMBS_WITH_EACH_ROW_BOUGHT,
+  db.reducer({}, (ctx) => {
+    const char = activeCharacter(ctx);
+    if (!char) throw new SenderError('No active character');
+
+    const decision = decideExpand(char.bagSlots, char.marks, CONFIG.inventory);
+    if (decision.kind === 'atMax')
+      throw new SenderError('Bag is already at its maximum size');
+    if (decision.kind === 'tooPoor')
+      throw new SenderError(
+        `Not enough marks — a row costs ${decision.cost}, you have ${char.marks}`,
+      );
+
+    ctx.db.character.characterId.update({
+      ...char,
+      marks: char.marks - BigInt(decision.cost),
+      bagSlots: decision.slots,
+    });
+  }),
 );
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -2186,6 +2249,12 @@ export const pickupItem = realizes(
     const dy = char.posY - drop.posY;
     if (dx * dx + dy * dy > PICKUP_RANGE_SQ)
       throw new SenderError('Too far from drop');
+
+    // Refused, and the drop stays where it is on its own despawn clock — a bag
+    // emptied or widened in time can still come back for it. Deleting it to let
+    // the call succeed would destroy the item the player was reaching for.
+    if (!hasRoomForOne(_carriedItemCount(ctx, char.characterId), char.bagSlots))
+      throw new SenderError('Bag is full');
 
     ctx.db.itemInstance.insert({
       itemInstanceId: 0n,

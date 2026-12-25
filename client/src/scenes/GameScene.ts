@@ -28,6 +28,7 @@ import { enemyLevelColor } from '../enemyLevelBand';
 import { shapeHitsCircle } from '../castGeometry';
 import { basicAttackGeometry, findMainHandDef } from '../weaponGeometry';
 import { buildCastDescriptors, type CastDescriptor } from '../castSlots';
+import { INVENTORY_CONFIG, hasRoomForOne } from '../bagRows';
 import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 import { computeHandSlots } from '../handSlots';
 import { nextTutorialHint, type HintTrigger } from '../tutorialHints';
@@ -686,6 +687,8 @@ export class GameScene extends Phaser.Scene {
       this._updateHud();
       this.characterSheet?.setCharacter(row);
       this.inventoryPanel?.setCharacterLevel(row.level);
+      this.inventoryPanel?.setBagSlots(row.bagSlots);
+      this.inventoryPanel?.setMarks(row.marks);
       this._rebuildCasts();
     } else if (row.zoneId === (this.localCharacter?.zoneId ?? 1)) {
       this._addOtherPlayer(row);
@@ -739,6 +742,8 @@ export class GameScene extends Phaser.Scene {
       this._updateHud();
       this.characterSheet?.setCharacter(row);
       this.inventoryPanel?.setCharacterLevel(row.level);
+      this.inventoryPanel?.setBagSlots(row.bagSlots);
+      this.inventoryPanel?.setMarks(row.marks);
     } else {
       this.otherCircles.get(row.characterId)?.setPosition(row.posX, row.posY);
     }
@@ -1152,6 +1157,14 @@ export class GameScene extends Phaser.Scene {
       } else {
         const entry = this.worldItemDrops.get(near.id);
         const def = entry ? this._itemDefs.get(entry.dropRow.itemDefId) : null;
+        // Asked before the call because a server refusal is invisible: the toast
+        // below fires on the request, so without this a full bag would read as
+        // a successful pickup with the item still on the ground. The reducer
+        // refuses it too — this only keeps the toast honest.
+        if (!hasRoomForOne(this._carriedItemCount(), this._bagSlots())) {
+          this._showToast('Bag is full — equip something, or buy a row');
+          return;
+        }
         callReducer('pickup_item', () =>
           this.conn.reducers.pickupItem({ dropId: near.id }),
         );
@@ -1520,6 +1533,27 @@ export class GameScene extends Phaser.Scene {
    * rare next to row arrivals, and a cache would need rebuilding on three tables
    * (equipped item, item instance, item definition) that arrive in no fixed order.
    */
+  /**
+   * The character's bag capacity, defaulting to the opening size until their
+   * row has arrived — the same size the server would have created it at.
+   */
+  private _bagSlots(): number {
+    return (
+      this.localCharacter?.bagSlots ??
+      INVENTORY_CONFIG.startRows * INVENTORY_CONFIG.slotsPerRow
+    );
+  }
+
+  /** Instances held rather than worn, counted as index.ts#_carriedItemCount does. */
+  private _carriedItemCount(): number {
+    const worn = new Set(
+      [...this.localEquippedItem.values()].map((e) => e.itemInstanceId),
+    );
+    let carried = 0;
+    for (const id of this.localItemInst.keys()) if (!worn.has(id)) carried++;
+    return carried;
+  }
+
   private _basicAttackGeometry() {
     const id = this.localCharacter?.characterId;
     const weapon =
@@ -2416,6 +2450,10 @@ export class GameScene extends Phaser.Scene {
             equippedItemId: payload.equippedItemId as bigint,
           }),
         );
+        break;
+      case 'expandBag':
+        // The binding takes an args object even with no arguments.
+        callReducer('expand_bag', () => this.conn.reducers.expandBag({}));
         break;
       case 'browseSlot':
         this.inventoryPanel.openForSlot(payload.slot as string);

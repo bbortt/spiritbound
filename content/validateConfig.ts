@@ -174,6 +174,31 @@ const CastRadiusRatioSchema = realizes(
   }),
 );
 
+/**
+ * The bag's size and its price. `rowCostMarks` may be zero — free rows are a
+ * legitimate operator choice for a server that does not want the sink — but a
+ * ceiling below the starting size is not, so the two are cross-checked rather
+ * than bounded individually.
+ */
+const InventorySchema = z
+  .object({
+    startRows: z.number().int().min(1),
+    slotsPerRow: z.number().int().min(1),
+    maxRows: z.number().int().min(1),
+    rowCostMarks: z.number().int().min(0),
+  })
+  .superRefine((inventory, ctx) => {
+    if (inventory.maxRows < inventory.startRows) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['maxRows'],
+        message:
+          `maxRows (${inventory.maxRows}) is below startRows ` +
+          `(${inventory.startRows}) — the bag would open above its own ceiling`,
+      });
+    }
+  });
+
 export const ConfigSchema = concerns(
   SysTraceables.SYS_009_SERVER_OPERATORS_TUNE_BALANCE_THROUGH_A_VALIDATED_CONFIG_FILE,
   z.object({
@@ -196,6 +221,12 @@ export const ConfigSchema = concerns(
       despawnSeconds: positive,
       pickupRangePx: positive,
     }),
+    // Slot counts are written to a u32 column and compared against a row count,
+    // so every one of these is a whole number of slots or of marks rather than
+    // a balance curve. `maxRows` below `startRows` would make the bag
+    // unexpandable from the moment it opens, which is a typo rather than a
+    // tuning choice, so the schema refuses it outright.
+    inventory: InventorySchema,
     regen: z.object({
       // The cadence is free to change without retuning a rate, because the
       // rates are per second and the tick only decides how coarsely that

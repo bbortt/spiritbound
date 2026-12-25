@@ -40,6 +40,7 @@ import DamageEnemyReducer from './damage_enemy_reducer';
 import EnemyTickReducer from './enemy_tick_reducer';
 import EquipCardReducer from './equip_card_reducer';
 import EquipItemReducer from './equip_item_reducer';
+import ExpandBagReducer from './expand_bag_reducer';
 import GrantXpReducer from './grant_xp_reducer';
 import MarkMilestoneSeenReducer from './mark_milestone_seen_reducer';
 import MarkPrologueSeenReducer from './mark_prologue_seen_reducer';
@@ -522,6 +523,7 @@ const reducersSchema = __reducers(
   __reducerSchema('enemy_tick', EnemyTickReducer),
   __reducerSchema('equip_card', EquipCardReducer),
   __reducerSchema('equip_item', EquipItemReducer),
+  __reducerSchema('expand_bag', ExpandBagReducer),
   __reducerSchema('grant_xp', GrantXpReducer),
   __reducerSchema('mark_milestone_seen', MarkMilestoneSeenReducer),
   __reducerSchema('mark_prologue_seen', MarkPrologueSeenReducer),

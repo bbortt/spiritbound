@@ -389,8 +389,7 @@ reward number now that the enemy row no longer carries it.
 Marks are the per-life money: earned from kills, held on the `character`
 row, and destroyed with it, so a new life starts at zero (`SW-066`,
 `CON-041`).
-Nothing in the game spends them yet — the first pass exists so the number is
-earned, visible, and losable, not because a rate has been derived.
+Bag rows are what they buy, and the only thing that does (see below).
 
 `damageEnemy`'s kill path calls
 `computeKillMarks(config.currency.marksPerKill, xp)` (`rules/currency.ts`)
@@ -402,8 +401,8 @@ and adds the result through the server's `_grantMarks` helper.
 
 **This is a first pass, not a tuned number.**
 
-- 5 marks per kill is a working drop, chosen so the loop runs: there is no
-  vendor, no trade, and no sink yet, so there is nothing to price against.
+- 5 marks per kill is a working drop, chosen so the loop runs: with no vendor
+  and no trade, bag rows are the only thing it is priced against.
 - A kill pays marks only when it also pays XP, so zone mastery (`SW-050`)
   and the level-gap falloff gate the money exactly as they gate XP.
 - The rate is flat per kill and does not scale with enemy level or rarity —
@@ -412,6 +411,47 @@ and adds the result through the server's `_grantMarks` helper.
 - `currency.marksPerKill` is validated as a non-negative integer: it is
   written straight into a `u64` column, so a fractional rate would throw
   mid-kill rather than round.
+
+## Bag rows (the marks sink)
+
+A character's bag opens each life at `inventory.startRows` rows and is widened
+a row at a time with marks, up to `inventory.maxRows` (`SW-068`).
+`decideExpand` (`rules/inventory.ts`) prices and gates the purchase, and
+`client/src/bagRows.ts` holds the hand-synced duplicate the panel uses to grey
+its own button out.
+
+| `config.json` key        | Value |
+| ------------------------ | ----: |
+| `inventory.startRows`    |     2 |
+| `inventory.slotsPerRow`  |     5 |
+| `inventory.maxRows`      |     6 |
+| `inventory.rowCostMarks` |    25 |
+
+The price of the next row is `rowCostMarks × (rows already bought + 1)`, so at
+the shipped numbers the four rows above the starting two cost 25, 50, 75 and
+100 — **250 marks, or 50 kills, to reach the full 30 slots.**
+
+**This is a first pass, not a tuned number.**
+
+- The starting ten slots are deliberately tight against a 20% gear drop chance:
+  a run that ignores the bag entirely fills it in roughly fifty kills, which is
+  about where the first row should start to look worth buying.
+- The price climbs by its own base rather than doubling.
+  Doubling puts the last row at 400 marks, which in a per-life currency reads as
+  unreachable rather than expensive; climbing linearly keeps every row a real
+  purchase without making the last one a different game.
+- 250 marks for a full bag is a meaningful share of a life, but a life has
+  nothing else to spend on.
+  When a second sink lands this number is the first one that has to move, not
+  the per-kill rate.
+- `maxRows` is cross-checked against `startRows` by the config schema: a
+  ceiling below the opening size would create a bag above its own maximum and
+  refuse every purchase from the first kill.
+  `rowCostMarks` may be zero — free rows are an operator's call — but not
+  negative.
+- `slotsPerRow` is duplicated as `BAG_COLUMNS` in the client, because the grid's
+  width is the panel's to choose and a purchased row has to be a rendered row.
+  `content/config.test.ts` asserts the two have not drifted.
 
 ## Spirit rarity ceiling
 

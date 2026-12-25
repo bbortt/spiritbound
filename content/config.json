@@ -36,6 +36,12 @@
     "despawnSeconds": 60,
     "pickupRangePx": 80
   },
+  "inventory": {
+    "startRows": 2,
+    "slotsPerRow": 5,
+    "maxRows": 6,
+    "rowCostMarks": 25
+  },
   "regen": {
     "tickSeconds": 1,
     "outOfCombatSeconds": 6

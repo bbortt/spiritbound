@@ -102,6 +102,7 @@ export const Character = __t.object('Character', {
   level: __t.u32(),
   xp: __t.u64(),
   marks: __t.u64(),
+  bagSlots: __t.u32(),
   zoneId: __t.u32(),
   posX: __t.f32(),
   posY: __t.f32(),
