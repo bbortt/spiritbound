@@ -710,7 +710,7 @@ export class GameScene extends Phaser.Scene {
         // level numbers directly is equivalent (the server always bumps both
         // together) and sidesteps Timestamp equality checks.
         if (row.level > old.level) {
-          this._triggerLevelUp(old.level, row.level);
+          this._triggerLevelUp(row.level);
           this._maybeShowZoneMastered(old.level, row);
           this._maybeShowHint('firstLevelUp');
         }
@@ -777,6 +777,10 @@ export class GameScene extends Phaser.Scene {
 
   private _onSpiritRow(row: PersonalSpirit) {
     if (!this._isLocal(row.accountIdentity)) return;
+    // Held before the assignment below, because this one callback serves both
+    // insert and update and the row carries no history. Null on the first
+    // arrival, which is a subscription landing rather than a level gained.
+    const previous = this.localSpirit;
     this.localSpirit = row;
     this.spiritLevelText.setText(`Spirit Lv ${row.level}`);
     this.collectionPanel?.setSpiritLevel(row.level);
@@ -784,6 +788,55 @@ export class GameScene extends Phaser.Scene {
     this.spiritPanel?.setSpiritName(row.name);
     this.characterSheet?.setSpiritLevel(row.level);
     this._rebuildCasts();
+
+    // shortcut: any rise in the level announces, including the one
+    // `clientConnected`'s spirit reconciliation can apply at login after a
+    // curve retune — which would congratulate the player on a slot they already
+    // had. Rare, once, and cosmetic; distinguish it by tracking the sacrifice
+    // that caused the rise if it ever actually happens.
+    if (previous && row.level > previous.level)
+      this._announceNewHandSlot(previous.level, row.level);
+  }
+
+  /**
+   * "New card slot unlocked", on the level-up that actually unlocks one.
+   *
+   * Hand slots are granted by the personal spirit's level, never the
+   * character's (`GAME_DESIGN.md`'s "slots are granted by your spirit, not
+   * character level"), so this rides the spirit row. It used to ride the
+   * character level-up against a copy of the formula fed character level, which
+   * announced slots the player had not been given and stayed silent on the ones
+   * they had.
+   */
+  private _announceNewHandSlot(oldSpiritLevel: number, newSpiritLevel: number) {
+    const before = computeHandSlots(oldSpiritLevel);
+    const after = computeHandSlots(newSpiritLevel);
+    if (after.active <= before.active) return;
+
+    const camW = this.cameras.main.width;
+    const camH = this.cameras.main.height;
+    const sub = this.add
+      .text(camW / 2, camH / 2 - 18, 'New card slot unlocked', {
+        fontSize: '16px',
+        color: '#ffffff',
+        fontFamily: 'monospace',
+        stroke: '#000000',
+        strokeThickness: 3,
+      })
+      .setOrigin(0.5)
+      .setScrollFactor(0)
+      .setDepth(30)
+      .setAlpha(0);
+    this.tweens.add({
+      targets: sub,
+      alpha: 1,
+      duration: 300,
+      yoyo: true,
+      hold: 900,
+      onComplete: () => sub.destroy(),
+    });
+
+    this._flashHandSlot(before.active); // 0-indexed: the newly unlocked slot
   }
 
   // ── Enemy table callbacks ──────────────────────────────────────────────────────
@@ -1730,25 +1783,12 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Mirrors spacetimedb/src/rules/death.ts#computeHandSlots exactly. NOTE: the
-   * real mechanic grants hand slots from the personal SPIRIT's level, not
-   * character level (see GAME_DESIGN.md — "slots are granted by your spirit,
-   * not character level"). This is reused here purely as a cosmetic signal for
-   * the level-up flourish's "new card slot unlocked" line; it does not control
-   * any actual slot unlock, which still only ever comes from the server via
-   * spirit level.
+   * The character level-up flourish. Takes only the new level: the old one was
+   * read solely by the card-slot line, which now rides the spirit row, and
+   * leaving the parameter would invite someone to put slot logic back on a
+   * level that grants none.
    */
-  private _computeHandSlotsLocal(level: number): {
-    active: number;
-    passive: number;
-  } {
-    return {
-      active: Math.min(10, 2 + Math.floor(level * 0.2)),
-      passive: Math.min(5, 1 + Math.floor(level * 0.1)),
-    };
-  }
-
-  private _triggerLevelUp(oldLevel: number, newLevel: number) {
+  private _triggerLevelUp(newLevel: number) {
     const x = this.playerCircle.x;
     const y = this.playerCircle.y;
 
@@ -1794,32 +1834,8 @@ export class GameScene extends Phaser.Scene {
     // HP/MP already refilled server-side (see index.ts#_grantXp) — the HUD bars
     // pick that up on the next _updateHud() call, same as any other char update.
 
-    const oldSlots = this._computeHandSlotsLocal(oldLevel);
-    const newSlots = this._computeHandSlotsLocal(newLevel);
-    if (newSlots.active > oldSlots.active) {
-      const sub = this.add
-        .text(camW / 2, camH / 2 - 18, 'New card slot unlocked', {
-          fontSize: '16px',
-          color: '#ffffff',
-          fontFamily: 'monospace',
-          stroke: '#000000',
-          strokeThickness: 3,
-        })
-        .setOrigin(0.5)
-        .setScrollFactor(0)
-        .setDepth(30)
-        .setAlpha(0);
-      this.tweens.add({
-        targets: sub,
-        alpha: 1,
-        duration: 300,
-        yoyo: true,
-        hold: 900,
-        onComplete: () => sub.destroy(),
-      });
-
-      this._flashHandSlot(oldSlots.active); // 0-indexed: the newly unlocked slot
-    }
+    // No card-slot line here: slots are the spirit's to grant, and a character
+    // level-up gives none. _announceNewHandSlot rides the spirit row instead.
   }
 
   /**
