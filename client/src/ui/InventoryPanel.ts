@@ -8,6 +8,7 @@ import type {
   StatBlock,
 } from '../db';
 import { decideEquipAction } from '../equipDecision';
+import { BAG_COLUMNS, INVENTORY_CONFIG, decideExpand } from '../bagRows';
 
 const RARITY_COLOR: Record<string, string> = {
   Common: '#aaaaaa',
@@ -200,6 +201,26 @@ const CSS = `
   padding: 3px 10px; margin-bottom: 10px; cursor: pointer;
 }
 .sb-filter-chip:hover { background: #ffcc0030; }
+
+/* Own column count rather than .sb-grid's, because that rule is shared with the
+   card collection and a bag row's width is not the collection's business. */
+.sb-grid.sb-bag-grid { grid-template-columns: repeat(${BAG_COLUMNS}, 1fr); }
+.sb-slot-empty {
+  width: 100%; aspect-ratio: 3/4;
+  border: 2px dashed #2a2a33; border-radius: 4px;
+  background: #0b0b12;
+}
+.sb-bag-expand {
+  display: block; width: 100%; margin-top: 10px;
+  font-family: 'Segoe UI', sans-serif; font-size: 11px;
+  padding: 7px 10px; border-radius: 4px; cursor: pointer;
+  background: #ffcc0018; color: #ffcc00; border: 1px solid #ffcc0055;
+}
+.sb-bag-expand:hover { background: #ffcc0030; }
+.sb-bag-expand.disabled {
+  background: #15151c; color: #666; border-color: #2a2a33; cursor: not-allowed;
+}
+.sb-bag-expand .sb-expand-why { display: block; color: #888; margin-top: 2px; }
 `;
 
 export class InventoryPanel {
@@ -212,6 +233,8 @@ export class InventoryPanel {
   private _instances = new Map<bigint, ItemInstance>();
   private _equipped = new Map<bigint, EquippedItem>(); // key = equippedItemId
   private _characterLevel = 1;
+  private _bagSlots = INVENTORY_CONFIG.startRows * INVENTORY_CONFIG.slotsPerRow;
+  private _marks = 0n;
 
   constructor() {
     if (!document.getElementById('sb-panel-css')) {
@@ -283,6 +306,23 @@ export class InventoryPanel {
     this._render();
   }
 
+  /**
+   * The bag's size and the purse that widens it, from the same character row.
+   * Guarded for the same reason the level is: that row updates on every move
+   * and every enemy tick, and only these two can change what the footer reads.
+   */
+  setBagSlots(slots: number) {
+    if (slots === this._bagSlots) return;
+    this._bagSlots = slots;
+    this._render();
+  }
+
+  setMarks(marks: bigint) {
+    if (marks === this._marks) return;
+    this._marks = marks;
+    this._render();
+  }
+
   // ── Table callbacks ────────────────────────────────────────────────────────
 
   onItemDefRow(def: ItemDefinition) {
@@ -335,16 +375,37 @@ export class InventoryPanel {
 
     const equippedIds = this._equippedInstanceIds();
     const allItems = [...this._instances.values()];
+
+    // Worn gear is still an instance but is on the body, not in the bag: the
+    // server counts capacity the same way, so the two cannot disagree about
+    // whether the bag is full, and the grid cannot draw more cells than the
+    // header's own denominator.
+    //
+    // The slot-filtered view does show the worn occupant, because the question
+    // it answers — "what could go in this slot" — is the one case where what
+    // you would be replacing belongs on screen.
     const items = this._slotFilter
       ? allItems.filter((i) => {
           const def = this._defs.get(i.itemDefId);
           return def?.slot && rarityTag(def.slot) === this._slotFilter;
         })
-      : allItems;
+      : allItems.filter((i) => !equippedIds.has(i.itemInstanceId));
+
+    const carried = allItems.filter(
+      (i) => !equippedIds.has(i.itemInstanceId),
+    ).length;
+
+    // Placeholders only in the unfiltered view: a filtered bag is a question
+    // about what you own, not about how much room is left. Clamped rather than
+    // subtracted blind, because unequipping into a full bag is allowed to take
+    // it over capacity (see index.ts#unequipItem).
+    const emptySlots = this._slotFilter
+      ? 0
+      : Math.max(0, this._bagSlots - items.length);
 
     this.panel.innerHTML = `
       <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px">
-        <span style="font-size:15px;font-weight:700;color:#fff">Bag (${allItems.length})</span>
+        <span style="font-size:15px;font-weight:700;color:#fff">Bag (${carried}/${this._bagSlots})</span>
         <span style="cursor:pointer;color:#888;font-size:18px" id="sb-inv-close">✕</span>
       </div>
       ${
@@ -359,8 +420,18 @@ export class InventoryPanel {
                 ? `No ${this._slotFilter} items in your bag.`
                 : 'Nothing in your bag yet. Kill enemies for a chance at gear.'
             }</div>`
-          : `<div class="sb-grid">${items.map((i) => this._renderCell(i, equippedIds)).join('')}</div>`
+          : ''
       }
+      ${
+        items.length === 0 && emptySlots === 0
+          ? ''
+          : `<div class="sb-grid sb-bag-grid">${items
+              .map((i) => this._renderCell(i, equippedIds))
+              .join('')}${'<div class="sb-slot-empty"></div>'.repeat(
+              emptySlots,
+            )}</div>`
+      }
+      ${this._slotFilter ? '' : this._renderExpand()}
     `;
 
     this.panel
@@ -372,7 +443,39 @@ export class InventoryPanel {
         this._slotFilter = null;
         this._render();
       });
+    this.panel
+      .querySelector('#sb-inv-expand')
+      ?.addEventListener('click', () => {
+        if (
+          decideExpand(this._bagSlots, this._marks, INVENTORY_CONFIG).kind ===
+          'expand'
+        )
+          this._emit('expandBag', {});
+      });
     this._attachCellListeners();
+  }
+
+  /**
+   * The expand footer, priced and enabled by the same decision the reducer
+   * makes, so the button cannot offer a row the server would refuse.
+   */
+  private _renderExpand(): string {
+    const decision = decideExpand(
+      this._bagSlots,
+      this._marks,
+      INVENTORY_CONFIG,
+    );
+    switch (decision.kind) {
+      case 'atMax':
+        return `<div class="sb-bag-expand disabled">Bag fully expanded
+          <span class="sb-expand-why">${INVENTORY_CONFIG.maxRows} rows, the most a bag holds</span></div>`;
+      case 'tooPoor':
+        return `<div class="sb-bag-expand disabled">Add a row — ${decision.cost} Marks
+          <span class="sb-expand-why">You have ${this._marks}</span></div>`;
+      case 'expand':
+        return `<div class="sb-bag-expand" id="sb-inv-expand">Add a row — ${decision.cost} Marks
+          <span class="sb-expand-why">You have ${this._marks}</span></div>`;
+    }
   }
 
   private _renderCell(inst: ItemInstance, equippedIds: Set<bigint>): string {

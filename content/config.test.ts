@@ -7,6 +7,7 @@ import { loadConfig } from './configLoader';
 import { loadEquipment } from './validateEquipment';
 import { XP_CONFIG } from '../client/src/xpReward';
 import { BARE_HANDED_RANGE } from '../client/src/weaponGeometry';
+import { BAG_COLUMNS, INVENTORY_CONFIG } from '../client/src/bagRows';
 import {
   verifies,
   ArchTraceables,
@@ -304,6 +305,72 @@ verifies(
       it('matches the shipped content/config.json xp block', () => {
         expect(XP_CONFIG.baseMonsterXp).toBe(config.xp.baseMonsterXp);
         expect(XP_CONFIG.levelDiff).toEqual(config.xp.levelDiffPenalty);
+      });
+    });
+  },
+);
+
+/**
+ * The same duplication at the same boundary, for the same reason: the inventory
+ * panel prices its expand button from a copy of this block, so a retune nobody
+ * mirrored would have the button quote one price and the reducer charge
+ * another. `BAG_COLUMNS` is checked here too — one purchased row has to be one
+ * rendered row, and the grid's width is the client's to choose.
+ */
+verifies(
+  SwTraceables.SW_068_A_BAG_ROW_COSTS_MARKS_AND_THE_PRICE_CLIMBS_WITH_EACH_ROW_BOUGHT,
+  () => {
+    describe('SW-068 — the client inventory config duplicate', () => {
+      it('matches the shipped content/config.json inventory block', () => {
+        expect(INVENTORY_CONFIG).toEqual(config.inventory);
+      });
+
+      it('lays the grid out as wide as a purchased row', () => {
+        expect(BAG_COLUMNS).toBe(config.inventory.slotsPerRow);
+      });
+    });
+  },
+);
+
+/**
+ * A ceiling below the opening size is a typo, not a tuning choice: the bag
+ * would be created above its own maximum and `decideExpand` would refuse every
+ * purchase from the first kill onward.
+ */
+verifies(
+  SwTraceables.SW_068_A_BAG_ROW_COSTS_MARKS_AND_THE_PRICE_CLIMBS_WITH_EACH_ROW_BOUGHT,
+  () => {
+    describe('SW-068 — the shipped inventory bounds', () => {
+      it('opens below its own ceiling', () => {
+        expect(config.inventory.maxRows).toBeGreaterThanOrEqual(
+          config.inventory.startRows,
+        );
+      });
+
+      it('refuses a ceiling below the opening size', () => {
+        const inverted = mutable();
+        inverted.inventory.maxRows = config.inventory.startRows - 1;
+        expect(validateConfig(inverted).valid).toBe(false);
+      });
+
+      it('refuses a fractional row or slot count', () => {
+        for (const key of ['startRows', 'slotsPerRow', 'maxRows'] as const) {
+          const fractional = mutable();
+          fractional.inventory[key] = 2.5;
+          expect(validateConfig(fractional).valid).toBe(false);
+        }
+      });
+
+      // Free rows are an operator's call to make; a negative price is not, and
+      // would be a BigInt conversion that pays the player to expand.
+      it('allows a free row but not a negative price', () => {
+        const free = mutable();
+        free.inventory.rowCostMarks = 0;
+        expect(validateConfig(free).valid).toBe(true);
+
+        const paid = mutable();
+        paid.inventory.rowCostMarks = -5;
+        expect(validateConfig(paid).valid).toBe(false);
       });
     });
   },

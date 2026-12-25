@@ -16,6 +16,7 @@ export default __t.row({
   level: __t.u32(),
   xp: __t.u64(),
   marks: __t.u64(),
+  bagSlots: __t.u32().name('bag_slots'),
   zoneId: __t.u32().name('zone_id'),
   posX: __t.f32().name('pos_x'),
   posY: __t.f32().name('pos_y'),
