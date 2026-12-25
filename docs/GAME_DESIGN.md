@@ -536,6 +536,124 @@ Each is the balancer's:
 They are balance numbers and belong in `docs/BALANCE.md` once the mechanism
 exists.
 
+### What an enemy does in a fight
+
+An enemy has exactly one attack today: a telegraphed cast, fired on a fixed
+3-second timer, that hits **every** character within its attack range.
+Nothing else.
+A lone player fighting one mob sees the same slam over and over; a group of five
+all take it at once, every time.
+
+That is the whole of it, and it is wrong in three separate ways.
+
+#### An enemy needs a basic attack
+
+The swing is the baseline a fight is built on — the thing that happens while
+nothing special is happening.
+Without it, an enemy is idle between casts and the fight is a metronome: dodge,
+wait, dodge, wait.
+
+The swing is **locked on, single target, untelegraphed**: it hits the enemy's
+current `targetCharacterId` and nobody else, on a faster timer than the cast, for
+less damage.
+Locked rather than aimed, because an enemy that could miss would make tanking a
+dice roll rather than a position.
+Single-target, because this is the damage a tank is supposed to be _taking_, and
+an AoE auto-attack makes the tank's job meaningless.
+
+The column and the number already exist: `enemy.damagePerHit`,
+`config.enemies.baseDamage`, and the `castDamageRatio` that keeps a cast harder
+than a swing (`CON-034`).
+`computeEnemyStats` scales both by level and rarity.
+Nothing reads `damagePerHit` at runtime yet.
+
+#### Approach distance and cast radius are not the same number
+
+`attackRangePx` names both: the config key is where `decideChasing` stops the
+enemy, and the enemy row's column of the same name is the radius `_fireCast`
+damages within.
+The row is currently seeded as the config value times `castRadiusRatio`, which
+keeps the circle wider than the stop (`CON-043`) without the two being one
+number — but it still ties them together, and it is the reason the stopping
+distance had to drop to 100px once weapons supplied their own reach (`CON-042`).
+
+They are different things:
+
+- **approach distance** is how close this enemy wants to be, and belongs to its
+  archetype — a melee mob closes to swinging range, an archer holds at 400px, a
+  caster kites.
+- **cast radius** belongs to the spell being cast, the same way a player card's
+  area comes from its shape and not from the caster.
+
+Splitting them is the precondition for ranged enemies existing at all.
+Until then, every enemy is a melee mob whose slam happens to reach exactly as
+far as it walks.
+
+#### A cast should be a choice from a list, not a property of the row
+
+`castShape`, `castDamage` and `castDurationSeconds` are columns on the enemy
+row, so an enemy _is_ its one spell.
+An enemy that casts two different things cannot be expressed.
+
+What it should be: an enemy definition names a **list** of abilities, and each
+tick the enemy picks from the ones currently off cooldown.
+That makes all of the following authorable rather than structural:
+
+- a mob with two spells, one of them rare
+- an AoE that deliberately hits one target (a single-target nuke is just a spell
+  whose shape is a point), so "telegraphed" stops implying "everyone"
+- a spell that targets someone other than the current aggro target — the
+  furthest player, the lowest-HP player, a random one — which is where group
+  fights get their shape
+- harder mobs casting _more often_ and _more kinds_, rather than just casting
+  the same thing for a bigger number: rarity and boss flags select a longer
+  ability list, not only a damage multiplier
+
+The enemy ability list is the same shape as the player's card pool and should
+reuse `content/`'s authoring and validation rather than inventing a parallel
+one.
+
+#### Two bugs that belong to the first slice
+
+Both are in the branch the basic attack has to rewrite anyway, and both became
+easier to hit when the fighting distance dropped to 100px.
+
+- **Stepping out of range refunds the cast cooldown.**
+  The `chasing` branch enters `casting` the moment `decideChasing` reports
+  `inAttackRange`, without consulting `lastAttackAt` or
+  `attackCooldownSeconds` — only the `cooldown` branch does that.
+  A character who leaves the circle and returns sends the enemy
+  `cooldown → reengage → chasing → casting` with its timer never checked, so
+  the cast lands on its 1.8s duration rather than its 3s cooldown.
+  Entering `casting` should go through the same timer the `cooldown` branch
+  reads.
+- **Enemies seeded before a retune keep the old numbers.**
+  Both write sites are creation-only (`db.init` seeding and `spawnEnemy`), and
+  `respawnEnemy` preserves the row, so a database published before a tuning
+  change keeps serving the values it was seeded with.
+  Nothing asserts on the rows, only on the config they came from.
+  Until enemy definitions are authored content with a re-seed path, a tuning
+  change needs a republish to reach an existing world.
+
+#### Order
+
+1. The basic attack.
+   Needs no new content pipeline, reads a column that already exists, and
+   immediately makes a fight feel like a fight.
+2. Split approach distance from cast radius.
+   One new column, unblocks ranged archetypes.
+3. Enemy ability lists in `content/`, with target selection.
+   The real work, and the thing that makes elites and bosses different rather
+   than larger.
+
+#### Deliberately unset (enemy combat)
+
+- swing timer, and its ratio to the cast timer
+- how many abilities an elite or boss carries, and the per-rarity cadence
+- whether target selection is per-ability or per-enemy
+- whether an enemy's swing can crit, and against what stat
+- whether approach distance varies with the ability the enemy intends to use
+
 ### Inventory vs deck
 
 - **Inventory** holds _physical_ items: gear, potions, quest items, crafting

@@ -109,6 +109,23 @@ const REGEN_TICK_US = BigInt(Math.round(CONFIG.regen.tickSeconds * 1_000_000));
 /** Squared pickup range, so the reducers can compare without a square root. */
 const PICKUP_RANGE_SQ = CONFIG.drops.pickupRangePx * CONFIG.drops.pickupRangePx;
 
+/**
+ * The radius a telegraphed cast damages within, deliberately wider than the
+ * distance the enemy walked to fire it, so that leaving the circle costs the
+ * character their own position rather than one pixel. The config schema is
+ * where that bound is enforced; rounding up rather than to nearest is what
+ * keeps a ratio just above 1 from landing back on the stopping distance.
+ *
+ * It is written to `enemy.attackRangePx`, which `_fireCast` and the client's
+ * telegraph both read as a radius while `decideChasing` reads the config key of
+ * the same name as an approach distance. One column serving two meanings is the
+ * thing `docs/GAME_DESIGN.md` calls out for splitting; deriving the radius here
+ * is what keeps the two from silently becoming equal until it is.
+ */
+const ENEMY_CAST_RADIUS_PX = Math.ceil(
+  CONFIG.enemies.attackRangePx * CONFIG.enemies.castRadiusRatio,
+);
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // CUSTOM SPACETIMEDB TYPES
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -1174,7 +1191,7 @@ function _seedZone1Enemies(ctx: any): void {
       maxHp: 100,
       alive: true,
       damagePerHit: 8,
-      attackRangePx: 220,
+      attackRangePx: ENEMY_CAST_RADIUS_PX,
       attackCooldownSeconds: 3.0,
       lastAttackAt: undefined,
       aggroState: { tag: 'idle' },
@@ -1829,7 +1846,7 @@ export const spawnEnemy = db.reducer(
       maxHp: 100,
       alive: true,
       damagePerHit: 8,
-      attackRangePx: 220,
+      attackRangePx: ENEMY_CAST_RADIUS_PX,
       attackCooldownSeconds: 3.0,
       lastAttackAt: undefined,
       aggroState: { tag: 'idle' },

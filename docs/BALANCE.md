@@ -129,11 +129,41 @@ functions in `rules/enemyAi.ts` as an `EnemyAiTuning` parameter:
 | `config.json` key    |   Value | Meaning                                                                           |
 | -------------------- | ------: | --------------------------------------------------------------------------------- |
 | `aggroRangePx`       |   300px | Distance at which an idle enemy notices a player.                                 |
-| `attackRangePx`      |   180px | Distance at which a chasing enemy stops and casts.                                |
+| `attackRangePx`      |   100px | Distance at which a chasing enemy stops and attacks — see the note below.         |
+| `castRadiusRatio`    |     1.4 | Multiplied by `attackRangePx` for the cast's radius; must exceed 1 (`CON-043`).   |
 | `deaggroRangePx`     |   500px | Distance at which a chasing/cooldown enemy gives up and resets.                   |
 | `chaseSpeedPxPerSec` | 110px/s | Always slower than the player's 180px/s move speed — a chase is always escapable. |
 | `resetSpeedPxPerSec` |  80px/s | Walk-back-to-spawn speed while resetting.                                         |
 | `respawnSeconds`     |     15s | Delay before a dead enemy respawns at its spawn point.                            |
+
+> **`attackRangePx` is two dials wearing one name.**
+> The config key is the distance a chasing enemy stops at (`decideChasing`).
+> The enemy row's column of the same name is the radius of the cast it then
+> fires — `_fireCast` damages every character within it, and the client draws it
+> as the telegraph circle.
+>
+> The two are deliberately unequal: the row is seeded at
+> `round(attackRangePx × castRadiusRatio)` = **140px**, wider than the 100px the
+> enemy walked to.
+> They have to be.
+> At equal values a character standing where the enemy came to meet them leaves
+> the telegraph by moving one pixel, stays inside their own weapon's reach, and
+> never takes a cast again — `CON-043`, enforced by the config schema.
+> They were unequal by accident before (220 on the row against 180 in the
+> config, neither aware of the other), which is how the bug below survived.
+>
+> The approach distance is also the ceiling on weapon reach: the enemy chooses
+> the fighting distance, so a weapon shorter than it cannot answer a stopped
+> enemy at all — `CON-042`, asserted in `content/config.test.ts` against the
+> shortest shipped `geometryRange` (the Worn Dagger's 120px) and the
+> bare-handed 150px.
+> It dropped from 180px to 100px when the basic attack started using the
+> weapon's own reach (`SW-008`): at 180 the dagger and the falchion could not
+> reach the enemy standing in front of them.
+>
+> Deriving one from the other is a holding position.
+> A cast's radius belongs to the ability and an approach distance to the
+> archetype; `docs/GAME_DESIGN.md`'s enemy-combat section carries that split.
 
 Two remain code constants in `rules/enemyAi.ts`, because they are not balance
 dials — they are tied to the tick loop itself:
@@ -157,11 +187,19 @@ Current seeded enemy stats (`_seedZone1Enemies` / `spawnEnemy`, zone 1):
 | `level`                 |      2 |
 | `currentHp` / `maxHp`   |    100 |
 | `damagePerHit`          |      8 |
-| `attackRangePx`         |  220px |
+| `attackRangePx`         |  140px |
 | `attackCooldownSeconds` |   3.0s |
 | `castDurationSeconds`   |   1.8s |
 | `castShape`             | circle |
 | `castDamage`            |     15 |
+
+`attackRangePx` is the one field here the spawn path no longer writes as a
+literal: both seed sites write `ENEMY_CAST_RADIUS_PX`, derived from the config
+as described above, because an undeclared relationship to the AI's own stopping
+distance was how it came to be 220 on the row while `decideChasing` used 180.
+`damagePerHit` is still written and still read by nothing — `_fireCast` uses
+`castDamage`, and the single-target swing the 8 was computed for does not exist
+yet.
 
 `level` drives both the XP reward and the drop-pool gate (see below).
 It is

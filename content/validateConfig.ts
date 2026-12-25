@@ -158,6 +158,22 @@ const CastDamageRatioSchema = realizes(
   }),
 );
 
+/**
+ * The telegraph is only a choice if leaving it costs something. At a ratio of
+ * 1.0 the circle ends exactly where the enemy stopped, so a character steps one
+ * pixel out, stays inside their own weapon's reach, and never takes a cast
+ * again. The bound is on the ratio rather than on a second pixel count because
+ * the failure this prevents is the two numbers quietly becoming equal.
+ */
+const CastRadiusRatioSchema = realizes(
+  ConTraceables.CON_043_A_CAST_REACHES_FURTHER_THAN_THE_ENEMY_WALKED_TO_FIRE_IT,
+  z.number().gt(1, {
+    message:
+      'castRadiusRatio must be greater than 1.0 — a cast that ends where the ' +
+      'enemy stopped is dodged by standing one pixel further out',
+  }),
+);
+
 export const ConfigSchema = concerns(
   SysTraceables.SYS_009_SERVER_OPERATORS_TUNE_BALANCE_THROUGH_A_VALIDATED_CONFIG_FILE,
   z.object({
@@ -201,7 +217,10 @@ export const ConfigSchema = concerns(
     enemies: z.object({
       respawnSeconds: positive,
       aggroRangePx: positive,
+      /** How close a chasing enemy comes before it stops and attacks. */
       attackRangePx: positive,
+      /** Multiplied by `attackRangePx` to get the telegraphed cast's radius. */
+      castRadiusRatio: CastRadiusRatioSchema,
       deaggroRangePx: positive,
       chaseSpeedPxPerSec: positive,
       resetSpeedPxPerSec: positive,
