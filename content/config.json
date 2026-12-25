@@ -33,7 +33,7 @@
     "marksPerKill": 5
   },
   "combat": {
-    "offSchoolAffinity": 0.15
+    "bareHandedMagicAffinity": 0.15
   },
   "drops": {
     "despawnSeconds": 60,

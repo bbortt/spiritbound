@@ -64,11 +64,14 @@ export const StatModifiersSchema = z.object({
 export type StatModifiers = z.infer<typeof StatModifiersSchema>;
 
 /**
- * An optional override for how much of one school's attack stat a weapon
- * carries. A share of a stat the attacker already has, so one is the ceiling;
- * zero is allowed and means the weapon carries none of it.
- * Omitted means "derive it from `weaponSchool`", which is what every ordinary
- * weapon wants.
+ * How much of one school's attack stat a weapon carries. A share of a stat the
+ * attacker already has, so one is the ceiling; zero is allowed and means the
+ * weapon carries none of it.
+ *
+ * Required of every `main_hand` item, the same way its geometry is. Nothing is
+ * inferred from `weaponSchool`: what a weapon scales is readable beside what it
+ * hits for, and an item that forgot to say is a validation error rather than a
+ * silent default.
  */
 const AffinitySchema = realizes(
   ConTraceables.CON_045_A_WEAPONS_OFF_SCHOOL_AFFINITY_STAYS_UNDER_ITS_ON_SCHOOL_ONE,
@@ -98,8 +101,6 @@ export const ItemSchema = realizes(
       minLevel: z.number().int().nonnegative(),
       armorWeight: z.enum(ARMOR_WEIGHT).nullable(),
       weaponSchool: z.enum(SCHOOL).nullable(),
-      // Declaring one does not forfeit the other: a sword naming only
-      // magicAffinity keeps the 1.0 physical its school gives it.
       physicalAffinity: AffinitySchema,
       magicAffinity: AffinitySchema,
       geometryShape: z.enum(SHAPE).nullable(),
@@ -140,12 +141,19 @@ export const ItemSchema = realizes(
             message: 'geometryRange is required for main_hand items',
           });
         }
+        for (const field of ['physicalAffinity', 'magicAffinity'] as const) {
+          if (item[field] == null) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [field],
+              message: `${field} is required for main_hand items`,
+            });
+          }
+        }
         // A weapon that scales its off-school better than the school it claims
         // to be has the wrong weaponSchool, not an interesting design: that
         // field is what names the weapon's stronger side, and a sword passing
-        // more magic than physical is a wand with a blade painted on. Only
-        // checkable when the on-school side is declared too — the other case
-        // compares against a derived 1.0, which nothing can exceed.
+        // more magic than physical is a wand with a blade painted on.
         const onSchool =
           item.weaponSchool === 'magical'
             ? item.magicAffinity
@@ -157,7 +165,13 @@ export const ItemSchema = realizes(
         if (onSchool != null && offSchool != null && offSchool > onSchool) {
           ctx.addIssue({
             code: 'custom',
-            path: ['magicAffinity'],
+            // The offending field is whichever one is the off-school side, so
+            // the path follows the weapon's school rather than guessing.
+            path: [
+              item.weaponSchool === 'magical'
+                ? 'physicalAffinity'
+                : 'magicAffinity',
+            ],
             message:
               `off-school affinity (${offSchool}) exceeds on-school ` +
               `(${onSchool}) — a ${item.weaponSchool} weapon that favours the ` +
@@ -186,12 +200,14 @@ export const ItemSchema = realizes(
         // Only the main-hand routes attack stats, so an affinity anywhere else
         // would be read by nothing — and reading as a boot that boosts spells
         // is exactly the kind of quiet lie the schema exists to catch.
-        if (item.physicalAffinity != null || item.magicAffinity != null) {
-          ctx.addIssue({
-            code: 'custom',
-            path: ['physicalAffinity'],
-            message: 'affinities must be unset unless slot is main_hand',
-          });
+        for (const field of ['physicalAffinity', 'magicAffinity'] as const) {
+          if (item[field] != null) {
+            ctx.addIssue({
+              code: 'custom',
+              path: [field],
+              message: `${field} must be unset unless slot is main_hand`,
+            });
+          }
         }
       }
     }),

@@ -43,6 +43,8 @@ function validWeaponItem(overrides: Partial<ItemDef> = {}): ItemDef {
     minLevel: 1,
     armorWeight: null,
     weaponSchool: 'physical',
+    physicalAffinity: 1,
+    magicAffinity: 0.15,
     geometryShape: 'cone',
     geometryWidth: 0.4,
     geometryRange: 120,
@@ -371,8 +373,20 @@ verifies(
   ConTraceables.CON_045_A_WEAPONS_OFF_SCHOOL_AFFINITY_STAYS_UNDER_ITS_ON_SCHOOL_ONE,
   () => {
     describe('CON-045 — declared weapon affinities', () => {
-      it('accepts a weapon that declares neither', () => {
+      it('accepts a weapon that declares both, which every weapon must', () => {
         expect(validateEquipment([validWeaponItem()]).valid).toBe(true);
+      });
+
+      it('refuses a weapon that declares neither', () => {
+        for (const field of ['physicalAffinity', 'magicAffinity'] as const) {
+          const { valid, errors } = validateEquipment([
+            validWeaponItem({ [field]: null }),
+          ]);
+          expect(valid).toBe(false);
+          expect(errors.join('\n')).toMatch(
+            new RegExp(`${field} is required for main_hand`),
+          );
+        }
       });
 
       it('accepts the magic-favouring sword a single school cannot express', () => {
@@ -380,6 +394,13 @@ verifies(
           validWeaponItem({ physicalAffinity: 0.8, magicAffinity: 0.6 }),
         ]);
         expect(valid).toBe(true);
+      });
+
+      it('shipped weapons all declare their own pair', () => {
+        for (const weapon of items.filter((i) => i.slot === 'main_hand')) {
+          expect(weapon.physicalAffinity).toEqual(expect.any(Number));
+          expect(weapon.magicAffinity).toEqual(expect.any(Number));
+        }
       });
 
       it('accepts zero, a weapon that carries none of a school', () => {
@@ -418,7 +439,9 @@ verifies(
           validArmorItem({ magicAffinity: 0.5 }),
         ]);
         expect(valid).toBe(false);
-        expect(errors.join('\n')).toMatch(/unless slot is main_hand/);
+        expect(errors.join('\n')).toMatch(
+          /magicAffinity must be unset unless slot is main_hand/,
+        );
       });
     });
   },
@@ -472,11 +495,11 @@ verifies(
         ).toBe(true);
       });
 
-      // Only one declared leaves the other a derived 1.0, which nothing
-      // admissible can exceed — so this case cannot violate the relation.
-      it('accepts a lone off-school declaration, however high', () => {
+      it('accepts an off-school declaration equal to the on-school one', () => {
         expect(
-          validateEquipment([validWeaponItem({ magicAffinity: 1 })]).valid,
+          validateEquipment([
+            validWeaponItem({ physicalAffinity: 1, magicAffinity: 1 }),
+          ]).valid,
         ).toBe(true);
       });
     });

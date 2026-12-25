@@ -292,9 +292,10 @@ const itemDefinition = table(
     slot: t.option(TEquipSlot), // null unless EQUIPMENT
     armorWeight: t.option(TArmorWeight), // armor pieces only
     weaponSchool: t.option(TSchool), // main_hand weapons only
-    // How much of each school's attack stat this weapon carries. Unset is the
-    // ordinary case and means "derive it from weaponSchool"; a value is an
-    // exceptional weapon saying it is good at a school it is not made of.
+    // How much of each school's attack stat this weapon carries. Content
+    // validation requires both of every main_hand item, so a live row has them;
+    // the option is for the non-weapons that have neither, and for rows written
+    // before the columns existed.
     physicalAffinity: t.option(t.f32()), // main_hand weapons only
     magicAffinity: t.option(t.f32()), // main_hand weapons only
     geometryShape: t.option(TShape), // main_hand weapons only
@@ -2064,15 +2065,24 @@ function _resolveCastHit(
     'physical' | 'magical';
   const weaponWidth = weapon?.geometryWidth ?? 0.4;
   const weaponRange = weapon?.geometryRange ?? 150;
+  // A seeded main_hand always carries both, because content validation requires
+  // them. The fallback is for a row written before the columns existed —
+  // db.init seeds once per database, so an old row keeps them unset until
+  // seedItems runs again — and it reproduces the behaviour those rows were
+  // written under: 1.0 for the weapon's own school, the bare-handed figure for
+  // the other. Defaulting either side to 1.0 outright would hand a staff the
+  // whole of physicalAttack, which is the opposite of what it declares.
+  const legacyAffinity = (school: 'physical' | 'magical') =>
+    weaponSchool === school ? 1 : CONFIG.combat.bareHandedMagicAffinity;
   const affinities = resolveWeaponAffinities(
     weapon
       ? {
-          school: weaponSchool,
-          physicalAffinity: weapon.physicalAffinity ?? undefined,
-          magicAffinity: weapon.magicAffinity ?? undefined,
+          physicalAffinity:
+            weapon.physicalAffinity ?? legacyAffinity('physical'),
+          magicAffinity: weapon.magicAffinity ?? legacyAffinity('magical'),
         }
       : null,
-    CONFIG.combat.offSchoolAffinity,
+    CONFIG.combat.bareHandedMagicAffinity,
   );
   const attackerStats = buildEffectiveStats(ctx, attacker);
 
