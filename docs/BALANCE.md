@@ -416,9 +416,10 @@ and adds the result through the server's `_grantMarks` helper.
 
 A character's bag opens each life at `inventory.startRows` rows and is widened
 a row at a time with marks, up to `inventory.maxRows` (`SW-068`).
-`decideExpand` (`rules/inventory.ts`) prices and gates the purchase, and
-`client/src/bagRows.ts` holds the hand-synced duplicate the panel uses to grey
-its own button out.
+`decideExpand` (`rules/inventory.ts`) prices and gates the purchase, and the
+panel greys its own button out with that same function, re-exported through
+`client/src/bagRows.ts`.
+Only the four numbers below are duplicated there.
 
 | `config.json` key        | Value |
 | ------------------------ | ----: |
