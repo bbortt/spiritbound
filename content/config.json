@@ -32,6 +32,9 @@
   "currency": {
     "marksPerKill": 5
   },
+  "combat": {
+    "bareHandedMagicAffinity": 0.15
+  },
   "drops": {
     "despawnSeconds": 60,
     "pickupRangePx": 80

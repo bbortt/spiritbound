@@ -54,6 +54,7 @@ import { computeKillMarks } from './rules/currency';
 import { decideExpand, hasRoomForOne, startingSlots } from './rules/inventory';
 
 import { resolveHit, resolveHeal } from './rules/combat';
+import { resolveWeaponAffinities } from './rules/weaponAffinity';
 import { EMPTY_STAT_BLOCK, type StatBlock } from './types';
 import { computeEffectiveStats, computeRaceBase } from './rules/stats';
 import { pickLevelAndRarityGated } from './rules/drops';
@@ -291,6 +292,12 @@ const itemDefinition = table(
     slot: t.option(TEquipSlot), // null unless EQUIPMENT
     armorWeight: t.option(TArmorWeight), // armor pieces only
     weaponSchool: t.option(TSchool), // main_hand weapons only
+    // How much of each school's attack stat this weapon carries. Content
+    // validation requires both of every main_hand item, so a live row has them;
+    // the option is for the non-weapons that have neither, and for rows written
+    // before the columns existed.
+    physicalAffinity: t.option(t.f32()), // main_hand weapons only
+    magicAffinity: t.option(t.f32()), // main_hand weapons only
     geometryShape: t.option(TShape), // main_hand weapons only
     geometryWidth: t.option(t.f32()), // main_hand weapons only
     geometryRange: t.option(t.f32()), // main_hand weapons only
@@ -861,6 +868,12 @@ const _doSeedItems = realizes(
         weaponSchool: item.weaponSchool
           ? { tag: item.weaponSchool }
           : undefined,
+        // `?? undefined` rather than a truthiness check: 0.0 is a meaningful
+        // affinity — a weapon that carries none of a school — and would be
+        // thrown away as absent, which resolves to the off-school default
+        // instead and makes the item quietly better than it declared.
+        physicalAffinity: item.physicalAffinity ?? undefined,
+        magicAffinity: item.magicAffinity ?? undefined,
         geometryShape: item.geometryShape
           ? { tag: item.geometryShape }
           : undefined,
@@ -1042,7 +1055,14 @@ const _resolveAndApplyDamage = realizes(
       cardBaseShape: 'cone' | 'line' | 'arc' | 'circle';
       attackerStats: StatBlock;
       attackerLevel: number;
-      weaponSchool?: 'physical' | 'magical';
+      /**
+       * Default 1.0 both ways: this path serves attackers with no main-hand to
+       * route through — enemy casts — where the old code defaulted the weapon's
+       * school to the card's for the same reason. Enemies pass an empty stat
+       * block, so it is the shape that matters rather than the number.
+       */
+      weaponPhysicalAffinity?: number;
+      weaponMagicAffinity?: number;
       weaponWidth?: number;
       weaponRange?: number;
     },
@@ -1054,7 +1074,8 @@ const _resolveAndApplyDamage = realizes(
       cardSchool: params.cardSchool,
       cardBaseShape: params.cardBaseShape,
       characterLevel: params.attackerLevel,
-      weaponSchool: params.weaponSchool ?? params.cardSchool,
+      weaponPhysicalAffinity: params.weaponPhysicalAffinity ?? 1,
+      weaponMagicAffinity: params.weaponMagicAffinity ?? 1,
       weaponWidth: params.weaponWidth ?? 0.4,
       weaponRange: params.weaponRange ?? 150,
       attackerStats: params.attackerStats,
@@ -2044,6 +2065,25 @@ function _resolveCastHit(
     'physical' | 'magical';
   const weaponWidth = weapon?.geometryWidth ?? 0.4;
   const weaponRange = weapon?.geometryRange ?? 150;
+  // A seeded main_hand always carries both, because content validation requires
+  // them. The fallback is for a row written before the columns existed —
+  // db.init seeds once per database, so an old row keeps them unset until
+  // seedItems runs again — and it reproduces the behaviour those rows were
+  // written under: 1.0 for the weapon's own school, the bare-handed figure for
+  // the other. Defaulting either side to 1.0 outright would hand a staff the
+  // whole of physicalAttack, which is the opposite of what it declares.
+  const legacyAffinity = (school: 'physical' | 'magical') =>
+    weaponSchool === school ? 1 : CONFIG.combat.bareHandedMagicAffinity;
+  const affinities = resolveWeaponAffinities(
+    weapon
+      ? {
+          physicalAffinity:
+            weapon.physicalAffinity ?? legacyAffinity('physical'),
+          magicAffinity: weapon.magicAffinity ?? legacyAffinity('magical'),
+        }
+      : null,
+    CONFIG.combat.bareHandedMagicAffinity,
+  );
   const attackerStats = buildEffectiveStats(ctx, attacker);
 
   let cardBasePower: number;
@@ -2069,7 +2109,8 @@ function _resolveCastHit(
     cardSchool,
     cardBaseShape,
     characterLevel: attacker.level,
-    weaponSchool,
+    weaponPhysicalAffinity: affinities.physical,
+    weaponMagicAffinity: affinities.magical,
     weaponWidth,
     weaponRange,
     attackerStats,

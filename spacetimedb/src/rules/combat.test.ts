@@ -21,7 +21,8 @@ function baseInput(overrides: Partial<HitInput> = {}): HitInput {
     cardSchool: 'physical',
     cardBaseShape: 'cone',
     characterLevel: 0,
-    weaponSchool: 'physical',
+    weaponPhysicalAffinity: 1,
+    weaponMagicAffinity: 1,
     weaponWidth: 0.4,
     weaponRange: 150,
     attackerStats: EMPTY_STAT_BLOCK,
@@ -46,22 +47,75 @@ verifies(
         expect(withLevel.damage).toBe(Math.round(scalePower(100, 10)));
       });
 
-      it('applies the weapon attack bonus only when the card school matches the weapon school', () => {
-        const matched = resolveHit(
+      // Was "only when the card school matches the weapon school", which the
+      // affinity replaced: an off-school weapon now passes a share of the stat
+      // rather than discarding every point of it from all ten slots.
+      it('scales the attack bonus by the weapon affinity for the card school', () => {
+        const onSchool = resolveHit(
           baseInput({
             cardSchool: 'physical',
-            weaponSchool: 'physical',
+            weaponPhysicalAffinity: 1,
             attackerStats: stats({ physicalAttack: 50 }),
           }),
         );
-        const mismatched = resolveHit(
+        const offSchool = resolveHit(
           baseInput({
             cardSchool: 'physical',
-            weaponSchool: 'magical',
+            weaponPhysicalAffinity: 0.2,
             attackerStats: stats({ physicalAttack: 50 }),
           }),
         );
-        expect(matched.damage).toBeGreaterThan(mismatched.damage);
+        const none = resolveHit(
+          baseInput({
+            cardSchool: 'physical',
+            weaponPhysicalAffinity: 0,
+            attackerStats: stats({ physicalAttack: 50 }),
+          }),
+        );
+
+        expect(onSchool.damage).toBeGreaterThan(offSchool.damage);
+        expect(offSchool.damage).toBeGreaterThan(none.damage);
+
+        // The bonus is the stat times the affinity, on top of the scaled base —
+        // the whole point being that the off-school case is a fraction and not
+        // the zero it used to be.
+        const base = Math.round(scalePower(100, 0));
+        expect(none.damage).toBe(base);
+        expect(offSchool.damage).toBe(base + 50 * 0.2);
+        expect(onSchool.damage).toBe(base + 50);
+      });
+
+      it('reads the affinity belonging to the card school, not the other one', () => {
+        const magicCard = resolveHit(
+          baseInput({
+            cardSchool: 'magical',
+            weaponPhysicalAffinity: 1,
+            weaponMagicAffinity: 0,
+            attackerStats: stats({ magicAttack: 40, physicalAttack: 40 }),
+          }),
+        );
+        expect(magicCard.damage).toBe(Math.round(scalePower(100, 0)));
+      });
+
+      // The regression the affinity exists to prevent: the bonus is the
+      // attacker's whole stat for the school, from every slot, not the
+      // weapon's own contribution to it.
+      it('scales the whole attack stat, however the character came by it', () => {
+        const gearedUp = resolveHit(
+          baseInput({
+            cardSchool: 'magical',
+            weaponMagicAffinity: 0.2,
+            attackerStats: stats({ magicAttack: 100 }),
+          }),
+        );
+        const bare = resolveHit(
+          baseInput({
+            cardSchool: 'magical',
+            weaponMagicAffinity: 0.2,
+            attackerStats: stats({ magicAttack: 0 }),
+          }),
+        );
+        expect(gearedUp.damage - bare.damage).toBe(100 * 0.2);
       });
 
       it('never resolves below MIN_DAMAGE even against overwhelming defense', () => {

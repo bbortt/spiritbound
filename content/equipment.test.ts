@@ -43,6 +43,8 @@ function validWeaponItem(overrides: Partial<ItemDef> = {}): ItemDef {
     minLevel: 1,
     armorWeight: null,
     weaponSchool: 'physical',
+    physicalAffinity: 1,
+    magicAffinity: 0.15,
     geometryShape: 'cone',
     geometryWidth: 0.4,
     geometryRange: 120,
@@ -355,6 +357,150 @@ verifies(
           }),
         ]);
         expect(valid).toBe(true);
+      });
+    });
+  },
+);
+
+/**
+ * An affinity is the share of an attack stat a weapon passes through, so one is
+ * its ceiling — above it the weapon is inventing power the character does not
+ * have, and every number derived from `physicalAttack`/`magicAttack` stops
+ * holding. Declaring `1.0` for both is allowed: that is an exceptional item,
+ * and what it pays for the privilege is the power-vs-area cap's business.
+ */
+verifies(
+  ConTraceables.CON_045_A_WEAPONS_OFF_SCHOOL_AFFINITY_STAYS_UNDER_ITS_ON_SCHOOL_ONE,
+  () => {
+    describe('CON-045 — declared weapon affinities', () => {
+      it('accepts a weapon that declares both, which every weapon must', () => {
+        expect(validateEquipment([validWeaponItem()]).valid).toBe(true);
+      });
+
+      it('refuses a weapon that declares neither', () => {
+        for (const field of ['physicalAffinity', 'magicAffinity'] as const) {
+          const { valid, errors } = validateEquipment([
+            validWeaponItem({ [field]: null }),
+          ]);
+          expect(valid).toBe(false);
+          expect(errors.join('\n')).toMatch(
+            new RegExp(`${field} is required for main_hand`),
+          );
+        }
+      });
+
+      it('accepts the magic-favouring sword a single school cannot express', () => {
+        const { valid } = validateEquipment([
+          validWeaponItem({ physicalAffinity: 0.8, magicAffinity: 0.6 }),
+        ]);
+        expect(valid).toBe(true);
+      });
+
+      it('shipped weapons all declare their own pair', () => {
+        for (const weapon of items.filter((i) => i.slot === 'main_hand')) {
+          expect(weapon.physicalAffinity).toEqual(expect.any(Number));
+          expect(weapon.magicAffinity).toEqual(expect.any(Number));
+        }
+      });
+
+      it('accepts zero, a weapon that carries none of a school', () => {
+        expect(
+          validateEquipment([validWeaponItem({ magicAffinity: 0 })]).valid,
+        ).toBe(true);
+      });
+
+      it('accepts one on an item, where the config default is refused', () => {
+        expect(
+          validateEquipment([
+            validWeaponItem({ physicalAffinity: 1, magicAffinity: 1 }),
+          ]).valid,
+        ).toBe(true);
+      });
+
+      it('refuses an affinity above one', () => {
+        const { valid, errors } = validateEquipment([
+          validWeaponItem({ magicAffinity: 1.5 }),
+        ]);
+        expect(valid).toBe(false);
+        expect(errors.join('\n')).toMatch(/share of an attack stat/);
+      });
+
+      it('refuses a negative affinity', () => {
+        expect(
+          validateEquipment([validWeaponItem({ physicalAffinity: -0.1 })])
+            .valid,
+        ).toBe(false);
+      });
+
+      // Only the main-hand routes attack stats, so a boot claiming to boost
+      // spells would be read by nothing — the quiet kind of lie.
+      it('refuses an affinity on anything but a main-hand', () => {
+        const { valid, errors } = validateEquipment([
+          validArmorItem({ magicAffinity: 0.5 }),
+        ]);
+        expect(valid).toBe(false);
+        expect(errors.join('\n')).toMatch(
+          /magicAffinity must be unset unless slot is main_hand/,
+        );
+      });
+    });
+  },
+);
+
+verifies(
+  ConTraceables.CON_045_A_WEAPONS_OFF_SCHOOL_AFFINITY_STAYS_UNDER_ITS_ON_SCHOOL_ONE,
+  () => {
+    describe('CON-045 — the on-school side stays the stronger one', () => {
+      it('refuses a physical weapon that passes more magic than physical', () => {
+        const { valid, errors } = validateEquipment([
+          validWeaponItem({
+            weaponSchool: 'physical',
+            physicalAffinity: 0.2,
+            magicAffinity: 1,
+          }),
+        ]);
+        expect(valid).toBe(false);
+        expect(errors.join('\n')).toMatch(/should declare that school instead/);
+      });
+
+      it('refuses the mirror of that on a magical weapon', () => {
+        expect(
+          validateEquipment([
+            validWeaponItem({
+              weaponSchool: 'magical',
+              physicalAffinity: 0.9,
+              magicAffinity: 0.5,
+            }),
+          ]).valid,
+        ).toBe(false);
+      });
+
+      it('accepts a pair that keeps its own school ahead', () => {
+        expect(
+          validateEquipment([
+            validWeaponItem({
+              weaponSchool: 'physical',
+              physicalAffinity: 0.8,
+              magicAffinity: 0.6,
+            }),
+          ]).valid,
+        ).toBe(true);
+      });
+
+      it('accepts an equal pair', () => {
+        expect(
+          validateEquipment([
+            validWeaponItem({ physicalAffinity: 0.7, magicAffinity: 0.7 }),
+          ]).valid,
+        ).toBe(true);
+      });
+
+      it('accepts an off-school declaration equal to the on-school one', () => {
+        expect(
+          validateEquipment([
+            validWeaponItem({ physicalAffinity: 1, magicAffinity: 1 }),
+          ]).valid,
+        ).toBe(true);
       });
     });
   },

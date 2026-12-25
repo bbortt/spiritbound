@@ -274,6 +274,45 @@ verifies(
   },
 );
 
+/**
+ * Every weapon declares its own pair, so this covers the one case with nothing
+ * to read from. At 1.0 an unarmed caster would scale spells better than every
+ * traditional weapon and empty hands would be the best main-hand a caster could
+ * have, which is why the bound is strict. Zero is legitimate: a server where
+ * bare hands cast nothing is an operator's call.
+ */
+verifies(
+  ConTraceables.CON_045_A_WEAPONS_OFF_SCHOOL_AFFINITY_STAYS_UNDER_ITS_ON_SCHOOL_ONE,
+  () => {
+    describe('CON-045 — the shipped bare-handed magic affinity', () => {
+      it('sits at or above zero and strictly below one', () => {
+        expect(config.combat.bareHandedMagicAffinity).toBeGreaterThanOrEqual(0);
+        expect(config.combat.bareHandedMagicAffinity).toBeLessThan(1);
+      });
+
+      it('refuses one, and anything above it', () => {
+        for (const value of [1, 1.0001, 2]) {
+          const abolished = mutable();
+          abolished.combat.bareHandedMagicAffinity = value;
+          expect(validateConfig(abolished).valid).toBe(false);
+        }
+      });
+
+      it('refuses a negative share', () => {
+        const negative = mutable();
+        negative.combat.bareHandedMagicAffinity = -0.1;
+        expect(validateConfig(negative).valid).toBe(false);
+      });
+
+      it('allows zero, a server where bare hands cast nothing', () => {
+        const silent = mutable();
+        silent.combat.bareHandedMagicAffinity = 0;
+        expect(validateConfig(silent).valid).toBe(true);
+      });
+    });
+  },
+);
+
 verifies(
   ConTraceables.CON_016_AN_INVALID_CONFIG_REFUSES_TO_START_THE_MODULE,
   () => {
