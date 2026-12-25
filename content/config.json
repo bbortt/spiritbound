@@ -43,7 +43,8 @@
   "enemies": {
     "respawnSeconds": 15,
     "aggroRangePx": 300,
-    "attackRangePx": 180,
+    "attackRangePx": 100,
+    "castRadiusRatio": 1.4,
     "deaggroRangePx": 500,
     "chaseSpeedPxPerSec": 110,
     "resetSpeedPxPerSec": 80,

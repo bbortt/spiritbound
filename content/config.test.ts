@@ -4,7 +4,9 @@
 import { describe, it, expect } from 'vitest';
 import { validateConfig, parseConfig } from './validateConfig';
 import { loadConfig } from './configLoader';
+import { loadEquipment } from './validateEquipment';
 import { XP_CONFIG } from '../client/src/xpReward';
+import { BARE_HANDED_RANGE } from '../client/src/weaponGeometry';
 import {
   verifies,
   ArchTraceables,
@@ -71,6 +73,71 @@ verifies(ConTraceables.CON_004_LEGENDARY_DROP_WEIGHT_IS_ZERO, () => {
     });
   });
 });
+
+/**
+ * The enemy picks the distance the fight is fought at and the player picks the
+ * weapon, so these two numbers decide between them whether a basic attack
+ * functions at all — and neither file can see the other. The dagger is the
+ * short end: at a 220px stopping distance it could not reach the enemy standing
+ * still in front of it, which is the regression this asserts away.
+ */
+verifies(
+  ConTraceables.CON_042_AN_ENEMY_STOPS_INSIDE_THE_REACH_OF_THE_SHORTEST_WEAPON,
+  () => {
+    describe('CON-042 — enemy stopping distance against weapon reach', () => {
+      it('leaves every shipped main-hand weapon able to reach a stopped enemy', () => {
+        const reaches = loadEquipment()
+          .filter((i) => i.slot === 'main_hand')
+          .map((i) => i.geometryRange!);
+
+        expect(reaches.length).toBeGreaterThan(0);
+        expect(Math.min(...reaches)).toBeGreaterThanOrEqual(
+          config.enemies.attackRangePx,
+        );
+      });
+
+      it('leaves a bare-handed character able to reach one too', () => {
+        expect(BARE_HANDED_RANGE).toBeGreaterThanOrEqual(
+          config.enemies.attackRangePx,
+        );
+      });
+    });
+  },
+);
+
+/**
+ * The companion bound at the other end of the same approach distance: the cast
+ * has to cover more ground than the enemy walked, or stepping one pixel out of
+ * the telegraph dodges it while staying in your own reach.
+ */
+verifies(
+  ConTraceables.CON_043_A_CAST_REACHES_FURTHER_THAN_THE_ENEMY_WALKED_TO_FIRE_IT,
+  () => {
+    describe('CON-043 — cast radius against approach distance', () => {
+      it('ships a ratio above one, so the circle is wider than the stop', () => {
+        expect(config.enemies.castRadiusRatio).toBeGreaterThan(1);
+      });
+
+      it('refuses a ratio of exactly one, where the two coincide', () => {
+        const coincides = mutable();
+        coincides.enemies.castRadiusRatio = 1.0;
+        expect(validateConfig(coincides).valid).toBe(false);
+      });
+
+      // The schema's bound is on the ratio, but what reaches the enemy row is a
+      // whole number of pixels: rounding to nearest would put a ratio the schema
+      // accepts straight back onto the stopping distance it exists to clear.
+      it('still clears the stop after the derived radius is made whole', () => {
+        const derive = (ratio: number) =>
+          Math.ceil(config.enemies.attackRangePx * ratio);
+        expect(derive(config.enemies.castRadiusRatio)).toBeGreaterThan(
+          config.enemies.attackRangePx,
+        );
+        expect(derive(1.001)).toBeGreaterThan(config.enemies.attackRangePx);
+      });
+    });
+  },
+);
 
 /**
  * The schema allows up to 3.0; the shipped value stays at 1.5 so fighting up is
