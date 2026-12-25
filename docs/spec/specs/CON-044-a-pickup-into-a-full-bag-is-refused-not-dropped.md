@@ -45,6 +45,11 @@ sent them to.
 **Verification Description**
 A unit test over `hasRoomForOne` at the boundary: room at one below capacity,
 none at capacity, and none above it.
+The client asks that same function — a refused reducer call is invisible here,
+because `callReducer` catches only a synchronous throw and the "added to bag"
+toast fires on the request, so without the question being asked twice the
+commonest refusal would read to the player as a successful pickup with the item
+still on the ground.
 
 The live refusal is checked by hand rather than by the integration suite.
 Filling a bag through real drops costs roughly fifty kills of drop luck at the

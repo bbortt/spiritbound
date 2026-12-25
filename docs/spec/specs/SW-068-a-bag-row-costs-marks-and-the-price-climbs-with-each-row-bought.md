@@ -22,11 +22,13 @@ the same write.
 `decideExpand` makes that decision.
 The inventory panel asks the same question before the call, so that it can
 price its button and grey it out rather than let the player discover the price
-from an error — it does so through a hand-synced duplicate in
-`client/src/bagRows.ts`, the pattern this boundary already uses for the XP
-curve (`ARCH-011`), the level curve and the hand slots.
-A unit test asserts the two copies still agree, so a disabled button and a
-refused call cannot come to disagree about why.
+from an error.
+It asks the reducer's own function: `client/src/bagRows.ts` re-exports
+`rules/inventory.ts` rather than copying it, because these are pure functions
+over numbers and two of them would only be a drift to maintain.
+Only the operator's four numbers are duplicated there, for the reason
+`ARCH-011` gives — shipping `content/config.json` to every browser is worse
+than copying four integers a test pins.
 
 The bag is character-owned, like the marks that widen it: it opens at
 `startRows` again with every life, and the rows a dead character bought die
@@ -60,9 +62,9 @@ exactly the cost pays it and gains a row, their marks land at zero, a second
 call with nothing left is refused, and the slot count is unchanged by the
 refusal.
 
-A further unit test sweeps the client duplicate against the server's across
-every slot count the bag can reach and every price boundary around it, so the
-panel cannot start pricing a row differently from the reducer that sells it.
+A further unit test asserts the panel's `nextRowCost` and `decideExpand` are
+the reducer's own functions rather than copies of them, so a hand-synced
+duplicate cannot be reintroduced here without a failing test to argue with.
 
 ## Relations
 

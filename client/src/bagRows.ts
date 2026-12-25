@@ -1,29 +1,29 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
-import {
-  realizes,
-  SwTraceables,
-  ConTraceables,
-} from '../../src/clew/traceables/clew';
-
 /**
- * bagRows.ts — client duplicate of the server's bag-size rules.
+ * bagRows.ts — what the inventory panel needs to price a bag row.
  *
- * Duplicated from spacetimedb/src/rules/inventory.ts, together with the
- * `inventory` block of content/config.json, because the panel has to price the
- * expand button and grey it out before the call is made — a button that reads
- * "Add a row" and then errors "you need 25, you have 12" is worse than one that
- * said so. Same hand-synced-duplicate decision as xpReward.ts, levelCurve.ts
- * and handSlots.ts; bagRows.test.ts asserts the two copies still agree.
+ * The *rules* are imported from spacetimedb/src/rules/inventory.ts rather than
+ * copied: they are pure functions over numbers with no SpacetimeDB imports, so
+ * there is nothing to gain by having two of them and a drift to lose. This is
+ * the one half of the xpReward.ts / levelCurve.ts / handSlots.ts pattern worth
+ * keeping — the other half, duplicating the operator's numbers, stays, because
+ * shipping content/config.json to every browser for four integers is the thing
+ * the XP duplicate's own spec decided against.
  */
 
-export interface InventoryTuning {
-  startRows: number;
-  slotsPerRow: number;
-  maxRows: number;
-  rowCostMarks: number;
-}
+export {
+  decideExpand,
+  hasRoomForOne,
+  maxSlots,
+  nextRowCost,
+  startingSlots,
+  type ExpandDecision,
+  type InventoryTuning,
+} from '../../spacetimedb/src/rules/inventory';
+
+import type { InventoryTuning } from '../../spacetimedb/src/rules/inventory';
 
 /** Mirrors content/config.json → inventory. Re-copy when an operator retunes it. */
 export const INVENTORY_CONFIG: InventoryTuning = {
@@ -39,64 +39,3 @@ export const INVENTORY_CONFIG: InventoryTuning = {
  * they have not drifted apart.
  */
 export const BAG_COLUMNS = INVENTORY_CONFIG.slotsPerRow;
-
-export function startingSlots(tuning: InventoryTuning): number {
-  return tuning.startRows * tuning.slotsPerRow;
-}
-
-export function maxSlots(tuning: InventoryTuning): number {
-  return tuning.maxRows * tuning.slotsPerRow;
-}
-
-export const nextRowCost = realizes(
-  SwTraceables.SW_068_A_BAG_ROW_COSTS_MARKS_AND_THE_PRICE_CLIMBS_WITH_EACH_ROW_BOUGHT,
-  function nextRowCost(currentSlots: number, tuning: InventoryTuning): number {
-    const rowsBought = Math.max(
-      0,
-      Math.floor(currentSlots / tuning.slotsPerRow) - tuning.startRows,
-    );
-    return tuning.rowCostMarks * (rowsBought + 1);
-  },
-);
-
-/**
- * The same question `pickupItem` asks before it accepts a drop.
- *
- * Asked here too because a rejected reducer call is invisible: `callReducer`
- * catches only a synchronous throw, nothing subscribes to reducer events, and
- * the "added to bag" toast fires on the request. Without this the common
- * refusal — a full bag — would read to the player as a successful pickup with
- * the item still lying on the ground. The server stays the authority; this only
- * stops the lie.
- */
-export const hasRoomForOne = realizes(
-  ConTraceables.CON_044_A_PICKUP_INTO_A_FULL_BAG_IS_REFUSED_NOT_DROPPED,
-  function hasRoomForOne(carried: number, capacity: number): boolean {
-    return carried < capacity;
-  },
-);
-
-export type ExpandDecision =
-  | { kind: 'expand'; cost: number; slots: number }
-  | { kind: 'atMax' }
-  | { kind: 'tooPoor'; cost: number };
-
-export const decideExpand = realizes(
-  SwTraceables.SW_068_A_BAG_ROW_COSTS_MARKS_AND_THE_PRICE_CLIMBS_WITH_EACH_ROW_BOUGHT,
-  function decideExpand(
-    currentSlots: number,
-    marks: bigint,
-    tuning: InventoryTuning,
-  ): ExpandDecision {
-    if (currentSlots >= maxSlots(tuning)) return { kind: 'atMax' };
-
-    const cost = nextRowCost(currentSlots, tuning);
-    if (marks < BigInt(cost)) return { kind: 'tooPoor', cost };
-
-    return {
-      kind: 'expand',
-      cost,
-      slots: currentSlots + tuning.slotsPerRow,
-    };
-  },
-);
