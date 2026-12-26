@@ -2516,6 +2516,33 @@ function _threatRows(ctx: any, enemyId: bigint): any[] {
 }
 
 /**
+ * Every threat row an enemy holds, offered together with what its holder is
+ * now — position, zone and liveness — so eligibility is a pure decision over
+ * rows: a row whose character is gone is a record of past damage, not a
+ * challenger.
+ *
+ * Both the taunt write and the re-target decision gather the ledger through
+ * here. Two copies of this loop would drift, and a taunt measured over a
+ * different set of characters than the decision that has to accept it would
+ * quietly break the band the taunt promises to clear.
+ */
+function _threatChallengers(ctx: any, enemyId: bigint): ThreatChallenger[] {
+  const challengers: ThreatChallenger[] = [];
+  for (const row of _threatRows(ctx, enemyId)) {
+    const holder = ctx.db.character.characterId.find(row.characterId);
+    if (!holder) continue;
+    challengers.push({
+      ...row,
+      posX: holder.posX,
+      posY: holder.posY,
+      zoneId: holder.zoneId,
+      alive: holder.alive,
+    });
+  }
+  return challengers;
+}
+
+/**
  * Add `amount` to one (enemy, character) pair's threat, inserting the row on
  * first contact. Threat only ever grows within an enemy's life — nothing in
  * the system decays it, which is what makes the accumulated number a durable
@@ -2567,22 +2594,7 @@ const _tauntEnemy = realizes(
     ConTraceables.CON_048_A_TAUNT_NEVER_LOWERS_ITS_CASTERS_THREAT,
     function _tauntEnemy(ctx: any, e: any, characterId: bigint): void {
       const rows = _threatRows(ctx, e.enemyId);
-
-      // Every row is offered together with what its holder is now, the same
-      // way the re-target decision below gathers them: a row whose character
-      // is gone is a record of past damage, not a challenger.
-      const challengers: ThreatChallenger[] = [];
-      for (const row of rows) {
-        const holder = ctx.db.character.characterId.find(row.characterId);
-        if (!holder) continue;
-        challengers.push({
-          ...row,
-          posX: holder.posX,
-          posY: holder.posY,
-          zoneId: holder.zoneId,
-          alive: holder.alive,
-        });
-      }
+      const challengers = _threatChallengers(ctx, e.enemyId);
 
       const threat = computeTauntThreat(
         challengers,
@@ -2644,21 +2656,7 @@ const _retargetOnThreat = concerns(
     // would cost the kiter nothing and the enemy would never reset.
     if (!isWithinThreatReach(held, e, CONFIG.enemies)) return e;
 
-    // Every row is offered together with what its holder is now — position,
-    // zone and liveness — so eligibility is a pure decision over rows. A row
-    // whose character is gone is a record of past damage, not a candidate.
-    const rows: ThreatChallenger[] = [];
-    for (const row of _threatRows(ctx, e.enemyId)) {
-      const challenger = ctx.db.character.characterId.find(row.characterId);
-      if (!challenger) continue;
-      rows.push({
-        ...row,
-        posX: challenger.posX,
-        posY: challenger.posY,
-        zoneId: challenger.zoneId,
-        alive: challenger.alive,
-      });
-    }
+    const rows = _threatChallengers(ctx, e.enemyId);
 
     const next = pickThreatTarget(
       eligibleThreatChallengers(rows, e, CONFIG.enemies),
