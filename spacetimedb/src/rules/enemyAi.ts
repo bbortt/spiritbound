@@ -117,6 +117,51 @@ export interface ThreatRow {
 export const RETARGET_THREAT_BAND = 1.1;
 
 /**
+ * How far above the greatest threat already on an enemy a taunt puts the
+ * character that cast it.
+ *
+ * The re-target decision only moves an enemy when a challenger beats the held
+ * target by `RETARGET_THREAT_BAND`, so `1.2` clears that band with room to
+ * spare instead of landing on the boundary the comparison reads as "not
+ * enough". It is a ratio for the same reason the band is: it means the same
+ * thing whether the fight has produced fifty threat or five thousand.
+ */
+export const TAUNT_THREAT_MULTIPLIER = 1.2;
+
+/**
+ * The threat a taunt writes for `casterId` against one enemy: the greatest
+ * threat anyone holds on that enemy times `TAUNT_THREAT_MULTIPLIER`, or the
+ * caster's own standing on that enemy if that is larger.
+ *
+ * The greatest threat is measured from zero — an empty ledger, and a ledger
+ * whose rows are all negative, both count as zero — which is the same zero the
+ * re-target band measures a held target's threat from, so a taunt aimed at a
+ * fight nobody has scored in yet reads as no standing rather than as a
+ * negative the multiplier would make smaller.
+ *
+ * The maximum with the caster's own standing is what makes a taunt incapable
+ * of costing the caster anything: it raises a row or leaves it alone, and
+ * never lowers one.
+ */
+export const computeTauntThreat = realizes(
+  SwTraceables.SW_075_A_TAUNT_SETS_THE_CASTERS_THREAT_TWENTY_PERCENT_ABOVE_THE_HIGHEST_THREAT_NEVER_BELOW_ITS_OWN_STANDING,
+  concerns(
+    ConTraceables.CON_048_A_TAUNT_NEVER_LOWERS_ITS_CASTERS_THREAT,
+    function computeTauntThreat(
+      threatRows: readonly ThreatRow[],
+      casterId: bigint,
+    ): number {
+      const casterThreat =
+        threatRows.find((row) => row.characterId === casterId)?.threat ?? 0;
+      let highest = 0;
+      for (const row of threatRows)
+        if (row.threat > highest) highest = row.threat;
+      return Math.max(highest * TAUNT_THREAT_MULTIPLIER, casterThreat);
+    },
+  ),
+);
+
+/**
  * The character an enemy already fighting should switch to, or null to keep
  * who it has.
  *

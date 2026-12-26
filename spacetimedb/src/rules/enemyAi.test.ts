@@ -12,9 +12,11 @@ import {
   decideBasicAttack,
   decideResetting,
   pickThreatTarget,
+  computeTauntThreat,
   eligibleThreatChallengers,
   isWithinThreatReach,
   RETARGET_THREAT_BAND,
+  TAUNT_THREAT_MULTIPLIER,
   RESET_HP_PER_TICK,
   type AggroCandidate,
   type EnemyAiTuning,
@@ -521,6 +523,78 @@ verifies(
         expect(
           candidates.filter((c) => isWithinThreatReach(c, STANCE, TUNING)),
         ).toEqual(eligibleThreatChallengers(candidates, STANCE, TUNING));
+      });
+    });
+  },
+);
+
+verifies(
+  [
+    SwTraceables.SW_075_A_TAUNT_SETS_THE_CASTERS_THREAT_TWENTY_PERCENT_ABOVE_THE_HIGHEST_THREAT_NEVER_BELOW_ITS_OWN_STANDING,
+    ConTraceables.CON_048_A_TAUNT_NEVER_LOWERS_ITS_CASTERS_THREAT,
+  ],
+  () => {
+    describe('computeTauntThreat', () => {
+      const CASTER = 1n;
+      const OTHER = 2n;
+      const row = (characterId: bigint, threat: number): ThreatRow => ({
+        characterId,
+        threat,
+      });
+
+      it('reads an empty ledger as zero — nothing has been scored yet', () => {
+        expect(computeTauntThreat([], CASTER)).toBe(0);
+      });
+
+      it('puts the caster twenty percent above a threat another character holds', () => {
+        const rows = [row(CASTER, 40), row(OTHER, 100)];
+        expect(computeTauntThreat(rows, CASTER)).toBeCloseTo(120, 6);
+      });
+
+      it('raises a caster already holding the greatest threat by the same ratio', () => {
+        const rows = [row(CASTER, 100), row(OTHER, 10)];
+        expect(computeTauntThreat(rows, CASTER)).toBeCloseTo(120, 6);
+      });
+
+      it('uses the same figure when the caster ties for the greatest threat', () => {
+        const rows = [row(OTHER, 100), row(CASTER, 100)];
+        expect(computeTauntThreat(rows, CASTER)).toBeCloseTo(120, 6);
+      });
+
+      it('counts a caster with no row at all as holding nothing', () => {
+        expect(computeTauntThreat([row(OTHER, 50)], CASTER)).toBeCloseTo(60, 6);
+      });
+
+      it('reads a ledger whose rows are all negative as zero', () => {
+        const rows = [row(CASTER, -30), row(OTHER, -10)];
+        expect(computeTauntThreat(rows, CASTER)).toBe(0);
+      });
+
+      it('never returns less than the caster already holds', () => {
+        const cases: ThreatRow[][] = [
+          [],
+          [row(CASTER, 100)],
+          [row(CASTER, 100), row(OTHER, 10)],
+          [row(CASTER, 40), row(OTHER, 100)],
+          [row(OTHER, 100), row(CASTER, 100)],
+          [row(OTHER, 50)],
+          [row(CASTER, -30), row(OTHER, -10)],
+        ];
+        for (const rows of cases) {
+          const held = rows.find((r) => r.characterId === CASTER)?.threat ?? 0;
+          expect(computeTauntThreat(rows, CASTER)).toBeGreaterThanOrEqual(held);
+        }
+      });
+
+      it('shares the multiplier with the re-target band and clears it', () => {
+        expect(TAUNT_THREAT_MULTIPLIER).toBe(1.2);
+        expect(TAUNT_THREAT_MULTIPLIER).toBeGreaterThan(RETARGET_THREAT_BAND);
+
+        const rows = [row(OTHER, 7), row(CASTER, 3)];
+        const highest = Math.max(...rows.map((r) => r.threat));
+        expect(computeTauntThreat(rows, CASTER)).toBeGreaterThan(
+          highest * RETARGET_THREAT_BAND,
+        );
       });
     });
   },
