@@ -36,6 +36,10 @@ package "Enums" <<Frame>> {
     WARD       ' protective: mitigation / shield / resist
     TRIGGERED  ' fires on a condition, e.g. every 3rd hit
   }
+  enum EffectKind {
+    DAMAGE     ' the default: the cast resolves through the damage pipeline
+    TAUNT      ' writes the caster's threat on that enemy and deals none
+  }
   enum StatType {
     PHYSICAL_ATTACK
     MAGIC_ATTACK
@@ -156,6 +160,7 @@ package "Definitions (content)" <<Frame>> {
     rarity : Rarity
     card_type : CardType
     passive_kind : PassiveKind   ' null when ACTIVE
+    effect_kind : EffectKind     ' ACTIVE only; content omits it to mean DAMAGE
     scaling_tag : StatType       ' which stat its power reads from
     base_shape : ShapeType       ' weapon then MODIFIES this geometry
     base_power : f32             ' scaled by character level {see note}

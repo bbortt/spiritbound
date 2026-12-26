@@ -13,6 +13,7 @@ Omitted means `damage`, so the cards shipped before the field existed need no ed
 The reducer that resolves a cast reads the discriminator off the card it derived from the caller's own hand slot and branches there: `damage` resolves exactly as it did before — shape, scaling, mitigation, threat from damage dealt, kill rewards — and `taunt` performs no damage resolution at all.
 Everything upstream of that branch is shared and unchanged: the MP charge, the hand-slot derivation, the rejection of a cast from an empty slot, and the cooldown the cast controller enforces.
 A bare weapon swing carries no card and is therefore always `damage`.
+Both values stamp the caller's combat clock before the branch, because provoking an enemy is not standing around, so a taunt pushes out the HP-regen window exactly as a damage cast does.
 The reducer keeps its name; only what it does for one of the two values changed.
 
 **Rationale**
@@ -40,3 +41,10 @@ The taunt branch lives in the reducer, which the unit suite does not import: `sp
 - [SW-075](SW-075-a-taunt-sets-the-casters-threat-twenty-percent-above-the-highest-threat-never-below-its-own-standing.md) — what the second value does
 - [CON-039](CON-039-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md) — shared and unchanged above the branch
 - [CON-049](CON-049-a-taunt-deals-no-damage-to-the-enemy-it-provokes.md)
+
+## Changes
+
+- **2026-12-26** — The description now records that a taunt stamps the
+  caller's combat clock, since the branch sits after the stamp.
+  HP regen is gated on that stamp, so the choice is observable and belonged
+  in the spec rather than only in the reducer's own comment.
