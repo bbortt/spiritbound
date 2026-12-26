@@ -14,6 +14,8 @@ A row held by a character the enemy cannot fight — dead, departed, in another 
 The calculation is a pure function in `spacetimedb/src/rules/enemyAi.ts`, beside the other threat rules: it takes the enemy's rows together with what each holder is now (position, zone and liveness), the caster's id, the enemy's own stance and the tuning, and returns the number; the reducer gathers that, writes the number, and inserts the caster's row if it does not exist yet.
 The cast writes threat only.
 It never touches the enemy's target column; the existing re-target decision reads the ledger on the next `enemyTick`, within 500 ms, and takes the taunter if the figure clears the band.
+The figure is then held under `TAUNT_THREAT_CEILING` (`1e18`), an overflow guard rather than a balance dial.
+It sits so far above anything a fight can produce that no real write reaches it, and it exists only so two casters trading taunts cannot compound each other's rows to `Infinity`.
 
 **Rationale**
 `1.2` clears the `1.1` re-target band decisively — a taunt that landed inside the band would be a threat write the next tick could decline — while remaining a ratio, so it behaves the same whether the fight has produced fifty threat or five thousand.
@@ -24,12 +26,14 @@ Measuring the greatest threat from zero matches the band's own clamp, so a ledge
 Writing threat instead of forcing the target is deliberate.
 A forced write would hand over an enemy the taunter may not be eligible to hold — outside the enemy's zone, or beyond `deaggroRangePx` — and the next tick's eligibility rule would undo it, or deaggro an enemy that had just been handed over.
 Letting the ordinary re-target decision do the taking keeps the zone and reach rules the threat branch established in force for taunts exactly as for damage.
+Bounding the figure is an overflow guard, not a balance decision: an `f32` row driven to `Infinity` makes the re-target band's `Infinity > Infinity` comparison false forever, so the enemy's target would freeze and damage would stop mattering.
 
 **Verification Description**
 `spacetimedb/src/rules/enemyAi.test.ts` unit-tests the pure function against fixed challengers: an empty ledger, the caster already holding the greatest threat, another character holding it, a tie for the greatest, a caster with no row at all, a ledger whose rows are all negative, and a dead, out-of-reach or out-of-zone character holding the highest row.
 Each case asserts the exact figure, and every case asserts the figure is never below the caster's own standing; the leading-caster case asserts the standing is left exactly where it was, and the ineligible-row cases assert the ineligible row is ignored.
 `spacetimedb/integration/cast.integration.test.ts` casts the shipped taunt card at an enemy a second character has already banked threat on, and asserts the caster's row holds exactly `1.2` times that character's threat while that character's own row is untouched.
 The branch that skips damage resolution is asserted from the same cast, by the enemy's HP not moving.
+The ceiling is asserted directly too: a ledger already at `TAUNT_THREAT_CEILING` is written back at that same value rather than past it, a figure that would run away lands on it, and `pickThreatTarget` still compares two rows at the ceiling as finite numbers.
 
 ## Relations
 
@@ -59,3 +63,17 @@ The branch that skips damage resolution is asserted from the same cast, by the e
   narrowed comparison; the title and the id are unchanged, since the
   decision it names — twenty percent above the next figure, never below the
   caster's own standing — is still the one the code makes.
+
+- **2026-12-26** — The figure is now held under `TAUNT_THREAT_CEILING`, an
+  overflow guard rather than a balance dial.
+  Excluding the caster stopped one taunter compounding its own threat, but
+  two casters still compound each other — A writes `1.2 × B`, B writes
+  `1.2 × A` — and the server enforces no card cooldown to slow that down, so
+  a long enough fight drove both rows to `Infinity` in the `f32` column.
+  From there the re-target comparison reads `Infinity > Infinity`, which is
+  false, so the enemy's target could never change again and damage stopped
+  mattering at all.
+  The description, the rationale and the verification description follow the
+  clamp; the title and the id are unchanged, since the decision it names —
+  twenty percent above the next figure, never below the caster's own
+  standing — is still the one the code makes, now bounded.
