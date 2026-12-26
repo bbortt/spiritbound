@@ -54,6 +54,22 @@ const CARD_RARITY_BY_DEF_ID: Record<number, string> = (() => {
   return Object.fromEntries(cards.map((c, i) => [i + 1, c.rarity]));
 })();
 
+/** Same stable id scheme, keyed the other way round: slug → `card_def_id`. */
+const CARD_DEF_ID_BY_SLUG: Record<string, number> = (() => {
+  const cards = JSON.parse(readFileSync(CARDS_PATH, 'utf-8')) as {
+    slug: string;
+  }[];
+  return Object.fromEntries(cards.map((c, i) => [c.slug, i + 1]));
+})();
+
+/** The `card_def_id` `seedCards` gives the card with this slug. */
+export function cardDefIdOfSlug(slug: string): number {
+  const cardDefId = CARD_DEF_ID_BY_SLUG[slug];
+  if (!cardDefId)
+    throw new Error(`cardDefIdOfSlug: no shipped card with slug "${slug}"`);
+  return cardDefId;
+}
+
 /**
  * (480, 432) is the vertical-slice's tutorial start position — deliberately
  * inside a seeded enemy's AGGRO_RANGE (see docs/BALANCE.md). A character left
@@ -346,5 +362,118 @@ export async function farmCardOfRarity(
   }
   throw new Error(
     `farmCardOfRarity: no ${rarity} card drop after ${maxKills} kills`,
+  );
+}
+
+/**
+ * Where this farm kills, relative to the character's own sector — off the
+ * 1000px sector diagonal `nextSector` walks, and far enough from it that the
+ * enemies left standing here cannot aggro a later test's character.
+ *
+ * `damageEnemy` checks the zone, not the distance, so the kill happens from
+ * across the map and nothing the farm spawns can hit back. Each round steps
+ * one stride further along x so a respawn cannot pile up on the coordinate
+ * the character walks onto to pick the drop up.
+ */
+const FARM_OFFSET_X_PX = 2500;
+const FARM_OFFSET_Y_PX = -70_000;
+const FARM_STRIDE_PX = 250;
+
+/**
+ * Like farmCardOfRarity, but for one named card rather than a whole tier:
+ * spawn and bare-swing enemies away from the character until one of them
+ * drops that card's `card_def_id`, walk over, pick it up, and return the new
+ * `card_instance_id`.
+ *
+ * The roll has to both fire and land on that one card, so this needs a
+ * materially bigger retry budget than a rarity-wide farm — bounded all the
+ * same, so a regression in the drop path fails the test instead of hanging.
+ * The walk to the drop is the only point the character is near anything: the
+ * coordinate is fresh every round, and liveness is checked on the way back so
+ * a respawn out-damaging the character fails here rather than three
+ * assertions later as a missing row.
+ */
+export async function farmCardOfSlug(
+  char: TestCharacter,
+  slug: string,
+  maxRounds = 150,
+): Promise<number> {
+  const wanted = cardDefIdOfSlug(slug);
+
+  for (let round = 0; round < maxRounds; round++) {
+    const x = char.x + FARM_OFFSET_X_PX + round * FARM_STRIDE_PX;
+    const y = char.y + FARM_OFFSET_Y_PX;
+
+    await callReducer(char.token, 'spawn_enemy', {
+      zoneId: 1,
+      x,
+      y,
+      level: FARM_ENEMY_LEVEL,
+    });
+    const enemy = latestBy(
+      await sqlRows(
+        char.token,
+        `SELECT enemy_id FROM enemy WHERE pos_x = ${x} AND pos_y = ${y} AND alive = true`,
+      ),
+      'enemy_id',
+    );
+    if (!enemy) continue;
+
+    let killed = false;
+    for (let hit = 0; hit < SWINGS_PER_KILL; hit++) {
+      await callReducer(char.token, 'damage_enemy', {
+        handSlot: -1,
+        enemyIds: [enemy.enemy_id],
+      });
+      const [check] = await sqlRows(
+        char.token,
+        `SELECT alive FROM enemy WHERE enemy_id = ${enemy.enemy_id}`,
+      );
+      if (!check || !check.alive) {
+        killed = true;
+        break;
+      }
+    }
+    // Only a kill rolls for a drop, so a survivor wastes the round rather
+    // than the drop roll.
+    if (!killed) continue;
+
+    const drops = await sqlRows(
+      char.token,
+      `SELECT drop_id, card_def_id FROM card_drop WHERE pos_x = ${x} AND pos_y = ${y}`,
+    );
+    const wantedDrop = drops.find((drop) => drop.card_def_id === wanted);
+    if (!wantedDrop) continue;
+
+    // Pickup is range-checked, so close the distance the kill did not need,
+    // take it, and step back out of the respawn's range.
+    await callReducer(char.token, 'move', { x, y });
+    await callReducer(char.token, 'pickup_card', {
+      dropId: wantedDrop.drop_id,
+    });
+    await callReducer(char.token, 'move', { x: char.x, y: char.y });
+
+    const [alive] = await sqlRows(
+      char.token,
+      `SELECT alive FROM character WHERE character_id = ${char.characterId}`,
+    );
+    if (!alive?.alive)
+      throw new Error(
+        `farmCardOfSlug: the character died collecting ${slug} — a respawn ` +
+          'at the pickup coordinate out-damaged its maxHp',
+      );
+
+    const inst = latestBy(
+      await sqlRows(
+        char.token,
+        `SELECT card_instance_id FROM card_instance WHERE card_def_id = ${wanted}`,
+      ),
+      'card_instance_id',
+    );
+    if (inst) return inst.card_instance_id;
+  }
+  throw new Error(
+    `farmCardOfSlug: no ${slug} drop after ${maxRounds} rounds — check ` +
+      'drop rates and that seedCards ran',
   );
 }
