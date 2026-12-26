@@ -17,6 +17,7 @@ import {
   isWithinThreatReach,
   RETARGET_THREAT_BAND,
   TAUNT_THREAT_MULTIPLIER,
+  TAUNT_THREAT_CEILING,
   RESET_HP_PER_TICK,
   type AggroCandidate,
   type EnemyAiTuning,
@@ -626,6 +627,60 @@ verifies(
         expect(taunt(challengers)).toBeGreaterThan(
           highest * RETARGET_THREAT_BAND,
         );
+      });
+
+      it('holds the figure at the ceiling instead of letting it run past', () => {
+        expect(TAUNT_THREAT_CEILING).toBe(1e18);
+        expect(Number.isFinite(TAUNT_THREAT_CEILING)).toBe(true);
+        // A ledger already at the ceiling is written back at the ceiling:
+        // one more 1.2 × would step past it, and the server enforces no
+        // card cooldown to stop the step happening again on the next cast.
+        expect(
+          taunt([
+            row(CASTER, TAUNT_THREAT_CEILING),
+            row(OTHER, TAUNT_THREAT_CEILING),
+          ]),
+        ).toBe(TAUNT_THREAT_CEILING);
+        expect(taunt([row(OTHER, TAUNT_THREAT_CEILING)])).toBe(
+          TAUNT_THREAT_CEILING,
+        );
+        // A figure that would run away lands on the ceiling rather than
+        // carrying a standing above it.
+        expect(taunt([row(OTHER, TAUNT_THREAT_CEILING * 1.5)])).toBe(
+          TAUNT_THREAT_CEILING,
+        );
+        expect(taunt([row(CASTER, TAUNT_THREAT_CEILING * 1.5)])).toBe(
+          TAUNT_THREAT_CEILING,
+        );
+      });
+
+      it('still compares re-target figures at the ceiling', () => {
+        // At Infinity the band reads Infinity > Infinity, which is false
+        // forever, so the enemy's target could never change again. Two
+        // finite rows at the ceiling are an ordinary tie: the held target
+        // keeps the enemy, and a challenger at the ceiling still takes an
+        // enemy held by someone below it.
+        expect(
+          pickThreatTarget(
+            [
+              { characterId: CASTER, threat: TAUNT_THREAT_CEILING },
+              { characterId: OTHER, threat: TAUNT_THREAT_CEILING },
+            ],
+            CASTER,
+          ),
+        ).toBeNull();
+        expect(
+          pickThreatTarget(
+            [
+              { characterId: OTHER, threat: 100 },
+              { characterId: CASTER, threat: TAUNT_THREAT_CEILING },
+            ],
+            OTHER,
+          ),
+        ).toBe(CASTER);
+        expect(
+          Number.isFinite(TAUNT_THREAT_CEILING * RETARGET_THREAT_BAND),
+        ).toBe(true);
       });
     });
   },

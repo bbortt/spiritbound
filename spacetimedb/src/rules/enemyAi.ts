@@ -129,6 +129,27 @@ export const RETARGET_THREAT_BAND = 1.1;
 export const TAUNT_THREAT_MULTIPLIER = 1.2;
 
 /**
+ * The greatest figure a taunt will ever write — an overflow guard, not a
+ * balance dial. Nothing a real fight can produce comes near it, and it is
+ * deliberately not tuned against anything: it exists only so the figure
+ * cannot run away.
+ *
+ * Excluding the caster from the comparison stopped one taunter compounding
+ * its own threat, but two taunters still compound each other — A taunts to
+ * `1.2 × B`, B taunts to `1.2 × A`, and the server enforces no card cooldown
+ * to slow that down. The `enemy_threat` column is `f32`, so a long enough
+ * fight drives both rows to `Infinity`, and from then on
+ * `pickThreatTarget`'s `best.threat > currentThreat * RETARGET_THREAT_BAND`
+ * reads `Infinity > Infinity` — false — so the enemy's target can never
+ * change again and damage stops mattering entirely.
+ *
+ * `1e18` is twelve orders of magnitude past any total a fight can actually
+ * produce and twenty below f32's maximum of about 3.4e38, so neither it nor
+ * `1e18 × 1.2` can be rounded up to `Infinity` on its way into the column.
+ */
+export const TAUNT_THREAT_CEILING = 1e18;
+
+/**
  * The threat a taunt writes for `casterId` against one enemy: the greatest
  * threat any *other* eligible challenger holds on that enemy times
  * `TAUNT_THREAT_MULTIPLIER`, or the caster's own standing on that enemy if
@@ -153,6 +174,11 @@ export const TAUNT_THREAT_MULTIPLIER = 1.2;
  * The maximum with the caster's own standing is what makes a taunt incapable
  * of costing the caster anything: it raises a row or leaves it alone, and
  * never lowers one.
+ *
+ * The whole figure is then held under `TAUNT_THREAT_CEILING`, the overflow
+ * guard named above: the ceiling sits so far above what a fight produces
+ * that the maximum decides every real write, and it only ever catches the
+ * runaway one two taunters trading casts would otherwise build.
  */
 export const computeTauntThreat = realizes(
   SwTraceables.SW_075_A_TAUNT_SETS_THE_CASTERS_THREAT_TWENTY_PERCENT_ABOVE_THE_HIGHEST_THREAT_NEVER_BELOW_ITS_OWN_STANDING,
@@ -173,7 +199,10 @@ export const computeTauntThreat = realizes(
       );
       let highest = 0;
       for (const row of others) if (row.threat > highest) highest = row.threat;
-      return Math.max(highest * TAUNT_THREAT_MULTIPLIER, casterThreat);
+      return Math.min(
+        Math.max(highest * TAUNT_THREAT_MULTIPLIER, casterThreat),
+        TAUNT_THREAT_CEILING,
+      );
     },
   ),
 );
