@@ -463,10 +463,14 @@ export async function farmCardOfSlug(
           'at the pickup coordinate out-damaged its maxHp',
       );
 
+    // Scoped to this identity: a pickup that silently failed must not be
+    // answered with an instance another test character already owns, whose
+    // ownership error would then read like a bug in whatever the test is
+    // actually about.
     const inst = latestBy(
       await sqlRows(
         char.token,
-        `SELECT card_instance_id FROM card_instance WHERE card_def_id = ${wanted}`,
+        `SELECT card_instance_id FROM card_instance WHERE card_def_id = ${wanted} AND owner_identity = 0x${char.identity}`,
       ),
       'card_instance_id',
     );
