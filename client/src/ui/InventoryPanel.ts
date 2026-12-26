@@ -49,6 +49,7 @@ const PERCENT_STATS = new Set<keyof StatBlock>([
   'block',
   'magicResist',
   'healingBoost',
+  'threatModifier',
 ]);
 
 const STAT_LABEL: Record<keyof StatBlock, string> = {
@@ -73,6 +74,7 @@ const STAT_LABEL: Record<keyof StatBlock, string> = {
   accuracy: 'Accuracy',
   magicAccuracy: 'Mag Accuracy',
   healingBoost: 'Healing',
+  threatModifier: 'Threat',
   physicalDef: 'Phys Def',
   magicDef: 'Mag Def',
   evasion: 'Evasion',

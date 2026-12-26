@@ -39,6 +39,7 @@ const MULTIPLIER_FIELDS = new Set<keyof StatBlock>([
   'attackSpeed',
   'castingSpeed',
   'healingBoost',
+  'threatModifier',
 ]);
 
 const PRIMARY_FIELDS: (keyof StatBlock)[] = [
@@ -92,6 +93,7 @@ const STAT_LABEL: Record<keyof StatBlock, string> = {
   accuracy: 'Accuracy',
   magicAccuracy: 'Magic Accuracy',
   healingBoost: 'Healing Boost',
+  threatModifier: 'Threat Modifier',
   physicalDef: 'Physical Def',
   magicDef: 'Magic Def',
   evasion: 'Evasion',
@@ -124,6 +126,7 @@ const STAT_DESC: Record<keyof StatBlock, string> = {
   accuracy: "Counters the target's evasion/parry on a physical hit.",
   magicAccuracy: "Counters the target's magic resist on a magic hit.",
   healingBoost: 'Multiplier on healing-card output.',
+  threatModifier: 'Multiplier on the threat this character adds to an enemy.',
   physicalDef: 'Flat mitigation against physical damage.',
   magicDef: 'Flat mitigation against magic damage.',
   evasion:

@@ -335,6 +335,7 @@ export const StatBlock = __t.object('StatBlock', {
   accuracy: __t.i32(),
   magicAccuracy: __t.i32(),
   healingBoost: __t.f32(),
+  threatModifier: __t.f32(),
   physicalDef: __t.i32(),
   magicDef: __t.i32(),
   evasion: __t.f32(),

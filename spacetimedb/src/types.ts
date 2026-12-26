@@ -55,6 +55,7 @@ export interface StatBlock {
   accuracy: number; // counters evasion/parry on defender
   magicAccuracy: number; // counters magic_resist on defender
   healingBoost: number; // multiplier on healing-card output
+  threatModifier: number; // multiplier on the threat this character accumulates
 
   // Defensive
   physicalDef: number; // flat mitigation
@@ -87,6 +88,7 @@ export const EMPTY_STAT_BLOCK: StatBlock = {
   accuracy: 0,
   magicAccuracy: 0,
   healingBoost: 1.0,
+  threatModifier: 1.0,
   physicalDef: 0,
   magicDef: 0,
   evasion: 0,
