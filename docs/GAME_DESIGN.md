@@ -88,6 +88,10 @@ Set bonus stats feed card scaling
   Permadeath
   wrinkle: your spirit may preserve a high-level card through death, but you must
   re-earn the level before you can wield it again.
+- An active card declares what its cast **does**: **damage** (the default — the
+  card's power number, scaled as below) or **taunt** (spends the cast on
+  attention: it raises the caster's threat on that enemy and deals none, so it
+  carries no power number at all).
 - **Passives** come in two kinds: **wards** (protective — mitigation, shields,
   resistances) and **triggered** (fire on a condition, e.g. every 3rd hit).
 - Unequipped cards live in inventory; the equipped Hand lives in the **deck**
