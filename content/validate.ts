@@ -14,6 +14,7 @@ export { loadCards } from './loader';
 const RARITY = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
 const TYPE = ['active', 'passive'] as const;
 const PASSIVE_KIND = ['ward', 'triggered'] as const;
+const EFFECT_KIND = ['damage', 'taunt'] as const;
 const SCHOOL = ['physical', 'magical'] as const;
 const SHAPE = ['cone', 'line', 'arc', 'circle'] as const;
 
@@ -26,9 +27,13 @@ export const CardSchema = z
     rarity: z.enum(RARITY),
     type: z.enum(TYPE),
     passiveKind: z.enum(PASSIVE_KIND).optional(),
+    effectKind: z.enum(EFFECT_KIND).optional(),
     school: z.enum(SCHOOL),
     shape: z.enum(SHAPE),
-    basePower: z.number().positive(),
+    // Non-negative rather than positive because a taunt card carries no damage
+    // figure at all; the two superRefine rules below keep every other card
+    // exactly as strictly positive as this field used to be on its own.
+    basePower: z.number().nonnegative(),
     cooldownSeconds: z.number().min(0),
     mpCost: z.number().int().min(0),
     minLevel: z.number().int().min(1).max(50),
@@ -49,6 +54,20 @@ export const CardSchema = z
         message: 'passiveKind must not be set for active cards',
       });
     }
+    if (card.type === 'passive' && card.effectKind !== undefined) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['effectKind'],
+        message: 'effectKind must not be set for passive cards',
+      });
+    }
+    if (card.effectKind !== 'taunt' && card.basePower <= 0) {
+      ctx.addIssue({
+        code: 'custom',
+        path: ['basePower'],
+        message: 'basePower must be greater than 0 unless effectKind is taunt',
+      });
+    }
   });
 
 export type CardDef = z.infer<typeof CardSchema>;
@@ -57,6 +76,7 @@ const crossCheck = realizes(
   [
     ConTraceables.CON_014_LEGENDARY_CARDS_NEED_MINLEVEL_THIRTY_FIVE_EPIC_CARDS_NEED_TWENTY,
     ConTraceables.CON_015_A_WARD_PASSIVE_CARD_MUST_HAVE_ZERO_MP_COST,
+    ConTraceables.CON_049_A_TAUNT_DEALS_NO_DAMAGE_TO_THE_ENEMY_IT_PROVOKES,
   ] as const,
   function crossCheck(cards: CardDef[]): string[] {
     const errors: string[] = [];
@@ -85,6 +105,11 @@ const crossCheck = realizes(
       ) {
         errors.push(
           `${card.slug}: ward passive must have mpCost === 0 (got ${card.mpCost})`,
+        );
+      }
+      if (card.effectKind === 'taunt' && card.basePower !== 0) {
+        errors.push(
+          `${card.slug}: taunt card must have basePower === 0 (got ${card.basePower})`,
         );
       }
     }
