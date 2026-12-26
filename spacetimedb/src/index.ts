@@ -2477,35 +2477,44 @@ function _threatRows(ctx: any, enemyId: bigint): any[] {
  * the system decays it, which is what makes the accumulated number a durable
  * record of who has been carrying the fight.
  */
-function _addThreat(
-  ctx: any,
-  enemyId: bigint,
-  characterId: bigint,
-  amount: number,
-): void {
-  const existing = _threatRows(ctx, enemyId).find(
-    (row) => row.characterId === characterId,
-  );
-  if (existing) {
-    ctx.db.enemyThreat.threatId.update({
-      ...existing,
-      threat: existing.threat + amount,
-    });
-    return;
-  }
-  ctx.db.enemyThreat.insert({
-    threatId: 0n,
-    enemyId,
-    characterId,
-    threat: amount,
-  });
-}
+const _addThreat = realizes(
+  SwTraceables.SW_071_DAMAGE_DEALT_TO_AN_ENEMY_ACCUMULATES_THREAT_SCALED_BY_THE_ATTACKERS_THREAT_MODIFIER,
+  concerns(
+    ConTraceables.CON_046_THREAT_ONLY_GROWS_WITHIN_AN_ENEMYS_LIFE_AND_NOTHING_EVER_DECAYS_IT,
+    function _addThreat(
+      ctx: any,
+      enemyId: bigint,
+      characterId: bigint,
+      amount: number,
+    ): void {
+      const existing = _threatRows(ctx, enemyId).find(
+        (row) => row.characterId === characterId,
+      );
+      if (existing) {
+        ctx.db.enemyThreat.threatId.update({
+          ...existing,
+          threat: existing.threat + amount,
+        });
+        return;
+      }
+      ctx.db.enemyThreat.insert({
+        threatId: 0n,
+        enemyId,
+        characterId,
+        threat: amount,
+      });
+    },
+  ),
+);
 
 /** Drop every threat row an enemy holds — called on death and on reset. */
-function _clearThreat(ctx: any, enemyId: bigint): void {
-  for (const row of _threatRows(ctx, enemyId))
-    ctx.db.enemyThreat.threatId.delete(row.threatId);
-}
+const _clearThreat = realizes(
+  SwTraceables.SW_073_AN_ENEMYS_THREAT_ROWS_ARE_CLEARED_WHEN_IT_DIES_AND_WHEN_IT_RESETS,
+  function _clearThreat(ctx: any, enemyId: bigint): void {
+    for (const row of _threatRows(ctx, enemyId))
+      ctx.db.enemyThreat.threatId.delete(row.threatId);
+  },
+);
 
 /**
  * Re-point an engaged enemy at whoever has earned it, and return the row to
@@ -2518,25 +2527,28 @@ function _clearThreat(ctx: any, enemyId: bigint): void {
  * is untouched for the same reason — this runs in the combat states only,
  * and the closest-character-in-range rule still owns how a fight starts.
  */
-function _retargetOnThreat(ctx: any, e: any): any {
-  const current = e.targetCharacterId;
-  if (current === undefined) return e;
-  const held = ctx.db.character.characterId.find(current);
-  if (!held || !held.alive) return e;
+const _retargetOnThreat = concerns(
+  ConTraceables.CON_047_ACQUISITION_STAYS_PROXIMITY_BASED_BECAUSE_THREAT_RETARGETS_A_FIGHT_AND_NEVER_STARTS_ONE,
+  function _retargetOnThreat(ctx: any, e: any): any {
+    const current = e.targetCharacterId;
+    if (current === undefined) return e;
+    const held = ctx.db.character.characterId.find(current);
+    if (!held || !held.alive) return e;
 
-  // Only living challengers are offered; a threat row whose character is gone
-  // is a record of past damage, not a candidate.
-  const rows = _threatRows(ctx, e.enemyId).filter((row) => {
-    const challenger = ctx.db.character.characterId.find(row.characterId);
-    return challenger !== undefined && challenger.alive;
-  });
+    // Only living challengers are offered; a threat row whose character is
+    // gone is a record of past damage, not a candidate.
+    const rows = _threatRows(ctx, e.enemyId).filter((row) => {
+      const challenger = ctx.db.character.characterId.find(row.characterId);
+      return challenger !== undefined && challenger.alive;
+    });
 
-  const next = pickThreatTarget(rows, current);
-  if (next === null || next === current) return e;
-  const updated = { ...e, targetCharacterId: next };
-  ctx.db.enemy.enemyId.update(updated);
-  return updated;
-}
+    const next = pickThreatTarget(rows, current);
+    if (next === null || next === current) return e;
+    const updated = { ...e, targetCharacterId: next };
+    ctx.db.enemy.enemyId.update(updated);
+    return updated;
+  },
+);
 
 /** Every alive character in a zone, shaped as pure aggro candidates. */
 function _aggroCandidates(ctx: any, zoneId: number): AggroCandidate[] {
