@@ -72,6 +72,7 @@ import {
   decideBasicAttack,
   decideResetting,
   pickThreatTarget,
+  computeTauntThreat,
   eligibleThreatChallengers,
   isWithinThreatReach,
   type AggroCandidate,
@@ -181,6 +182,13 @@ const TPassiveKind = t.enum('PassiveKind', {
   triggered: t.unit(),
   none: t.unit(),
 });
+// What an active card's cast DOES, as opposed to whether it is active at all.
+// Content may omit the field, in which case the seeding path below writes
+// `damage` — the value every card shipped before the column existed means.
+const TEffectKind = t.enum('EffectKind', {
+  damage: t.unit(),
+  taunt: t.unit(),
+});
 const TSchool = t.enum('DamageSchool', {
   physical: t.unit(),
   magical: t.unit(),
@@ -265,6 +273,7 @@ const cardDefinition = table(
     rarity: TRarity,
     cardType: TCardType,
     passiveKind: TPassiveKind,
+    effectKind: TEffectKind,
     scalingSchool: TSchool,
     baseShape: TShape,
     basePower: t.f32(),
@@ -862,6 +871,7 @@ const _doSeedCards = realizes(
         rarity: { tag: card.rarity },
         cardType: { tag: card.type },
         passiveKind: { tag: card.passiveKind ?? 'none' },
+        effectKind: { tag: card.effectKind ?? 'damage' },
         scalingSchool: { tag: card.school },
         baseShape: { tag: card.shape },
         basePower: card.basePower,
@@ -2042,6 +2052,7 @@ export const damageEnemy = realizes(
       [
         SwTraceables.SW_008_BARE_WEAPON_SWING_SUBSTITUTES_WEAPON_STATS_FOR_A_CARD,
         SwTraceables.SW_062_DAMAGE_ENEMY_IDENTIFIES_THE_CARD_BY_THE_CALLERS_OWN_HAND_SLOT,
+        SwTraceables.SW_074_THE_EFFECTKIND_DISCRIMINATOR_DECIDES_WHAT_A_CAST_DOES_AND_ABSENT_MEANS_DAMAGE,
         ConTraceables.CON_040_A_CAST_THE_CALLER_CANNOT_PAY_FOR_IS_REJECTED_WHOLE_AND_ITS_MP_IS_DEDUCTED_WITH_ITS_DAMAGE,
       ] as const,
       db.reducer(
@@ -2085,8 +2096,8 @@ export const damageEnemy = realizes(
 );
 
 /**
- * One enemy's share of a cast: zone check, combat stamp, damage, and the kill
- * rewards. Re-reads the caller's row each time because the cast's own MP
+ * One enemy's share of a cast: zone check, combat stamp, then either the taunt
+ * write or the damage and the kill rewards. Re-reads the caller's row each time because the cast's own MP
  * deduction, and a level-up from an earlier kill in the same cast, have already
  * rewritten it. A dead or absent enemy is a quiet skip — the ordinary race
  * between a hit and a respawn — but the cast has still been paid for.
@@ -2105,12 +2116,24 @@ function _resolveCastHit(
 
   // Dealing damage is combat, not just taking it — otherwise a ranged
   // character outside an enemy's aggro range regenerates at full rate
-  // while killing it. Only the combat clock moves: HP's accrual window
+  // while killing it. A taunt stamps it too: provoking an enemy is not
+  // standing around, and the branch below returns on the stamped row.
+  // Only the combat clock moves: HP's accrual window
   // is pushed out by the gate reading this stamp, so re-basing
   // lastHpRegenAt here would double-count. The stamped row replaces the
   // local one, because _grantXp below writes from what it is handed.
   const attacker = { ...char, lastCombatAt: ctx.timestamp };
   ctx.db.character.characterId.update(attacker);
+
+  // A taunt spends the cast on attention rather than damage: it writes the
+  // caster's standing in this enemy's ledger and stops, before the weapon,
+  // the stats and the damage roll are even read. Everything above this
+  // branch — the slot walk, the MP charge, the zone check — is shared with
+  // a damage cast; everything below it belongs to damage alone.
+  if (def && def.effectKind.tag === 'taunt') {
+    _tauntEnemy(ctx, e.enemyId, attacker.characterId);
+    return;
+  }
 
   const weapon = _findEquippedWeapon(ctx, attacker.characterId);
   const weaponSchool = (weapon?.weaponSchool?.tag ?? 'physical') as
@@ -2513,6 +2536,30 @@ const _addThreat = realizes(
         characterId,
         threat: amount,
       });
+    },
+  ),
+);
+
+/**
+ * Write what a taunt earns: the caster's own row on this enemy set to the
+ * figure the taunt rule returns, inserted on first contact like any other row.
+ * Nothing else about the enemy is touched — the target column in particular is
+ * left to the re-target decision, which reads the ledger on the next tick and
+ * applies its own zone and reach rules to whoever is in it.
+ */
+const _tauntEnemy = realizes(
+  SwTraceables.SW_075_A_TAUNT_SETS_THE_CASTERS_THREAT_TWENTY_PERCENT_ABOVE_THE_HIGHEST_THREAT_NEVER_BELOW_ITS_OWN_STANDING,
+  concerns(
+    ConTraceables.CON_048_A_TAUNT_NEVER_LOWERS_ITS_CASTERS_THREAT,
+    function _tauntEnemy(ctx: any, enemyId: bigint, characterId: bigint): void {
+      const rows = _threatRows(ctx, enemyId);
+      const threat = computeTauntThreat(rows, characterId);
+      const existing = rows.find((row) => row.characterId === characterId);
+      if (existing) {
+        ctx.db.enemyThreat.threatId.update({ ...existing, threat });
+        return;
+      }
+      ctx.db.enemyThreat.insert({ threatId: 0n, enemyId, characterId, threat });
     },
   ),
 );

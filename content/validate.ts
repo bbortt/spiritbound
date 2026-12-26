@@ -6,6 +6,7 @@ import {
   realizes,
   concerns,
   ConTraceables,
+  SwTraceables,
   SysTraceables,
 } from '../src/clew/traceables/clew';
 
@@ -18,57 +19,61 @@ const EFFECT_KIND = ['damage', 'taunt'] as const;
 const SCHOOL = ['physical', 'magical'] as const;
 const SHAPE = ['cone', 'line', 'arc', 'circle'] as const;
 
-export const CardSchema = z
-  .object({
-    slug: z
-      .string()
-      .regex(/^[a-z0-9-]+$/, 'must be lowercase-hyphenated (a-z, 0-9, -)'),
-    name: z.string().min(1),
-    rarity: z.enum(RARITY),
-    type: z.enum(TYPE),
-    passiveKind: z.enum(PASSIVE_KIND).optional(),
-    effectKind: z.enum(EFFECT_KIND).optional(),
-    school: z.enum(SCHOOL),
-    shape: z.enum(SHAPE),
-    // Non-negative rather than positive because a taunt card carries no damage
-    // figure at all; the two superRefine rules below keep every other card
-    // exactly as strictly positive as this field used to be on its own.
-    basePower: z.number().nonnegative(),
-    cooldownSeconds: z.number().min(0),
-    mpCost: z.number().int().min(0),
-    minLevel: z.number().int().min(1).max(50),
-    flavor: z.string().min(1),
-  })
-  .superRefine((card, ctx) => {
-    if (card.type === 'passive' && card.passiveKind === undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['passiveKind'],
-        message: 'passiveKind is required for passive cards',
-      });
-    }
-    if (card.type === 'active' && card.passiveKind !== undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['passiveKind'],
-        message: 'passiveKind must not be set for active cards',
-      });
-    }
-    if (card.type === 'passive' && card.effectKind !== undefined) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['effectKind'],
-        message: 'effectKind must not be set for passive cards',
-      });
-    }
-    if (card.effectKind !== 'taunt' && card.basePower <= 0) {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['basePower'],
-        message: 'basePower must be greater than 0 unless effectKind is taunt',
-      });
-    }
-  });
+export const CardSchema = realizes(
+  SwTraceables.SW_074_THE_EFFECTKIND_DISCRIMINATOR_DECIDES_WHAT_A_CAST_DOES_AND_ABSENT_MEANS_DAMAGE,
+  z
+    .object({
+      slug: z
+        .string()
+        .regex(/^[a-z0-9-]+$/, 'must be lowercase-hyphenated (a-z, 0-9, -)'),
+      name: z.string().min(1),
+      rarity: z.enum(RARITY),
+      type: z.enum(TYPE),
+      passiveKind: z.enum(PASSIVE_KIND).optional(),
+      effectKind: z.enum(EFFECT_KIND).optional(),
+      school: z.enum(SCHOOL),
+      shape: z.enum(SHAPE),
+      // Non-negative rather than positive because a taunt card carries no damage
+      // figure at all; the two superRefine rules below keep every other card
+      // exactly as strictly positive as this field used to be on its own.
+      basePower: z.number().nonnegative(),
+      cooldownSeconds: z.number().min(0),
+      mpCost: z.number().int().min(0),
+      minLevel: z.number().int().min(1).max(50),
+      flavor: z.string().min(1),
+    })
+    .superRefine((card, ctx) => {
+      if (card.type === 'passive' && card.passiveKind === undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['passiveKind'],
+          message: 'passiveKind is required for passive cards',
+        });
+      }
+      if (card.type === 'active' && card.passiveKind !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['passiveKind'],
+          message: 'passiveKind must not be set for active cards',
+        });
+      }
+      if (card.type === 'passive' && card.effectKind !== undefined) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['effectKind'],
+          message: 'effectKind must not be set for passive cards',
+        });
+      }
+      if (card.effectKind !== 'taunt' && card.basePower <= 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['basePower'],
+          message:
+            'basePower must be greater than 0 unless effectKind is taunt',
+        });
+      }
+    }),
+);
 
 export type CardDef = z.infer<typeof CardSchema>;
 
