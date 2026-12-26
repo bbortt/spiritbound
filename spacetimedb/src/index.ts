@@ -2648,6 +2648,12 @@ export const enemyTick = realizes(
             CONFIG.enemies,
           );
           if (target) {
+            // A fight begins with an empty ledger. Whatever is still on the
+            // rows was banked while this enemy was idle — a hit from a fight
+            // it walked out of, by a character that never re-engaged — and
+            // carrying it over would let that character win a fight it is not
+            // in before the first real hit of this one lands.
+            _clearThreat(ctx, e.enemyId);
             ctx.db.enemy.enemyId.update({
               ...e,
               aggroState: { tag: 'chasing' },
