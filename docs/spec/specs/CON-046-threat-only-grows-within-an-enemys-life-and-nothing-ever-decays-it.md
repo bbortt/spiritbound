@@ -6,8 +6,10 @@ Threat only grows within an enemy's life and nothing ever decays it
 **Status**: active
 
 **Description**
-An `enemy_threat` row's `threat` value may only be written upward: the
-single additive write is `damage × threatModifier` on a resolved hit.
+An `enemy_threat` row's `threat` value may only be written upward.
+The two permitted writes are `damage × threatModifier` on a resolved hit, and
+the figure a taunt sets — which is chosen as a maximum over the row's current
+value, so it too can only move the row up.
 No timer, no distance check, no out-of-combat window and no elapsed
 tick may subtract from it.
 The only other permitted write to the row set is the wholesale delete
@@ -25,11 +27,12 @@ Bounding growth by deletion whenever a fight ends or begins already
 keeps the table small, so decay would buy nothing but ambiguity.
 
 **Verification Description**
-The only additive site is in the damage reducer, and the only other
-write is the delete covered by `SW-073`; neither is reachable from the
-unit suite, so this invariant is held by construction and reviewed
-against the reducer's write sites whenever `enemy_threat` gains a
-writer.
+The two write sites are in the damage reducer and in the taunt branch it
+resolves through, and the only other write is the delete covered by
+`SW-073`; neither is reachable from the unit suite, so this invariant is
+held by construction — the taunt writes the result of a maximum — and
+reviewed against the reducer's write sites whenever `enemy_threat` gains
+a writer.
 
 ## Relations
 
@@ -45,3 +48,9 @@ writer.
   ledger.
   Nothing about growth changed: a row still only ever moves upward
   between deletes, which is the invariant this spec exists to hold.
+- **2026-12-26** — A taunt is now the second permitted upward write.
+  The description said there was a single additive write, which stopped
+  being true when a cast could set a row rather than add to it.
+  The invariant itself did not move: the taunt figure is a maximum over
+  what the row already holds, so the new writer still cannot lower a row,
+  and `CON-048` now states that for taunts specifically.
