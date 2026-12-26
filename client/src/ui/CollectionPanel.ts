@@ -55,11 +55,12 @@ function schoolOf(def: CardDefinition): string {
  * though the module declares `damage`/`taunt`, so the tag is read the same
  * way every other card-definition enum here is read and compared in the
  * capitalised form — a lowercase comparison is dead code that still builds.
- * An unset column is a row written before it existed, and reads as damage.
+ * An unset column is a row written before it existed, and reads as
+ * `Damage` — the capitalised tag the bindings would have produced for it.
  */
 function effectKindOf(def: CardDefinition): string {
   return rarityTag(
-    (def.effectKind as any)?.tag ?? String(def.effectKind ?? 'damage'),
+    (def.effectKind as any)?.tag ?? String(def.effectKind ?? 'Damage'),
   );
 }
 
