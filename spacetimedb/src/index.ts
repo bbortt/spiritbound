@@ -73,6 +73,7 @@ import {
   decideResetting,
   pickThreatTarget,
   eligibleThreatChallengers,
+  isWithinThreatReach,
   type AggroCandidate,
   type ThreatChallenger,
 } from './rules/enemyAi';
@@ -2548,6 +2549,12 @@ const _retargetOnThreat = concerns(
     if (current === undefined) return e;
     const held = ctx.db.character.characterId.find(current);
     if (!held || !held.alive) return e;
+    // A held target kited out of reach keeps the enemy until the state
+    // machine deaggros it. Re-targeting here would read its threat as zero,
+    // because it is filtered out of its own comparison, and hand the enemy to
+    // whichever bystander has landed a single hit — so kiting out of range
+    // would cost the kiter nothing and the enemy would never reset.
+    if (!isWithinThreatReach(held, e, CONFIG.enemies)) return e;
 
     // Every row is offered together with what its holder is now — position,
     // zone and liveness — so eligibility is a pure decision over rows. A row
@@ -2674,12 +2681,11 @@ export const enemyTick = realizes(
             CONFIG.enemies,
           );
           if (target) {
-            // A fight begins with an empty ledger. Whatever is still on the
-            // rows was banked while this enemy was idle — a hit from a fight
-            // it walked out of, by a character that never re-engaged — and
-            // carrying it over would let that character win a fight it is not
-            // in before the first real hit of this one lands.
-            _clearThreat(ctx, e.enemyId);
+            // No clear here. The ledger was emptied when this enemy arrived
+            // home, so anything on it was banked by someone attacking it where
+            // it stands — including the opener who hit first and is about to
+            // be passed over by the proximity rule. Wiping it would discard
+            // exactly the damage that should win the fight back.
             ctx.db.enemy.enemyId.update({
               ...e,
               aggroState: { tag: 'chasing' },
@@ -2822,10 +2828,9 @@ export const enemyTick = realizes(
             CONFIG.enemies,
           );
           if (decision.kind === 'reaggro') {
-            // The other way a fight begins, and it carries the same rule as
-            // acquisition from idle: rows banked while the enemy walked home
-            // belong to the fight it left, not the one starting here.
-            _clearThreat(ctx, e.enemyId);
+            // Also no clear: a re-aggro only happens because somebody came
+            // back into range, and the rows banked during the walk home are
+            // theirs. The reset already emptied the ledger on the way out.
             ctx.db.enemy.enemyId.update({
               ...e,
               posX: decision.posX,
@@ -2835,6 +2840,13 @@ export const enemyTick = realizes(
               targetCharacterId: decision.target.characterId,
             });
           } else if (decision.kind === 'arrived') {
+            // Home, whole, and fighting nobody: this is where the ledger goes
+            // empty. Entering `resetting` cleared what the last fight banked,
+            // but hits that landed during the walk built it up again, and
+            // leaving those rows on an idle enemy would both hand the next
+            // fight to whoever last poked it and show standings in the meter
+            // for an enemy that is not in a fight at all.
+            _clearThreat(ctx, e.enemyId);
             ctx.db.enemy.enemyId.update({
               ...e,
               posX: decision.posX,

@@ -22,6 +22,10 @@ the held target never moves the enemy.
 If the held target is dead or gone, target loss keeps precedence and no
 re-target is attempted, so the existing transition to `resetting` still
 fires.
+The held target is put to that same eligibility rule before any
+challenger is read: if it has left the zone or been kited beyond
+`deaggroRangePx`, the enemy keeps it and no switch is considered, which
+leaves the deaggro that should follow free to happen.
 The `idle` → `chasing` transition is not a caller: acquisition stays
 proximity-based.
 
@@ -45,6 +49,11 @@ and walk home healing while the character actually in reach went
 unfought.
 A character in another zone is not in this fight at all, so its row is a
 record of a fight that has ended, not a claim on this one.
+Measuring the held target by that rule first is what stops the filter
+turning on the character it is meant to protect: a tank kited past the
+range is filtered out of its own comparison, its threat then reads as
+zero, and a bystander holding a single hit would take an enemy that
+should have been walking home instead.
 
 **Verification Description**
 `spacetimedb/src/rules/enemyAi.test.ts` unit-tests the pure decision
@@ -55,8 +64,12 @@ measured from zero.
 The eligibility filter is unit-tested beside it: a dead holder, a holder
 in another zone, a holder beyond `deaggroRangePx`, a holder standing
 exactly at `deaggroRangePx`, and input order preserved.
-Each branch of both functions is covered by a test that fails if the
-branch is inverted.
+The predicate the filter is built from is tested in its own right, since
+the held-target guard calls it directly: in reach, exactly at the range,
+one pixel past it, out of zone, dead, and agreeing with the filter
+candidate by candidate.
+Each branch of all three functions is covered by a test that fails if
+the branch is inverted.
 
 ## Relations
 
@@ -74,6 +87,14 @@ branch is inverted.
 
 ## Changes
 
+- **2026-12-26** — The held target is now measured by the eligibility rule
+  before any challenger is read, and the enemy keeps it when it fails.
+  Without that check the filter removed a kited held target from its own
+  comparison, so its threat read as zero and any bystander with a single
+  hit took the enemy — kiting past `deaggroRangePx` stopped costing
+  anything and the reset never happened.
+  The rule is now one pure predicate used by both the filter and the guard,
+  so the two cannot drift apart.
 - **2026-12-26** — Eligibility now includes the holder's zone and its
   distance from the enemy, not only its liveness.
   A challenger outside `deaggroRangePx` could take the target and then
