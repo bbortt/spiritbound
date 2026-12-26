@@ -4,7 +4,11 @@
 import { describe, it, expect } from 'vitest';
 import { validateCards, type CardDef } from './validate';
 import { loadCards } from './loader';
-import { verifies, ConTraceables } from '../src/clew/traceables/clew';
+import {
+  verifies,
+  ConTraceables,
+  SwTraceables,
+} from '../src/clew/traceables/clew';
 
 const cards = loadCards();
 
@@ -45,6 +49,18 @@ function validWardCard(overrides: Partial<CardDef> = {}): CardDef {
   };
 }
 
+/** A minimal, schema-valid taunt card, ready to mutate into a violation. */
+function validTauntCard(overrides: Partial<CardDef> = {}): CardDef {
+  return {
+    ...validActiveCard({
+      effectKind: 'taunt',
+      basePower: 0,
+      cooldownSeconds: 6,
+    }),
+    ...overrides,
+  };
+}
+
 describe('card definitions — schema', () => {
   it('all cards pass Zod schema validation', () => {
     const { valid, errors } = validateCards(cards);
@@ -76,12 +92,34 @@ describe('card definitions — schema', () => {
 });
 
 describe('card definitions — balance rules', () => {
-  it('no card has basePower === 0', () => {
-    for (const card of cards) {
+  it('every card that deals damage has basePower > 0', () => {
+    for (const card of cards.filter((c) => c.effectKind !== 'taunt')) {
       expect(
         card.basePower,
         `${card.slug}: basePower must be > 0`,
       ).toBeGreaterThan(0);
+    }
+  });
+
+  it('the shipped taunt card carries no power at all', () => {
+    const taunts = cards.filter((c) => c.effectKind === 'taunt');
+    expect(taunts.length, 'the shipped set includes a taunt').toBeGreaterThan(
+      0,
+    );
+    for (const card of taunts) {
+      expect(
+        card.basePower,
+        `${card.slug}: taunt must have basePower === 0`,
+      ).toBe(0);
+    }
+  });
+
+  it('passive cards never declare effectKind', () => {
+    for (const card of cards.filter((c) => c.type === 'passive')) {
+      expect(
+        card.effectKind,
+        `${card.slug}: passive card must not declare effectKind`,
+      ).toBeUndefined();
     }
   });
 
@@ -183,6 +221,80 @@ verifies(
       it('accepts a ward passive with mpCost === 0', () => {
         const { valid } = validateCards([validWardCard({ mpCost: 0 })]);
         expect(valid).toBe(true);
+      });
+    });
+  },
+);
+
+verifies(
+  SwTraceables.SW_074_THE_EFFECTKIND_DISCRIMINATOR_DECIDES_WHAT_A_CAST_DOES_AND_ABSENT_MEANS_DAMAGE,
+  () => {
+    describe('SW-074 rejection path', () => {
+      it('accepts an active card that declares taunt', () => {
+        const { valid, errors } = validateCards([validTauntCard()]);
+        expect(valid, errors.join('\n')).toBe(true);
+      });
+
+      it('accepts an active card that omits effectKind — absent means damage', () => {
+        const { valid, errors } = validateCards([validActiveCard()]);
+        expect(valid, errors.join('\n')).toBe(true);
+      });
+
+      it('rejects an effectKind value outside damage and taunt', () => {
+        const forged = {
+          ...validActiveCard(),
+          effectKind: 'bleed',
+        } as unknown;
+        const { valid, errors } = validateCards([forged]);
+        expect(valid).toBe(false);
+        expect(errors.join('\n')).toMatch(/effectKind/);
+      });
+
+      it('rejects a passive card that declares effectKind', () => {
+        const { valid, errors } = validateCards([
+          validWardCard({ effectKind: 'taunt' }),
+        ]);
+        expect(valid).toBe(false);
+        expect(errors.join('\n')).toMatch(
+          /effectKind must not be set for passive cards/,
+        );
+      });
+
+      it('accepts a passive card that leaves effectKind out', () => {
+        const { valid, errors } = validateCards([validWardCard()]);
+        expect(valid, errors.join('\n')).toBe(true);
+      });
+    });
+  },
+);
+
+verifies(
+  ConTraceables.CON_049_A_TAUNT_DEALS_NO_DAMAGE_TO_THE_ENEMY_IT_PROVOKES,
+  () => {
+    describe('CON-049 rejection path', () => {
+      it('rejects a taunt card with basePower above zero', () => {
+        const { valid, errors } = validateCards([
+          validTauntCard({ basePower: 5 }),
+        ]);
+        expect(valid).toBe(false);
+        expect(errors.join('\n')).toMatch(
+          /taunt card must have basePower === 0/,
+        );
+      });
+
+      it('accepts a taunt card at basePower zero', () => {
+        const { valid, errors } = validateCards([validTauntCard()]);
+        expect(valid, errors.join('\n')).toBe(true);
+      });
+
+      it('still rejects a damage card at basePower zero', () => {
+        const { valid, errors } = validateCards([
+          validActiveCard({ basePower: 0 }),
+        ]);
+        expect(valid).toBe(false);
+        expect(errors.join('\n')).toMatch(
+          /basePower must be greater than 0 unless effectKind is taunt/,
+        );
       });
     });
   },

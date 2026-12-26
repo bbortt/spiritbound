@@ -184,6 +184,20 @@
     "flavor": "You ring a bell only the spirit can hear, and everything in reach staggers at the note."
   },
   {
+    "slug": "stand-firm",
+    "name": "Stand Firm",
+    "rarity": "common",
+    "type": "active",
+    "effectKind": "taunt",
+    "school": "physical",
+    "shape": "circle",
+    "basePower": 0,
+    "cooldownSeconds": 6,
+    "mpCost": 15,
+    "minLevel": 1,
+    "flavor": "You plant yourself in the gap and make yourself the only thing the beast wants to answer to."
+  },
+  {
     "slug": "tithe-ward",
     "name": "Tithe Ward",
     "rarity": "uncommon",
