@@ -2815,6 +2815,10 @@ export const enemyTick = realizes(
             CONFIG.enemies,
           );
           if (decision.kind === 'reaggro') {
+            // The other way a fight begins, and it carries the same rule as
+            // acquisition from idle: rows banked while the enemy walked home
+            // belong to the fight it left, not the one starting here.
+            _clearThreat(ctx, e.enemyId);
             ctx.db.enemy.enemyId.update({
               ...e,
               posX: decision.posX,
