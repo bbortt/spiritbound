@@ -109,6 +109,21 @@ spacetime logs
 2025-01-13T12:00:00.000000Z  INFO: Hello, World!
 ```
 
+## Run the tests
+
+```bash
+pnpm vitest                 # unit suite — no database needed
+pnpm run vitest:integration # integration suite — needs a published database
+```
+
+Run the integration suite against a freshly published database.
+The suite is not idempotent across runs against the same database: every run
+leaves live enemies behind, a full run ends with tens of them alive in zone 1,
+and on a second run those strays attack the new test characters and fail
+assertions in other test files.
+A failure in a test file you did not touch is the first symptom of that
+accumulation, not a regression in the change you are making.
+
 ## Next steps
 
 - See the [Chat App Tutorial](https://spacetimedb.com/docs/intro/tutorials/chat-app) for a complete example
