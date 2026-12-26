@@ -578,6 +578,33 @@ const enemy = realizes(
   ),
 );
 
+/**
+ * One row per (enemy, character) pair: how much damage that character has
+ * dealt to that enemy, scaled by the attacker's threatModifier. Written by
+ * damage resolution, read by enemyTick's re-target decision, and deleted
+ * wholesale when the enemy dies or resets — threat does not decay inside a
+ * life, so the row set's only bound is the enemy's own lifespan.
+ */
+const enemyThreat = table(
+  {
+    name: 'enemy_threat',
+    public: true,
+    indexes: [
+      {
+        accessor: 'by_enemy',
+        algorithm: 'btree',
+        columns: ['enemyId'],
+      },
+    ],
+  },
+  {
+    threatId: t.u64().primaryKey().autoInc(),
+    enemyId: t.u64(),
+    characterId: t.u64(),
+    threat: t.f32(),
+  },
+);
+
 // Row schema for card-drop cleanup schedule
 const cardDropCleanupRow = t.row({
   scheduledId: t.u64().primaryKey().autoInc(),
@@ -648,6 +675,7 @@ const db = schema({
   cardDrop,
   itemDrop,
   enemy,
+  enemyThreat,
   enemyTickSchedule,
   enemyRespawnSchedule,
   cardDropCleanupSchedule,
@@ -2131,9 +2159,22 @@ function _resolveCastHit(
     randomRoll: ctx.random(),
   });
 
+  // Threat accrues from damage actually dealt, scaled by the attacker's own
+  // threatModifier — the number that decides who an enemy turns on is the one
+  // the fight produced, not a timer or a proximity check.
+  _addThreat(
+    ctx,
+    e.enemyId,
+    attacker.characterId,
+    result.damage * attackerStats.threatModifier,
+  );
+
   const newHp = e.currentHp - result.damage;
   if (newHp <= 0) {
     ctx.db.enemy.enemyId.update({ ...e, currentHp: 0, alive: false });
+    // The enemy is gone, and so is the ledger that only meant anything while
+    // there was an enemy left to re-target by.
+    _clearThreat(ctx, e.enemyId);
     // Schedule respawn, at the configured delay
     ctx.db.enemyRespawnSchedule.insert({
       scheduledId: 0n,
@@ -2423,6 +2464,47 @@ export const resourceRegen = concerns(
 // Tuning constants and the aggro/chase/telegraph/reset decision logic now live
 // in ./rules/enemyAi.ts as pure functions — this reducer module only gathers
 // the candidates/target from ctx.db, calls into rules/, and writes the result.
+
+/** Every threat row held against one enemy, in table order. */
+function _threatRows(ctx: any, enemyId: bigint): any[] {
+  return [...ctx.db.enemyThreat.by_enemy.filter(enemyId)];
+}
+
+/**
+ * Add `amount` to one (enemy, character) pair's threat, inserting the row on
+ * first contact. Threat only ever grows within an enemy's life — nothing in
+ * the system decays it, which is what makes the accumulated number a durable
+ * record of who has been carrying the fight.
+ */
+function _addThreat(
+  ctx: any,
+  enemyId: bigint,
+  characterId: bigint,
+  amount: number,
+): void {
+  const existing = _threatRows(ctx, enemyId).find(
+    (row) => row.characterId === characterId,
+  );
+  if (existing) {
+    ctx.db.enemyThreat.threatId.update({
+      ...existing,
+      threat: existing.threat + amount,
+    });
+    return;
+  }
+  ctx.db.enemyThreat.insert({
+    threatId: 0n,
+    enemyId,
+    characterId,
+    threat: amount,
+  });
+}
+
+/** Drop every threat row an enemy holds — called on death and on reset. */
+function _clearThreat(ctx: any, enemyId: bigint): void {
+  for (const row of _threatRows(ctx, enemyId))
+    ctx.db.enemyThreat.threatId.delete(row.threatId);
+}
 
 /** Every alive character in a zone, shaped as pure aggro candidates. */
 function _aggroCandidates(ctx: any, zoneId: number): AggroCandidate[] {
