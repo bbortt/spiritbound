@@ -592,6 +592,13 @@ const enemy = realizes(
 const enemyThreat = table(
   {
     name: 'enemy_threat',
+    // Public because the ledger is read off the wire twice: the integration
+    // suite asserts the exact figure a cast banked, and the threat meter this
+    // feature exists to feed has to show a group its own standing. Server
+    // reducers would not need it — privacy here would only hide the table from
+    // its own readers. It owes row-level security for the same reason
+    // item_instance and equipped_item do; see ARCHITECTURE.md.
+    public: true,
     indexes: [
       {
         accessor: 'by_enemy',
