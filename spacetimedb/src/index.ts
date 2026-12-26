@@ -71,6 +71,7 @@ import {
   decideCooldown,
   decideBasicAttack,
   decideResetting,
+  pickThreatTarget,
   type AggroCandidate,
 } from './rules/enemyAi';
 import {
@@ -2506,6 +2507,37 @@ function _clearThreat(ctx: any, enemyId: bigint): void {
     ctx.db.enemyThreat.threatId.delete(row.threatId);
 }
 
+/**
+ * Re-point an engaged enemy at whoever has earned it, and return the row to
+ * keep writing this tick.
+ *
+ * Only ever consulted while the enemy still holds a live target: a target
+ * that has died or vanished keeps precedence, because target loss is what
+ * sends an enemy back to reset and quieting that over with the next highest
+ * damage number would silently change what a dead target costs. Acquisition
+ * is untouched for the same reason — this runs in the combat states only,
+ * and the closest-character-in-range rule still owns how a fight starts.
+ */
+function _retargetOnThreat(ctx: any, e: any): any {
+  const current = e.targetCharacterId;
+  if (current === undefined) return e;
+  const held = ctx.db.character.characterId.find(current);
+  if (!held || !held.alive) return e;
+
+  // Only living challengers are offered; a threat row whose character is gone
+  // is a record of past damage, not a candidate.
+  const rows = _threatRows(ctx, e.enemyId).filter((row) => {
+    const challenger = ctx.db.character.characterId.find(row.characterId);
+    return challenger !== undefined && challenger.alive;
+  });
+
+  const next = pickThreatTarget(rows, current);
+  if (next === null || next === current) return e;
+  const updated = { ...e, targetCharacterId: next };
+  ctx.db.enemy.enemyId.update(updated);
+  return updated;
+}
+
 /** Every alive character in a zone, shaped as pure aggro candidates. */
 function _aggroCandidates(ctx: any, zoneId: number): AggroCandidate[] {
   return [...ctx.db.character.by_zone.filter(zoneId)]
@@ -2586,8 +2618,12 @@ export const enemyTick = realizes(
   concerns(
     SysTraceables.SYS_003_ENEMIES_AGGRO_CHASE_AND_ATTACK_UNDER_SERVER_AUTHORITY,
     db.reducer({ scheduleRow: enemyTickRow }, (ctx, _args: any) => {
-      for (const e of ctx.db.enemy) {
-        if (!e.alive) continue;
+      for (const seeded of ctx.db.enemy) {
+        if (!seeded.alive) continue;
+        // Re-bound whenever a branch re-targets, so every later
+        // `update({ ...e })` in the same tick carries the row it just wrote
+        // rather than clobbering it with the one it read.
+        let e = seeded;
 
         const state = e.aggroState.tag as
           'idle' | 'chasing' | 'casting' | 'cooldown' | 'resetting';
@@ -2607,6 +2643,7 @@ export const enemyTick = realizes(
             });
           }
         } else if (state === 'chasing') {
+          e = _retargetOnThreat(ctx, e);
           const target =
             e.targetCharacterId !== undefined
               ? ctx.db.character.characterId.find(e.targetCharacterId)
@@ -2619,12 +2656,14 @@ export const enemyTick = realizes(
             CONFIG.enemies,
           );
           if (decision.kind === 'targetLost') {
+            _clearThreat(ctx, e.enemyId);
             ctx.db.enemy.enemyId.update({
               ...e,
               aggroState: { tag: 'resetting' },
               targetCharacterId: undefined,
             });
           } else if (decision.kind === 'deaggro') {
+            _clearThreat(ctx, e.enemyId);
             ctx.db.enemy.enemyId.update({
               ...e,
               aggroState: { tag: 'resetting' },
@@ -2648,6 +2687,7 @@ export const enemyTick = realizes(
             });
           }
         } else if (state === 'casting') {
+          e = _retargetOnThreat(ctx, e);
           // Check whether the cast duration has elapsed
           if (e.castStartedAt === undefined) continue;
           if (
@@ -2666,6 +2706,7 @@ export const enemyTick = realizes(
             });
           }
         } else if (state === 'cooldown') {
+          e = _retargetOnThreat(ctx, e);
           const target =
             e.targetCharacterId !== undefined
               ? ctx.db.character.characterId.find(e.targetCharacterId)
@@ -2683,6 +2724,7 @@ export const enemyTick = realizes(
             CONFIG.enemies,
           );
           if (decision.kind === 'targetLost') {
+            _clearThreat(ctx, e.enemyId);
             ctx.db.enemy.enemyId.update({
               ...e,
               aggroState: { tag: 'resetting' },
