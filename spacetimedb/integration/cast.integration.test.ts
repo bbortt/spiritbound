@@ -16,6 +16,7 @@ import { callReducer, sqlRows, isServerUp } from './client';
 import {
   createTestCharacter,
   characterMarks,
+  farmCardOfSlug,
   findEquippedCardInstanceId,
   killOneEnemy,
   latestBy,
@@ -391,6 +392,74 @@ async function swingEnemyToDeath(
   }
   throw new Error('swingEnemyToDeath: enemy survived the whole swing budget');
 }
+
+verifies(
+  [
+    SwTraceables.SW_075_A_TAUNT_SETS_THE_CASTERS_THREAT_TWENTY_PERCENT_ABOVE_THE_HIGHEST_THREAT_NEVER_BELOW_ITS_OWN_STANDING,
+    ConTraceables.CON_049_A_TAUNT_DEALS_NO_DAMAGE_TO_THE_ENEMY_IT_PROVOKES,
+  ],
+  () => {
+    describe('a taunt spends the cast on threat, not damage', () => {
+      it('writes twenty percent above the standing the damage cast banked, and hurts nobody', async () => {
+        const char = await createTestCharacter('TauntSpirit');
+
+        // The taunt is an ordinary card: it has to be owned and equipped
+        // before a cast can find it behind a hand slot. Farming first keeps
+        // the walk to the drop away from the enemy this test then spawns.
+        const tauntInstanceId = await farmCardOfSlug(char, 'stand-firm');
+        await callReducer(char.token, 'equip_card', {
+          cardInstanceId: tauntInstanceId,
+          slotType: { active: [] },
+          slotIndex: 1,
+        });
+
+        const enemyId = await spawnEnemyAt(char);
+
+        // Bank damage-derived threat first: a taunt into an empty ledger
+        // writes zero, which would assert nothing about the multiplier.
+        const hpBeforeDamage = await enemyHp(char, enemyId);
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 0,
+          enemyIds: [enemyId],
+        });
+        const hpAfterDamage = await enemyHp(char, enemyId);
+        const dealt = hpBeforeDamage - hpAfterDamage;
+        expect(
+          dealt,
+          'the damage cast must actually have connected',
+        ).toBeGreaterThan(0);
+
+        const threatRows = () =>
+          sqlRows(
+            char.token,
+            `SELECT threat FROM enemy_threat WHERE enemy_id = ${enemyId}`,
+          );
+        const [before] = await threatRows();
+        expect(
+          await threatRows(),
+          'one row for the one character',
+        ).toHaveLength(1);
+        expect(before.threat).toBeCloseTo(dealt, 3);
+
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 1,
+          enemyIds: [enemyId],
+        });
+
+        const after = await threatRows();
+        expect(
+          after,
+          'the taunt updates the standing, it does not add a second row',
+        ).toHaveLength(1);
+        expect(after[0].threat).toBeCloseTo(dealt * 1.2, 3);
+
+        // The whole point of the branch: no damage resolution ran, so the
+        // enemy is exactly where the damage cast left it.
+        expect(await enemyHp(char, enemyId)).toBe(hpAfterDamage);
+      }, 300_000);
+    });
+  },
+);
 
 verifies(
   [
