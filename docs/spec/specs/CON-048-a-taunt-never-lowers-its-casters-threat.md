@@ -8,6 +8,7 @@ A taunt never lowers its caster's threat
 **Description**
 The threat written for a taunt is never less than what the caster already holds on that enemy.
 A taunt may create a row where there was none and may raise an existing row, but it may never subtract from one.
+A taunt whose figure equals what the caster already holds writes that same value back instead: a caster that already leads the eligible field is left exactly where it was by its own cast.
 The only downward write to an `enemy_threat` row remains the wholesale delete when the enemy dies or resets.
 
 **Rationale**
@@ -16,7 +17,8 @@ It also keeps the ledger's growth invariant true for every writer: a second writ
 Making the written figure a maximum rather than an absolute assignment is what buys both at once — the formula cannot read below the standing it is measured against.
 
 **Verification Description**
-`spacetimedb/src/rules/enemyAi.test.ts` asserts the figure returned for a taunt is greater than or equal to the caster's own standing in every enumerated case, including the caster already holding the greatest threat, a tie, an empty ledger and an all-negative ledger.
+`spacetimedb/src/rules/enemyAi.test.ts` asserts the figure returned for a taunt is greater than or equal to the caster's own standing in every enumerated case, including the caster already holding the greatest threat, a tie, an empty ledger and an all-negative ledger, as well as cases where the highest row belongs to a dead, out-of-reach or out-of-zone character.
+The leading-caster case asserts equality rather than a rise, which is the same maximum doing nothing.
 The reducer writes that returned figure over the existing row, and the integration cast reads the row back after the taunt to show it moved upward.
 The function is a maximum by construction, so a regression that inverted it fails the unit assertions first.
 
@@ -27,3 +29,14 @@ The function is a maximum by construction, so a regression that inverted it fail
 - [SW-075](SW-075-a-taunt-sets-the-casters-threat-twenty-percent-above-the-highest-threat-never-below-its-own-standing.md) — the figure this bounds
 - [CON-046](CON-046-threat-only-grows-within-an-enemys-life-and-nothing-ever-decays-it.md) — the growth invariant this keeps true for the new writer
 - [SW-073](SW-073-an-enemys-threat-rows-are-cleared-when-it-dies-and-when-it-resets.md) — the only remaining downward write
+
+## Changes
+
+- **2026-12-26** — The figure the maximum compares against is now the
+  greatest threat held by a character other than the caster who is also
+  eligible to be turned on, as recorded in SW-075.
+  The constraint itself is unchanged and is only sharpened: a caster that
+  already leads is written back at its own standing, so a repeated cast
+  neither raises it (which the old comparison did, without bound) nor lowers
+  it.
+  The verification description adds the cases that pin this down.

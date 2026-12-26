@@ -2142,7 +2142,7 @@ function _resolveCastHit(
   // dealt damage. Content omitting the field means the same thing.
   const effectKind = def?.effectKind?.tag ?? 'damage';
   if (def && effectKind === 'taunt') {
-    _tauntEnemy(ctx, e.enemyId, attacker.characterId);
+    _tauntEnemy(ctx, e, attacker.characterId);
     return;
   }
 
@@ -2554,6 +2554,9 @@ const _addThreat = realizes(
 /**
  * Write what a taunt earns: the caster's own row on this enemy set to the
  * figure the taunt rule returns, inserted on first contact like any other row.
+ * The ledger is gathered with what each holder is now — position, zone and
+ * liveness — because the figure is measured over the characters this enemy
+ * can actually fight, not over every row ever written against it.
  * Nothing else about the enemy is touched — the target column in particular is
  * left to the re-target decision, which reads the ledger on the next tick and
  * applies its own zone and reach rules to whoever is in it.
@@ -2562,15 +2565,42 @@ const _tauntEnemy = realizes(
   SwTraceables.SW_075_A_TAUNT_SETS_THE_CASTERS_THREAT_TWENTY_PERCENT_ABOVE_THE_HIGHEST_THREAT_NEVER_BELOW_ITS_OWN_STANDING,
   concerns(
     ConTraceables.CON_048_A_TAUNT_NEVER_LOWERS_ITS_CASTERS_THREAT,
-    function _tauntEnemy(ctx: any, enemyId: bigint, characterId: bigint): void {
-      const rows = _threatRows(ctx, enemyId);
-      const threat = computeTauntThreat(rows, characterId);
+    function _tauntEnemy(ctx: any, e: any, characterId: bigint): void {
+      const rows = _threatRows(ctx, e.enemyId);
+
+      // Every row is offered together with what its holder is now, the same
+      // way the re-target decision below gathers them: a row whose character
+      // is gone is a record of past damage, not a challenger.
+      const challengers: ThreatChallenger[] = [];
+      for (const row of rows) {
+        const holder = ctx.db.character.characterId.find(row.characterId);
+        if (!holder) continue;
+        challengers.push({
+          ...row,
+          posX: holder.posX,
+          posY: holder.posY,
+          zoneId: holder.zoneId,
+          alive: holder.alive,
+        });
+      }
+
+      const threat = computeTauntThreat(
+        challengers,
+        characterId,
+        e,
+        CONFIG.enemies,
+      );
       const existing = rows.find((row) => row.characterId === characterId);
       if (existing) {
         ctx.db.enemyThreat.threatId.update({ ...existing, threat });
         return;
       }
-      ctx.db.enemyThreat.insert({ threatId: 0n, enemyId, characterId, threat });
+      ctx.db.enemyThreat.insert({
+        threatId: 0n,
+        enemyId: e.enemyId,
+        characterId,
+        threat,
+      });
     },
   ),
 );

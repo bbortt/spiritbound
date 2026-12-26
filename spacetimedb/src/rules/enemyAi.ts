@@ -117,8 +117,8 @@ export interface ThreatRow {
 export const RETARGET_THREAT_BAND = 1.1;
 
 /**
- * How far above the greatest threat already on an enemy a taunt puts the
- * character that cast it.
+ * How far above the greatest threat any other eligible challenger already
+ * holds on an enemy a taunt puts the character that cast it.
  *
  * The re-target decision only moves an enemy when a challenger beats the held
  * target by `RETARGET_THREAT_BAND`, so `1.2` clears that band with room to
@@ -130,8 +130,19 @@ export const TAUNT_THREAT_MULTIPLIER = 1.2;
 
 /**
  * The threat a taunt writes for `casterId` against one enemy: the greatest
- * threat anyone holds on that enemy times `TAUNT_THREAT_MULTIPLIER`, or the
- * caster's own standing on that enemy if that is larger.
+ * threat any *other* eligible challenger holds on that enemy times
+ * `TAUNT_THREAT_MULTIPLIER`, or the caster's own standing on that enemy if
+ * that is larger.
+ *
+ * The comparison runs over `eligibleThreatChallengers` — alive, in the
+ * enemy's own zone, inside `deaggroRangePx` — so a row held by a character
+ * this enemy cannot fight never sets the figure: a dead, departed or
+ * unreachable damage dealer holding the top row would otherwise be
+ * multiplied into a number no living fighter can beat, and the enemy would
+ * be unwinnable for the rest of its life. The caster is excluded from the
+ * comparison for the same reason it is capped below: a tank already leading
+ * keeps the lead it has instead of multiplying it on every cast, which the
+ * server does not cooldown-gate.
  *
  * The greatest threat is measured from zero — an empty ledger, and a ledger
  * whose rows are all negative, both count as zero — which is the same zero the
@@ -148,14 +159,20 @@ export const computeTauntThreat = realizes(
   concerns(
     ConTraceables.CON_048_A_TAUNT_NEVER_LOWERS_ITS_CASTERS_THREAT,
     function computeTauntThreat(
-      threatRows: readonly ThreatRow[],
+      challengers: readonly ThreatChallenger[],
       casterId: bigint,
+      enemy: EnemyStance,
+      tuning: EnemyAiTuning,
     ): number {
       const casterThreat =
-        threatRows.find((row) => row.characterId === casterId)?.threat ?? 0;
+        challengers.find((row) => row.characterId === casterId)?.threat ?? 0;
+      const others = eligibleThreatChallengers(
+        challengers.filter((row) => row.characterId !== casterId),
+        enemy,
+        tuning,
+      );
       let highest = 0;
-      for (const row of threatRows)
-        if (row.threat > highest) highest = row.threat;
+      for (const row of others) if (row.threat > highest) highest = row.threat;
       return Math.max(highest * TAUNT_THREAT_MULTIPLIER, casterThreat);
     },
   ),

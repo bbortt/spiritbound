@@ -537,41 +537,70 @@ verifies(
     describe('computeTauntThreat', () => {
       const CASTER = 1n;
       const OTHER = 2n;
-      const row = (characterId: bigint, threat: number): ThreatRow => ({
-        characterId,
-        threat,
-      });
+      const DEAD = 3n;
+      const FAR = 4n;
+
+      /** One challenger, standing close enough to the enemy to be eligible. */
+      const row = (
+        characterId: bigint,
+        threat: number,
+        overrides: Partial<ThreatChallenger> = {},
+      ): ThreatChallenger =>
+        threatChallenger(characterId, 10, 0, { threat, ...overrides });
+
+      const taunt = (challengers: readonly ThreatChallenger[]): number =>
+        computeTauntThreat(challengers, CASTER, STANCE, TUNING);
 
       it('reads an empty ledger as zero — nothing has been scored yet', () => {
-        expect(computeTauntThreat([], CASTER)).toBe(0);
+        expect(taunt([])).toBe(0);
       });
 
       it('puts the caster twenty percent above a threat another character holds', () => {
-        const rows = [row(CASTER, 40), row(OTHER, 100)];
-        expect(computeTauntThreat(rows, CASTER)).toBeCloseTo(120, 6);
+        expect(taunt([row(CASTER, 40), row(OTHER, 100)])).toBeCloseTo(120, 6);
       });
 
-      it('raises a caster already holding the greatest threat by the same ratio', () => {
-        const rows = [row(CASTER, 100), row(OTHER, 10)];
-        expect(computeTauntThreat(rows, CASTER)).toBeCloseTo(120, 6);
+      it('leaves a caster that already leads exactly where it was', () => {
+        // The caster is never offered to itself: a taunt puts you above
+        // everyone else, not above you, so re-casting cannot compound the
+        // lead the way a card with no enforced cooldown once could.
+        expect(taunt([row(CASTER, 100), row(OTHER, 10)])).toBeCloseTo(100, 6);
       });
 
-      it('uses the same figure when the caster ties for the greatest threat', () => {
-        const rows = [row(OTHER, 100), row(CASTER, 100)];
-        expect(computeTauntThreat(rows, CASTER)).toBeCloseTo(120, 6);
+      it('multiplies a tie, which the other holder holds as much as the caster', () => {
+        expect(taunt([row(OTHER, 100), row(CASTER, 100)])).toBeCloseTo(120, 6);
       });
 
       it('counts a caster with no row at all as holding nothing', () => {
-        expect(computeTauntThreat([row(OTHER, 50)], CASTER)).toBeCloseTo(60, 6);
+        expect(taunt([row(OTHER, 50)])).toBeCloseTo(60, 6);
+      });
+
+      it('ignores a dead character holding the highest row', () => {
+        const challengers = [
+          row(CASTER, 40),
+          row(DEAD, 1000, { alive: false }),
+        ];
+        expect(taunt(challengers)).toBeCloseTo(40, 6);
+      });
+
+      it('ignores a character out of the enemy’s reach holding the highest row', () => {
+        const challengers = [
+          row(CASTER, 40),
+          row(FAR, 1000, { posX: DEAGGRO_RANGE + 1 }),
+        ];
+        expect(taunt(challengers)).toBeCloseTo(40, 6);
+      });
+
+      it('ignores a character in another zone holding the highest row', () => {
+        const challengers = [row(CASTER, 40), row(OTHER, 1000, { zoneId: 2 })];
+        expect(taunt(challengers)).toBeCloseTo(40, 6);
       });
 
       it('reads a ledger whose rows are all negative as zero', () => {
-        const rows = [row(CASTER, -30), row(OTHER, -10)];
-        expect(computeTauntThreat(rows, CASTER)).toBe(0);
+        expect(taunt([row(CASTER, -30), row(OTHER, -10)])).toBe(0);
       });
 
       it('never returns less than the caster already holds', () => {
-        const cases: ThreatRow[][] = [
+        const cases: ThreatChallenger[][] = [
           [],
           [row(CASTER, 100)],
           [row(CASTER, 100), row(OTHER, 10)],
@@ -579,10 +608,12 @@ verifies(
           [row(OTHER, 100), row(CASTER, 100)],
           [row(OTHER, 50)],
           [row(CASTER, -30), row(OTHER, -10)],
+          [row(CASTER, 40), row(DEAD, 1000, { alive: false })],
         ];
-        for (const rows of cases) {
-          const held = rows.find((r) => r.characterId === CASTER)?.threat ?? 0;
-          expect(computeTauntThreat(rows, CASTER)).toBeGreaterThanOrEqual(held);
+        for (const challengers of cases) {
+          const held =
+            challengers.find((r) => r.characterId === CASTER)?.threat ?? 0;
+          expect(taunt(challengers)).toBeGreaterThanOrEqual(held);
         }
       });
 
@@ -590,9 +621,9 @@ verifies(
         expect(TAUNT_THREAT_MULTIPLIER).toBe(1.2);
         expect(TAUNT_THREAT_MULTIPLIER).toBeGreaterThan(RETARGET_THREAT_BAND);
 
-        const rows = [row(OTHER, 7), row(CASTER, 3)];
-        const highest = Math.max(...rows.map((r) => r.threat));
-        expect(computeTauntThreat(rows, CASTER)).toBeGreaterThan(
+        const challengers = [row(OTHER, 7), row(CASTER, 3)];
+        const highest = Math.max(...challengers.map((r) => r.threat));
+        expect(taunt(challengers)).toBeGreaterThan(
           highest * RETARGET_THREAT_BAND,
         );
       });

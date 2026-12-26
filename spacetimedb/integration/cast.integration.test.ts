@@ -65,6 +65,19 @@ async function enemyHp(char: TestCharacter, enemyId: number): Promise<number> {
   return row.current_hp;
 }
 
+/**
+ * One character's standing on one enemy — `0` when it holds no row there yet,
+ * which is the figure a taunt's own maximum reads for a caster that has never
+ * touched this enemy.
+ */
+async function threatOf(char: TestCharacter, enemyId: number): Promise<number> {
+  const [row] = await sqlRows(
+    char.token,
+    `SELECT threat FROM enemy_threat WHERE enemy_id = ${enemyId} AND character_id = ${char.characterId}`,
+  );
+  return row ? Number(row.threat) : 0;
+}
+
 /** Every rejection must be the reducer's own SenderError, not a module panic. */
 const REJECTED = /outside the active hand|Nothing equipped/;
 
@@ -400,7 +413,7 @@ verifies(
   ],
   () => {
     describe('a taunt spends the cast on threat, not damage', () => {
-      it('writes twenty percent above the standing the damage cast banked, and hurts nobody', async () => {
+      it('writes twenty percent above the standing a rival the enemy can fight holds, and hurts nobody', async () => {
         const char = await createTestCharacter('TauntSpirit');
 
         // The taunt is an ordinary card: it has to be owned and equipped
@@ -413,49 +426,68 @@ verifies(
           slotIndex: 1,
         });
 
+        // A second character banks threat on the same enemy: the figure a
+        // taunt writes is measured over the other characters this enemy could
+        // turn on, so an enemy whose only row is the caster's own would be
+        // written back unchanged and assert nothing about the multiplier.
+        const rival = await createTestCharacter('TauntRival');
+        await callReducer(rival.token, 'move', { x: char.x, y: char.y });
+
         const enemyId = await spawnEnemyAt(char);
 
-        // Bank damage-derived threat first: a taunt into an empty ledger
-        // writes zero, which would assert nothing about the multiplier.
-        const hpBeforeDamage = await enemyHp(char, enemyId);
-        await callReducer(char.token, 'damage_enemy', {
+        // The rival casts from its own starter card — a figure the caster's
+        // single bare swing cannot match — so the rival, not the caster, is
+        // what the multiplier applies to. Both stand on the enemy's own tile
+        // so the cast resolves; the rival then steps back, staying inside
+        // deaggroRangePx, which is what keeps it eligible.
+        await callReducer(rival.token, 'damage_enemy', {
           handSlot: 0,
           enemyIds: [enemyId],
         });
-        const hpAfterDamage = await enemyHp(char, enemyId);
-        const dealt = hpBeforeDamage - hpAfterDamage;
+        const rivalThreat = await threatOf(rival, enemyId);
         expect(
-          dealt,
-          'the damage cast must actually have connected',
+          rivalThreat,
+          'the rival must actually have banked threat',
         ).toBeGreaterThan(0);
+        await callReducer(rival.token, 'move', { x: char.x + 400, y: char.y });
 
-        const threatRows = () =>
-          sqlRows(
-            char.token,
-            `SELECT threat FROM enemy_threat WHERE enemy_id = ${enemyId}`,
-          );
-        const [before] = await threatRows();
+        // The caster banks a little too, so the taunt has an existing row to
+        // write over rather than one to insert.
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: -1,
+          enemyIds: [enemyId],
+        });
+        const ownThreat = await threatOf(char, enemyId);
         expect(
-          await threatRows(),
-          'one row for the one character',
-        ).toHaveLength(1);
-        expect(before.threat).toBeCloseTo(dealt, 3);
+          ownThreat,
+          'the caster must actually have banked threat',
+        ).toBeGreaterThan(0);
+        expect(
+          rivalThreat * 1.2,
+          "the rival must hold enough for its figure, not the caster's, to set the multiplier",
+        ).toBeGreaterThan(ownThreat);
+
+        const hpBeforeTaunt = await enemyHp(char, enemyId);
 
         await callReducer(char.token, 'damage_enemy', {
           handSlot: 1,
           enemyIds: [enemyId],
         });
 
-        const after = await threatRows();
-        expect(
-          after,
-          'the taunt updates the standing, it does not add a second row',
-        ).toHaveLength(1);
-        expect(after[0].threat).toBeCloseTo(dealt * 1.2, 3);
-
         // The whole point of the branch: no damage resolution ran, so the
-        // enemy is exactly where the damage cast left it.
-        expect(await enemyHp(char, enemyId)).toBe(hpAfterDamage);
+        // enemy is exactly where the casts left it.
+        expect(await enemyHp(char, enemyId)).toBe(hpBeforeTaunt);
+
+        const rows = await sqlRows(
+          char.token,
+          `SELECT character_id FROM enemy_threat WHERE enemy_id = ${enemyId}`,
+        );
+        expect(
+          rows,
+          'one row per character — the taunt updates a standing, it does not duplicate it',
+        ).toHaveLength(2);
+        expect(await threatOf(char, enemyId)).toBeCloseTo(rivalThreat * 1.2, 3);
+        expect(await threatOf(rival, enemyId)).toBeCloseTo(rivalThreat, 3);
       }, 300_000);
     });
   },
