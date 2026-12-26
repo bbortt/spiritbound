@@ -54,6 +54,7 @@
     "geometryWidth": null,
     "geometryRange": null,
     "stats": {
+      "threatModifier": -0.04,
       "magicDef": 8,
       "maxHp": 15
     },
@@ -72,6 +73,7 @@
     "geometryWidth": null,
     "geometryRange": null,
     "stats": {
+      "threatModifier": 0.06,
       "physicalDef": 18,
       "maxHp": 30
     },
@@ -127,6 +129,7 @@
     "geometryWidth": null,
     "geometryRange": null,
     "stats": {
+      "threatModifier": -0.04,
       "physicalDef": 5,
       "agility": 2
     },
@@ -163,6 +166,7 @@
     "geometryWidth": null,
     "geometryRange": null,
     "stats": {
+      "threatModifier": -0.04,
       "physicalDef": 9,
       "magicDef": 4
     },
@@ -255,6 +259,7 @@
     "geometryWidth": null,
     "geometryRange": null,
     "stats": {
+      "threatModifier": -0.04,
       "moveSpeed": 0.12,
       "evasion": 0.05,
       "agility": 3
@@ -335,6 +340,7 @@
     "geometryWidth": null,
     "geometryRange": null,
     "stats": {
+      "threatModifier": 0.06,
       "physicalDef": 18,
       "power": 3
     },
@@ -353,6 +359,7 @@
     "geometryWidth": null,
     "geometryRange": null,
     "stats": {
+      "threatModifier": 0.06,
       "physicalDef": 26,
       "magicDef": 12,
       "maxHp": 35
