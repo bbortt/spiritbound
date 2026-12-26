@@ -32,7 +32,7 @@ export default __t.row({
     return PassiveKind.name('passive_kind');
   },
   get effectKind() {
-    return EffectKind.name('effect_kind');
+    return __t.option(EffectKind).name('effect_kind');
   },
   get scalingSchool() {
     return DamageSchool.name('scaling_school');
