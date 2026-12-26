@@ -412,11 +412,30 @@ failure is one a player can point at.
 It also gives an enemy's telegraphed cast, which already hits harder than its
 swing by design, a second job: a hit worth stopping is one that can break a cast.
 
-Protection is positional today.
-An idle enemy aggroes onto the closest living character in range (`SW-010`), and
-there is no threat table or taunt.
-Standing closer to the enemy than the caster is the tanking tool this feature has,
-and a dedicated one is not part of this decision.
+Protection is positional where a fight begins, and by threat for the rest of it.
+An idle enemy still aggroes onto the closest living character in range
+(`SW-010` is unchanged), so standing nearer the enemy than the caster is still
+how a fight starts, and it starts where the tank is standing.
+Once it has started, accumulated damage decides who the enemy fights: a
+challenger takes the held target only by exceeding that target's threat by ten
+percent, and the band exists because the decision is re-made every 500 ms and
+would otherwise hand the enemy back and forth forever.
+Armor weight shifts the same figure through ordinary stat modifiers rather than
+a rule of its own — cloth draws less attention, plate more — so holding an enemy
+is paid for in gear the character already wears.
+A taunt is a card effect in that same shape and not a command: it does not force
+the target, it writes the caster's threat above every other challenger standing
+on that enemy, and the taking is left to the normal rule, which turns the enemy
+on the next decision — up to one tick.
+That is intended difficulty rather than an oversight.
+DPS are expected to manage threat, so a caster who out-damages the tank does take
+the mob, and a tank beaten on its own group's damage has been outplayed rather
+than failed by a bug.
+The gap the project states plainly is that a taunt against an enemy nobody has
+damaged yet writes zero and does nothing, because the ledger starts empty and has
+no opening floor.
+What that floor should be is an unsettled balance decision, so the case is
+recorded here as not working yet rather than left to be discovered in play.
 
 #### What a failed cast costs
 
