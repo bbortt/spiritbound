@@ -273,7 +273,12 @@ const cardDefinition = table(
     rarity: TRarity,
     cardType: TCardType,
     passiveKind: TPassiveKind,
-    effectKind: TEffectKind,
+    // Optional because SpacetimeDB cannot add a required column with no
+    // default onto a table that already has rows: a database seeded before
+    // this column existed has nothing to fill it with. Rows written before it
+    // read as unset and are treated as `damage` at the one place the cast
+    // reads it — see _resolveCastHit.
+    effectKind: t.option(TEffectKind),
     scalingSchool: TSchool,
     baseShape: TShape,
     basePower: t.f32(),
@@ -2130,7 +2135,13 @@ function _resolveCastHit(
   // the stats and the damage roll are even read. Everything above this
   // branch — the slot walk, the MP charge, the zone check — is shared with
   // a damage cast; everything below it belongs to damage alone.
-  if (def && def.effectKind.tag === 'taunt') {
+  // An unset effectKind is a row written before the column existed — db.init
+  // seeds once per database, so an old card_definition row keeps it unset
+  // until seedCards runs again — and it reproduces the behaviour those rows
+  // were written under: every card shipped before the discriminator existed
+  // dealt damage. Content omitting the field means the same thing.
+  const effectKind = def?.effectKind?.tag ?? 'damage';
+  if (def && effectKind === 'taunt') {
     _tauntEnemy(ctx, e.enemyId, attacker.characterId);
     return;
   }
