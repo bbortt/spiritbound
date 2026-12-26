@@ -50,6 +50,19 @@ function schoolOf(def: CardDefinition): string {
   return rarityTag((def.scalingSchool as any).tag ?? String(def.scalingSchool));
 }
 
+/**
+ * The generated bindings capitalise enum variants (`EffectKind.Taunt`) even
+ * though the module declares `damage`/`taunt`, so the tag is read the same
+ * way every other card-definition enum here is read and compared in the
+ * capitalised form — a lowercase comparison is dead code that still builds.
+ * An unset column is a row written before it existed, and reads as damage.
+ */
+function effectKindOf(def: CardDefinition): string {
+  return rarityTag(
+    (def.effectKind as any)?.tag ?? String(def.effectKind ?? 'damage'),
+  );
+}
+
 const CSS = `
 .sb-panel {
   position: fixed;
@@ -495,10 +508,17 @@ export class CollectionPanel {
     // baseCooldown is an f32 column, so 1.6 arrives as 1.600000023841858.
     // Authored cooldowns carry one decimal; round to that before showing it.
     const cooldown = Math.round(def.baseCooldown * 10) / 10;
+    // A taunt has no power to show — `Power: 0` reads as a card that does
+    // nothing — so the line names the effect instead. Cooldown and MP are
+    // what the rest of the line still tells the player.
+    const headline =
+      effectKindOf(def) === 'Taunt'
+        ? 'Effect: Taunt — provokes the enemy onto you'
+        : `Power: ${def.basePower}`;
     return `<div class="sb-tooltip">
       <div class="sb-tooltip-title" style="color:${color}">${def.name}</div>
       <div>${rarity} · ${type} · ${school}</div>
-      <div>Power: ${def.basePower} · Cooldown: ${cooldown}s · MP: ${def.mpCost}</div>
+      <div>${headline} · Cooldown: ${cooldown}s · MP: ${def.mpCost}</div>
       <div>Merge Lv: ${inst.mergeLevel} · Min Lv: ${def.minCharacterLevel}</div>
       ${
         canSpiritHandle(this._spiritLevel, rarityKeyOf(def))
