@@ -298,6 +298,108 @@ ground would cost the player nothing and gain them nothing.
 All of the above are first-pass placeholder values, not balanced against
 real player stats yet.
 
+## Threat and taunt (who an enemy turns on)
+
+Damage buys attention.
+Every hit that resolves adds `damage × threatModifier` to that (enemy,
+character) pair's row in `enemy_threat`, the highest row wins an enemy that is
+already fighting, and nothing ever decays a row — the ledger is deleted
+wholesale when the enemy dies, resets, or acquires a target out of `idle`
+(`SW-071`, `SW-073`, `CON-046`).
+Acquisition itself is untouched: an idle enemy still takes the closest living
+character inside `aggroRangePx` (`CON-047`).
+
+**Every number in this section is a placeholder awaiting playtest.**
+They were living in code comments only, which is the worst place for a balance
+dial to hide; treat them as currently shipped, not as tuned.
+
+| Constant                  |  Value | Meaning                                                                                  |
+| ------------------------- | -----: | ---------------------------------------------------------------------------------------- |
+| `RETARGET_THREAT_BAND`    |    1.1 | A challenger takes the enemy only by beating the held target's threat by 10% (`SW-072`). |
+| `TAUNT_THREAT_MULTIPLIER` |    1.2 | A taunt writes 1.2× the greatest threat another eligible challenger holds (`SW-075`).    |
+| `TAUNT_THREAT_CEILING`    | `1e18` | Overflow guard on what a taunt may write — **not a balance dial**, see below.            |
+
+All three are constants in `spacetimedb/src/rules/enemyAi.ts`, not config
+dials: they are tied to the targeting decision itself rather than to how hard
+anything hits.
+
+### Why a band is required at all
+
+`enemyTick` re-makes the targeting decision every `TICK_SECONDS` (0.5s, the
+constant in the table above).
+A challenger sitting level with the held target would therefore take the enemy
+on one tick and lose it back on the next, and neither of them would end up
+being fought.
+`RETARGET_THREAT_BAND = 1.1` is the hysteresis that stops that: inside the
+band the held target keeps the enemy, above it the switch is decisive.
+It is a ratio rather than a flat margin so the rule means the same thing
+whether a fight has produced fifty threat or five thousand.
+A held target with no row at all counts as zero, so the first character to
+damage a proximity-acquired target takes it, and only characters that are
+alive, in the enemy's own zone and within `deaggroRangePx` are offered the
+enemy at all.
+
+### Armor carries the dial as an ordinary stat
+
+`threatModifier` is an ordinary `StatBlock` field: base `1.0` from
+`computeRaceBase`, stacked additively with every equipped item by `addStats`
+(`spacetimedb/src/rules/stats.ts`), and consumed by the damage reducer as
+`result.damage * attackerStats.threatModifier`
+(`spacetimedb/src/index.ts`).
+Armor declares it as a per-piece delta across the five armor slots — `head`,
+`chest`, `hands`, `legs`, `boots`:
+
+| Armor weight | `threatModifier` per piece | Full set (5 pieces) |
+| ------------ | -------------------------: | ------------------: |
+| cloth        |                      -0.04 |                0.80 |
+| chain        |              none declared |                1.00 |
+| plate        |                      +0.06 |                1.30 |
+
+The full-set figures are `1.0 + 5 × delta`, and they are the ones the story
+pins (`STR-019`).
+No complete set ships yet — `content/equipment.json` holds four cloth pieces,
+three chain and three plate — so 0.80 / 1.00 / 1.30 is arithmetic on the
+deltas rather than a loadout a character can wear today.
+The equipment schema bounds any single item's `threatModifier` to
+`[-0.5, 0.5]` (`content/validateEquipment.ts`), so content can never declare
+a modifier big enough to decide who an enemy turns on by itself; that bound is
+a safety rail, not a tuning range to spend.
+
+### What a taunt writes
+
+A cast whose card declares `taunt` writes one figure into the caster's own
+row and deals no damage at all (`SW-074`, `CON-049`).
+The figure is the greatest threat any **other** eligible challenger holds on
+that enemy times `TAUNT_THREAT_MULTIPLIER` (`1.2`), or the caster's own
+standing if that is larger (`CON-048` — a taunt never lowers its caster's
+threat).
+`1.2` clears the `1.1` band with room to spare instead of landing on the
+boundary the comparison reads as "not enough", and it is a ratio for the same
+reason the band is.
+The comparison runs over the same eligibility rule the re-target decision
+uses, so a dead, departed or unreachable damage dealer's top row cannot be
+multiplied into a figure nobody living can beat.
+The cast writes threat only — the taking is left to the next `enemyTick`,
+within 500ms.
+
+### The ceiling is an overflow guard, not a dial
+
+`TAUNT_THREAT_CEILING = 1e18` caps what a taunt may ever write.
+**Do not tune it.**
+Excluding the caster from the comparison stopped one taunter compounding its
+own threat, but two taunters still compound each other — A writes `1.2 × B`,
+B writes `1.2 × A` — and the server enforces no card cooldown to slow that
+down.
+The `enemy_threat` column is `f32`, so a long enough fight drove both rows to
+`Infinity`, after which `pickThreatTarget`'s
+`best.threat > currentThreat * RETARGET_THREAT_BAND` reads `Infinity >
+Infinity` — false — and the enemy's target could never change again.
+`1e18` is twelve orders of magnitude past any total a fight can produce and
+twenty below `f32`'s maximum of about 3.4e38, so neither it nor
+`1e18 × 1.2` can round up to `Infinity` on its way into the column.
+It sits so far above real figures that no playtest can reach it; the only
+thing it is for is the runaway case above.
+
 ## Drop rates
 
 **Drop rates now live in `content/config.json`** under `dropRates`, not as
