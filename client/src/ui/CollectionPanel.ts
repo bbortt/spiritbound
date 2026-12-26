@@ -13,6 +13,7 @@ import {
 } from '../handSlots';
 import {
   ArchTraceables,
+  ConTraceables,
   SwTraceables,
   concerns,
   realizes,
@@ -58,11 +59,14 @@ function schoolOf(def: CardDefinition): string {
  * An unset column is a row written before it existed, and reads as
  * `Damage` — the capitalised tag the bindings would have produced for it.
  */
-function effectKindOf(def: CardDefinition): string {
-  return rarityTag(
-    (def.effectKind as any)?.tag ?? String(def.effectKind ?? 'Damage'),
-  );
-}
+const effectKindOf = concerns(
+  ConTraceables.CON_050_CLIENT_CODE_COMPARES_ENUM_TAGS_IN_THE_CAPITALISATION_THE_GENERATED_BINDINGS_DELIVER,
+  function effectKindOf(def: CardDefinition): string {
+    return rarityTag(
+      (def.effectKind as any)?.tag ?? String(def.effectKind ?? 'Damage'),
+    );
+  },
+);
 
 const CSS = `
 .sb-panel {

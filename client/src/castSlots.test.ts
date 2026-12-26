@@ -5,7 +5,11 @@ import { describe, it, expect } from 'vitest';
 import { buildCastDescriptors, type CardDefRow } from './castSlots';
 import { SHAPE_GEOMETRY } from './castGeometry';
 import { CardType, ShapeType } from './generated/types';
-import { verifies, SwTraceables } from '../../src/clew/traceables/clew';
+import {
+  verifies,
+  SwTraceables,
+  ConTraceables,
+} from '../../src/clew/traceables/clew';
 
 // Tags are PascalCase here because that is what the generated bindings deliver
 // at runtime, whatever casing the module declares. An earlier version of this
@@ -104,17 +108,22 @@ verifies(
       // card was castable. Pin both crossings against the generated enums
       // themselves, so a casing change upstream fails here rather than in a
       // playtest.
-      it('reads the casing the generated bindings actually deliver', () => {
-        expect(Object.keys(CardType.variants)).toContain('Active');
-        expect(Object.keys(ShapeType.variants)).toEqual(
-          expect.arrayContaining(['Cone', 'Line', 'Arc', 'Circle']),
-        );
+      verifies(
+        ConTraceables.CON_050_CLIENT_CODE_COMPARES_ENUM_TAGS_IN_THE_CAPITALISATION_THE_GENERATED_BINDINGS_DELIVER,
+        () => {
+          it('reads the casing the generated bindings actually deliver', () => {
+            expect(Object.keys(CardType.variants)).toContain('Active');
+            expect(Object.keys(ShapeType.variants)).toEqual(
+              expect.arrayContaining(['Cone', 'Line', 'Arc', 'Circle']),
+            );
 
-        const out = build([row(0, 100n)]);
-        expect(out).toHaveLength(1);
-        expect(out[0].shape).toBe('cone');
-        expect(out[0].range).toBe(SHAPE_GEOMETRY.cone.range);
-      });
+            const out = build([row(0, 100n)]);
+            expect(out).toHaveLength(1);
+            expect(out[0].shape).toBe('cone');
+            expect(out[0].range).toBe(SHAPE_GEOMETRY.cone.range);
+          });
+        },
+      );
     });
   },
 );

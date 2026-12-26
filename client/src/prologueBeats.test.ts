@@ -6,7 +6,11 @@ import { describe, it, expect } from 'vitest';
 // types, and vite's own declaration covers the import.
 import POEM from '../../docs/PROLOGUE.md?raw';
 import { PROLOGUE_BEATS, type Beat } from './prologueBeats';
-import { verifies, ArchTraceables } from '../../src/clew/traceables/clew';
+import {
+  verifies,
+  ArchTraceables,
+  SwTraceables,
+} from '../../src/clew/traceables/clew';
 
 verifies(
   ArchTraceables.ARCH_014_THE_VERSE_LIVES_IN_THE_DOCUMENT_AND_THE_MANIFEST_IS_TESTED_AGAINST_IT,
@@ -30,7 +34,12 @@ verifies(
         expect(POEM).toContain(line);
       });
     });
+  },
+);
 
+verifies(
+  SwTraceables.SW_076_THE_PROLOGUE_TEACHES_THE_CONTROLS_BEFORE_A_CHARACTERS_FIRST_LIFE,
+  () => {
     describe('the controls beat teaches the controls before the first life', () => {
       /** Identified by its last line, so rewording the other three keeps the test. */
       const isControlsBeat = (beat: Beat) =>

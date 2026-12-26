@@ -3,6 +3,7 @@
 
 import Phaser from 'phaser';
 import { PROLOGUE_BEATS, type Beat } from '../prologueBeats';
+import { concerns, SwTraceables } from '../../../src/clew/traceables/clew';
 
 export type PrologueSceneData = {
   /** Called exactly once, on the last beat or on a skip. */
@@ -108,16 +109,19 @@ export class PrologueScene extends Phaser.Scene {
    * dispatch already in flight, so a click in the same frame as the timer can
    * still cost one stanza — cheap next to a double-advance on every click.
    */
-  private _advance() {
-    if (this.finished) return;
-    this.advanceTimer?.remove();
-    this.index += 1;
-    if (this.index >= PROLOGUE_BEATS.length) {
-      this._finish();
-      return;
-    }
-    this._show(PROLOGUE_BEATS[this.index]);
-  }
+  private _advance = concerns(
+    SwTraceables.SW_076_THE_PROLOGUE_TEACHES_THE_CONTROLS_BEFORE_A_CHARACTERS_FIRST_LIFE,
+    () => {
+      if (this.finished) return;
+      this.advanceTimer?.remove();
+      this.index += 1;
+      if (this.index >= PROLOGUE_BEATS.length) {
+        this._finish();
+        return;
+      }
+      this._show(PROLOGUE_BEATS[this.index]);
+    },
+  );
 
   private _show(beat: Beat) {
     const W = this.cameras.main.width;
