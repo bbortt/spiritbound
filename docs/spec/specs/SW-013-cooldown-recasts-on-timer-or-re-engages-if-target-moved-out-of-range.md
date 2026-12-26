@@ -13,9 +13,11 @@ transition back to `chasing` (re-engage by closing distance again — not
 `resetting`); (3) else, once `attackCooldownSeconds` have elapsed since
 `lastAttackAt`, transition to `casting` again (a fresh telegraph,
 recording a new `castStartedAt`).
-While the target remains alive and in
-range with the cooldown timer not yet elapsed, the enemy stays in
-`cooldown` and does nothing.
+While the target remains alive and in range with the cooldown timer not yet
+elapsed, the enemy stays in `cooldown` and swings at its target on its own
+cadence (`SW-070`).
+An unset `lastAttackAt` reads as cast-ready rather than as waiting, because
+this is the state a chasing enemy now arrives in.
 
 **Rationale**
 Distinguishes "the target stepped just out of hitting range" (chase it
@@ -38,3 +40,9 @@ target-distance/elapsed-time inputs, including the boundary at exactly
 **Related**
 
 - [SW-011](SW-011-chasing-enemy-attacks-resets-or-closes-distance.md)
+
+## Changes
+
+- **2026-12-26** — `cooldown` is no longer a state in which nothing happens: the single-target swing lands here, which is the whole point of putting it on the cast's recovery window.
+  An unset `lastAttackAt` also flips from `wait` to `recast`, because arrival in reach now enters this state instead of `casting` and a null clock would otherwise leave a mob standing in melee doing nothing.
+  The ordering and the re-engage distinction this spec pins are unchanged.

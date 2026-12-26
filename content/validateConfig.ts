@@ -275,6 +275,14 @@ export const ConfigSchema = concerns(
       attackRangePx: positive,
       /** Multiplied by `attackRangePx` to get the telegraphed cast's radius. */
       castRadiusRatio: CastRadiusRatioSchema,
+      /**
+       * Seconds between an enemy's single-target swings. Positive rather than
+       * bounded against the cast's own timer: a swing slower than the cast is a
+       * strange archetype, not an invalid one, and the thing that keeps the
+       * swing the smaller hit is the cast-damage ratio rather than anything
+       * about the cadence.
+       */
+      basicAttackSeconds: positive,
       deaggroRangePx: positive,
       chaseSpeedPxPerSec: positive,
       resetSpeedPxPerSec: positive,

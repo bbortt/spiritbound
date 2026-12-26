@@ -9,6 +9,7 @@ import {
   decideChasing,
   hasCastElapsed,
   decideCooldown,
+  decideBasicAttack,
   decideResetting,
   RESET_HP_PER_TICK,
   type AggroCandidate,
@@ -211,6 +212,52 @@ verifies(
           TUNING,
         );
         expect(decision.kind).toBe('recast');
+      });
+
+      // An enemy that has never attacked is now the state a chasing one arrives
+      // in: `inAttackRange` routes to `cooldown` rather than straight to
+      // `casting`, so a null clock has to read as ready or the mob would stand
+      // in reach doing nothing until something else stamped it.
+      it('reports recast when it has never attacked', () => {
+        const decision = decideCooldown(
+          0,
+          0,
+          { posX: 10, posY: 0, alive: true },
+          0n,
+          null,
+          3.0,
+          TUNING,
+        );
+        expect(decision.kind).toBe('recast');
+      });
+    });
+  },
+);
+
+verifies(
+  SwTraceables.SW_070_AN_ENEMY_IN_REACH_SWINGS_AT_ITS_OWN_TARGET_ON_ITS_OWN_CADENCE,
+  () => {
+    describe('decideBasicAttack', () => {
+      it('swings immediately when it has never swung', () => {
+        expect(decideBasicAttack(0n, null, 1.2)).toBe(true);
+      });
+
+      it('waits inside the cadence', () => {
+        expect(decideBasicAttack(1_100_000n, 0n, 1.2)).toBe(false);
+      });
+
+      it('swings on the cadence and past it', () => {
+        expect(decideBasicAttack(1_200_000n, 0n, 1.2)).toBe(true);
+        expect(decideBasicAttack(5_000_000n, 0n, 1.2)).toBe(true);
+      });
+
+      // The clocks are independent, which is the point: a cadence shorter than
+      // the cast cooldown means swings land between casts rather than instead
+      // of them. Asserted against the shipped numbers because that relationship
+      // is what makes the swing "the thing that happens while nothing special
+      // is happening".
+      it('is shipped faster than the seeded cast cooldown', () => {
+        expect(TUNING.basicAttackSeconds).toBeLessThan(3.0);
       });
     });
   },

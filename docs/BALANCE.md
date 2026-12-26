@@ -194,6 +194,7 @@ functions in `rules/enemyAi.ts` as an `EnemyAiTuning` parameter:
 | -------------------- | ------: | --------------------------------------------------------------------------------- |
 | `aggroRangePx`       |   300px | Distance at which an idle enemy notices a player.                                 |
 | `attackRangePx`      |   100px | Distance at which a chasing enemy stops and attacks — see the note below.         |
+| `basicAttackSeconds` |    1.2s | Seconds between single-target swings, independent of the cast's own cooldown.     |
 | `castRadiusRatio`    |     1.4 | Multiplied by `attackRangePx` for the cast's radius; must exceed 1 (`CON-043`).   |
 | `deaggroRangePx`     |   500px | Distance at which a chasing/cooldown enemy gives up and resets.                   |
 | `chaseSpeedPxPerSec` | 110px/s | Always slower than the player's 180px/s move speed — a chase is always escapable. |
@@ -261,9 +262,11 @@ Current seeded enemy stats (`_seedZone1Enemies` / `spawnEnemy`, zone 1):
 literal: both seed sites write `ENEMY_CAST_RADIUS_PX`, derived from the config
 as described above, because an undeclared relationship to the AI's own stopping
 distance was how it came to be 220 on the row while `decideChasing` used 180.
-`damagePerHit` is still written and still read by nothing — `_fireCast` uses
-`castDamage`, and the single-target swing the 8 was computed for does not exist
-yet.
+`damagePerHit` is the swing's damage, landed on the enemy's own target every
+`basicAttackSeconds` while the cast is cooling (`SW-070`).
+At the shipped 1.2s against a 3s cast cooldown a held character takes roughly
+two swings per cast, which is what makes the swing the baseline and the cast the
+event — `CON-034` keeps the cast the bigger single number.
 
 `level` drives both the XP reward and the drop-pool gate (see below).
 It is

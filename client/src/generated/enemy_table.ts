@@ -30,6 +30,7 @@ export default __t.row({
   attackRangePx: __t.f32().name('attack_range_px'),
   attackCooldownSeconds: __t.f32().name('attack_cooldown_seconds'),
   lastAttackAt: __t.option(__t.timestamp()).name('last_attack_at'),
+  lastBasicAttackAt: __t.option(__t.timestamp()).name('last_basic_attack_at'),
   get aggroState() {
     return AggroState.name('aggro_state');
   },

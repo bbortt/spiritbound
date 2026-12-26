@@ -236,6 +236,10 @@ verifies(
         ['enemies.respawnSeconds', (c) => (c.enemies.respawnSeconds = -1)],
         ['enemies.aggroRangePx', (c) => (c.enemies.aggroRangePx = 0)],
         ['enemies.attackRangePx', (c) => (c.enemies.attackRangePx = -5)],
+        [
+          'enemies.basicAttackSeconds',
+          (c) => (c.enemies.basicAttackSeconds = 0),
+        ],
         ['enemies.deaggroRangePx', (c) => (c.enemies.deaggroRangePx = 0)],
         [
           'enemies.chaseSpeedPxPerSec',

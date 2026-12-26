@@ -144,6 +144,7 @@ export const Enemy = __t.object('Enemy', {
   attackRangePx: __t.f32(),
   attackCooldownSeconds: __t.f32(),
   lastAttackAt: __t.option(__t.timestamp()),
+  lastBasicAttackAt: __t.option(__t.timestamp()),
   get aggroState() {
     return AggroState;
   },

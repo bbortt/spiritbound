@@ -546,7 +546,7 @@ all take it at once, every time.
 
 That is the whole of it, and it is wrong in three separate ways.
 
-#### An enemy needs a basic attack
+#### An enemy needs a basic attack — **shipped**
 
 The swing is the baseline a fight is built on — the thing that happens while
 nothing special is happening.
@@ -618,7 +618,8 @@ one.
 Both are in the branch the basic attack has to rewrite anyway, and both became
 easier to hit when the fighting distance dropped to 100px.
 
-- **Stepping out of range refunds the cast cooldown.**
+- ~~**Stepping out of range refunds the cast cooldown.**~~ Fixed with the swing: arrival now routes through `cooldown`, which owns the timer.
+  The description below is kept for the shape of the bug.
   The `chasing` branch enters `casting` the moment `decideChasing` reports
   `inAttackRange`, without consulting `lastAttackAt` or
   `attackCooldownSeconds` — only the `cooldown` branch does that.
@@ -637,9 +638,9 @@ easier to hit when the fighting distance dropped to 100px.
 
 #### Order
 
-1. The basic attack.
-   Needs no new content pipeline, reads a column that already exists, and
-   immediately makes a fight feel like a fight.
+1. ~~The basic attack.~~ Shipped (`SW-070`).
+   Needed no new content pipeline, read a column that already existed, and is
+   what makes a fight feel like a fight.
 2. Split approach distance from cast radius.
    One new column, unblocks ranged archetypes.
 3. Enemy ability lists in `content/`, with target selection.

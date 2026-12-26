@@ -53,6 +53,7 @@
     "respawnSeconds": 15,
     "aggroRangePx": 300,
     "attackRangePx": 100,
+    "basicAttackSeconds": 1.2,
     "castRadiusRatio": 1.4,
     "deaggroRangePx": 500,
     "chaseSpeedPxPerSec": 110,
