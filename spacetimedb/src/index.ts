@@ -591,7 +591,6 @@ const enemy = realizes(
 const enemyThreat = table(
   {
     name: 'enemy_threat',
-    public: true,
     indexes: [
       {
         accessor: 'by_enemy',
