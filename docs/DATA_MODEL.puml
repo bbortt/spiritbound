@@ -128,6 +128,8 @@ package "Value Objects" <<Frame>> {
     parry : f32           ' reduce a connected physical hit, capped
     block : f32           ' off-hand shield reduce
     magic_resist : f32    ' negate connected magic hit / resist 2ndary effects, capped
+    ' --- Aggro ---
+    threat_modifier : f32  ' base 1.0; damage x threatModifier feeds enemy_threat, armor deltas stack additively
     ' sources stack additively; any field may be 0
   }
 }
