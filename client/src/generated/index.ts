@@ -70,6 +70,7 @@ import CardInstanceRow from './card_instance_table';
 import CharacterRow from './character_table';
 import EnemyRow from './enemy_table';
 import EnemyRespawnScheduleRow from './enemy_respawn_schedule_table';
+import EnemyThreatRow from './enemy_threat_table';
 import EnemyTickScheduleRow from './enemy_tick_schedule_table';
 import EquippedCardRow from './equipped_card_table';
 import EquippedItemRow from './equipped_item_table';
@@ -292,6 +293,33 @@ const tablesSchema = __schema({
       ],
     },
     EnemyRespawnScheduleRow,
+  ),
+  enemyThreat: __table(
+    {
+      name: 'enemy_threat',
+      indexes: [
+        {
+          accessor: 'by_enemy',
+          name: 'enemy_threat_enemy_id_idx_btree',
+          algorithm: 'btree',
+          columns: ['enemyId'],
+        },
+        {
+          accessor: 'threatId',
+          name: 'enemy_threat_threat_id_idx_btree',
+          algorithm: 'btree',
+          columns: ['threatId'],
+        },
+      ],
+      constraints: [
+        {
+          name: 'enemy_threat_threat_id_key',
+          constraint: 'unique',
+          columns: ['threatId'],
+        },
+      ],
+    },
+    EnemyThreatRow,
   ),
   enemyTickSchedule: __table(
     {

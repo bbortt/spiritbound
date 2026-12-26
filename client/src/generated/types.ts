@@ -166,6 +166,14 @@ export const EnemyRespawnSchedule = __t.object('EnemyRespawnSchedule', {
 });
 export type EnemyRespawnSchedule = __Infer<typeof EnemyRespawnSchedule>;
 
+export const EnemyThreat = __t.object('EnemyThreat', {
+  threatId: __t.u64(),
+  enemyId: __t.u64(),
+  characterId: __t.u64(),
+  threat: __t.f32(),
+});
+export type EnemyThreat = __Infer<typeof EnemyThreat>;
+
 export const EnemyTickSchedule = __t.object('EnemyTickSchedule', {
   scheduledId: __t.u64(),
   scheduledAt: __t.scheduleAt(),
