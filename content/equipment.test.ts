@@ -8,7 +8,11 @@ import {
   SLOT,
   type ItemDef,
 } from './validateEquipment';
-import { verifies, ConTraceables } from '../src/clew/traceables/clew';
+import {
+  verifies,
+  ConTraceables,
+  SwTraceables,
+} from '../src/clew/traceables/clew';
 import {
   computeRaceBase,
   computeEffectiveStats,
@@ -542,6 +546,48 @@ verifies(
         expect(
           validateEquipment([
             validWeaponItem({ physicalAffinity: 1, magicAffinity: 1 }),
+          ]).valid,
+        ).toBe(true);
+      });
+    });
+  },
+);
+
+/**
+ * A per-item threat delta is a nudge that five armor pieces stack, not a
+ * lever on the whole stat: past half a point on a single item the modifier
+ * alone would decide who an enemy turns on, which is content writing the
+ * targeting rule rather than weighting it.
+ */
+verifies(
+  SwTraceables.SW_071_DAMAGE_DEALT_TO_AN_ENEMY_ACCUMULATES_THREAT_SCALED_BY_THE_ATTACKERS_THREAT_MODIFIER,
+  () => {
+    describe('threatModifier rejection path', () => {
+      it('rejects a per-item delta under -0.5', () => {
+        const { valid, errors } = validateEquipment([
+          validArmorItem({ stats: { threatModifier: -0.6 } }),
+        ]);
+        expect(valid).toBe(false);
+        expect(errors.join('\n')).toMatch(/stats\.threatModifier/);
+      });
+
+      it('rejects a per-item delta over 0.5', () => {
+        const { valid, errors } = validateEquipment([
+          validArmorItem({ stats: { threatModifier: 0.6 } }),
+        ]);
+        expect(valid).toBe(false);
+        expect(errors.join('\n')).toMatch(/stats\.threatModifier/);
+      });
+
+      it('accepts both ends of the bound, which the shipped deltas sit well inside', () => {
+        expect(
+          validateEquipment([
+            validArmorItem({ stats: { threatModifier: -0.5 } }),
+          ]).valid,
+        ).toBe(true);
+        expect(
+          validateEquipment([
+            validArmorItem({ stats: { threatModifier: 0.5 } }),
           ]).valid,
         ).toBe(true);
       });

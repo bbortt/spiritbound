@@ -394,6 +394,24 @@ verifies(
           pickThreatTarget([threat(1n, 49), threat(2n, 50)], 1n),
         ).toBeNull();
       });
+
+      it('measures the band against zero when the held target is negative', () => {
+        // A negative held threat times the band is smaller still, so without
+        // the clamp the comparison runs backwards and a challenger sitting at
+        // zero takes an enemy off a target that is merely in the red.
+        expect(
+          pickThreatTarget([threat(1n, -50), threat(2n, 0)], 1n),
+        ).toBeNull();
+        expect(
+          pickThreatTarget([threat(1n, -50), threat(2n, -10)], 1n),
+        ).toBeNull();
+      });
+
+      it('still hands the enemy to real threat over a negative held target', () => {
+        expect(pickThreatTarget([threat(1n, -50), threat(2n, 10)], 1n)).toBe(
+          2n,
+        );
+      });
     });
   },
 );
