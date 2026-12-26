@@ -19,6 +19,7 @@ import {
   findEquippedCardInstanceId,
   killOneEnemy,
   latestBy,
+  SWINGS_PER_KILL,
   type TestCharacter,
 } from './helpers';
 import configJson from '../../content/config.json';
@@ -364,6 +365,75 @@ verifies(
 
         expect(await characterMp(char)).toBe(mpBefore);
       }, 30_000);
+    });
+  },
+);
+
+/**
+ * Swings an enemy that already exists until it is dead — `killOneEnemy`
+ * always spawns its own, and this test has to kill the exact enemy whose
+ * ledger it just read. Same budget and same stop-on-death check.
+ */
+async function swingEnemyToDeath(
+  char: TestCharacter,
+  enemyId: number,
+): Promise<void> {
+  for (let hit = 0; hit < SWINGS_PER_KILL; hit++) {
+    await callReducer(char.token, 'damage_enemy', {
+      handSlot: -1,
+      enemyIds: [enemyId],
+    });
+    const [row] = await sqlRows(
+      char.token,
+      `SELECT alive FROM enemy WHERE enemy_id = ${enemyId}`,
+    );
+    if (!row || !row.alive) return;
+  }
+  throw new Error('swingEnemyToDeath: enemy survived the whole swing budget');
+}
+
+verifies(
+  [
+    SwTraceables.SW_071_DAMAGE_DEALT_TO_AN_ENEMY_ACCUMULATES_THREAT_SCALED_BY_THE_ATTACKERS_THREAT_MODIFIER,
+    SwTraceables.SW_073_AN_ENEMYS_THREAT_ROWS_ARE_CLEARED_WHEN_IT_DIES_AND_WHEN_IT_RESETS,
+  ],
+  () => {
+    describe('the threat ledger follows an enemy from its first hit to its death', () => {
+      it('records the cast damage on the enemy, and the kill takes the row with it', async () => {
+        const char = await createTestCharacter('ThreatSpirit');
+        const enemyId = await spawnEnemyAt(char);
+        const hpBefore = await enemyHp(char, enemyId);
+
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 0,
+          enemyIds: [enemyId],
+        });
+
+        const hpAfter = await enemyHp(char, enemyId);
+        const dealt = hpBefore - hpAfter;
+        expect(dealt, 'the cast must actually have connected').toBeGreaterThan(
+          0,
+        );
+
+        const rows = await sqlRows(
+          char.token,
+          `SELECT threat FROM enemy_threat WHERE enemy_id = ${enemyId}`,
+        );
+        expect(rows, 'one row for the one character who hit it').toHaveLength(
+          1,
+        );
+        // A fresh life wears no armor, so the effective threatModifier is the
+        // race base of 1.0 and the row holds exactly the damage dealt.
+        expect(rows[0].threat).toBeCloseTo(dealt, 3);
+
+        await swingEnemyToDeath(char, enemyId);
+
+        const afterDeath = await sqlRows(
+          char.token,
+          `SELECT threat FROM enemy_threat WHERE enemy_id = ${enemyId}`,
+        );
+        expect(afterDeath, 'the ledger dies with the enemy').toHaveLength(0);
+      }, 60_000);
     });
   },
 );
