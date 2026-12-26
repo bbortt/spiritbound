@@ -34,6 +34,8 @@ import {
 export interface EnemyAiTuning {
   aggroRangePx: number;
   attackRangePx: number;
+  /** Seconds between single-target swings; read by the tick, not by a decision. */
+  basicAttackSeconds: number;
   deaggroRangePx: number;
   chaseSpeedPxPerSec: number;
   resetSpeedPxPerSec: number;
@@ -127,6 +129,20 @@ export const decideChasing = realizes(
   },
 );
 
+/**
+ * Have `seconds` passed since `sinceUs`? Every timer in this file is this
+ * comparison — a telegraph completing, a cast coming off cooldown, a swing
+ * coming round — so it is written once rather than three times in whole
+ * microseconds.
+ */
+export function hasElapsed(
+  nowUs: bigint,
+  sinceUs: bigint,
+  seconds: number,
+): boolean {
+  return nowUs - sinceUs >= BigInt(Math.round(seconds * 1_000_000));
+}
+
 /** Has castDurationSeconds elapsed since castStartedAt (both in whole microseconds)? */
 export const hasCastElapsed = realizes(
   SwTraceables.SW_012_TELEGRAPHED_CAST_FIRES_ONCE_AFTER_ITS_DURATION_HITTING_EVERYONE_IN_RANGE,
@@ -135,9 +151,27 @@ export const hasCastElapsed = realizes(
     castStartedAtUs: bigint,
     castDurationSeconds: number,
   ): boolean {
-    const elapsedUs = nowUs - castStartedAtUs;
-    const durationUs = BigInt(Math.round(castDurationSeconds * 1_000_000));
-    return elapsedUs >= durationUs;
+    return hasElapsed(nowUs, castStartedAtUs, castDurationSeconds);
+  },
+);
+
+/**
+ * Whether an enemy in reach of its target should swing this tick.
+ *
+ * An unset clock reads as ready rather than as owing a cadence it never
+ * started. In practice an enemy's first act after arriving is the telegraph —
+ * `decideCooldown` reports `recast` on its own null clock — so this branch is
+ * what keeps a swing from being skipped afterwards, not a first-contact hit.
+ */
+export const decideBasicAttack = realizes(
+  SwTraceables.SW_070_AN_ENEMY_IN_REACH_SWINGS_AT_ITS_OWN_TARGET_ON_ITS_OWN_CADENCE,
+  function decideBasicAttack(
+    nowUs: bigint,
+    lastBasicAttackAtUs: bigint | null,
+    basicAttackSeconds: number,
+  ): boolean {
+    if (lastBasicAttackAtUs === null) return true;
+    return hasElapsed(nowUs, lastBasicAttackAtUs, basicAttackSeconds);
   },
 );
 
@@ -166,10 +200,14 @@ export const decideCooldown = realizes(
     ) {
       return { kind: 'reengage' };
     }
-    if (lastAttackAtUs === null) return { kind: 'wait' };
-    const elapsedUs = nowUs - lastAttackAtUs;
-    const cooldownUs = BigInt(Math.round(attackCooldownSeconds * 1_000_000));
-    return elapsedUs >= cooldownUs ? { kind: 'recast' } : { kind: 'wait' };
+    // Never attacked means the cast is ready, not that it waits: this is the
+    // state a chasing enemy now arrives in the moment it reaches its target,
+    // and the old `wait` would have left it standing there until something
+    // else stamped `lastAttackAt`.
+    if (lastAttackAtUs === null) return { kind: 'recast' };
+    return hasElapsed(nowUs, lastAttackAtUs, attackCooldownSeconds)
+      ? { kind: 'recast' }
+      : { kind: 'wait' };
   },
 );
 

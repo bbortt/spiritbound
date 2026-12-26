@@ -69,6 +69,7 @@ import {
   decideChasing,
   hasCastElapsed,
   decideCooldown,
+  decideBasicAttack,
   decideResetting,
   type AggroCandidate,
 } from './rules/enemyAi';
@@ -557,6 +558,14 @@ const enemy = realizes(
       attackRangePx: t.f32(),
       attackCooldownSeconds: t.f32(),
       lastAttackAt: t.option(t.timestamp()),
+      /**
+       * The swing's own clock, separate from lastAttackAt's: the two run at
+       * different cadences and an enemy swings while its cast is still cooling.
+       * Unset reads as ready rather than as owing a cadence never started; the
+       * first act after arriving is still the telegraph, because the cast's own
+       * null clock reports ready too.
+       */
+      lastBasicAttackAt: t.option(t.timestamp()),
       aggroState: TAggroState,
       targetCharacterId: t.option(t.u64()),
       lastSeenTargetAt: t.option(t.timestamp()),
@@ -1221,6 +1230,7 @@ function _seedZone1Enemies(ctx: any): void {
       attackRangePx: ENEMY_CAST_RADIUS_PX,
       attackCooldownSeconds: 3.0,
       lastAttackAt: undefined,
+      lastBasicAttackAt: undefined,
       aggroState: { tag: 'idle' },
       targetCharacterId: undefined,
       lastSeenTargetAt: undefined,
@@ -1933,6 +1943,7 @@ export const spawnEnemy = db.reducer(
       attackRangePx: ENEMY_CAST_RADIUS_PX,
       attackCooldownSeconds: 3.0,
       lastAttackAt: undefined,
+      lastBasicAttackAt: undefined,
       aggroState: { tag: 'idle' },
       targetCharacterId: undefined,
       lastSeenTargetAt: undefined,
@@ -2423,6 +2434,39 @@ function _aggroCandidates(ctx: any, zoneId: number): AggroCandidate[] {
     }));
 }
 
+/**
+ * Swing at the one character this enemy is holding: `damagePerHit` to
+ * `targetCharacterId` and nobody else.
+ *
+ * Single-target by construction rather than by a radius that happens to contain
+ * one person — it resolves against the target row, so a second character on the
+ * same tile takes nothing. No geometry, no telegraph and no miss: an enemy that
+ * could miss would make holding its attention a dice roll rather than a
+ * position.
+ *
+ * Returns whether it landed, so the caller only stamps the swing clock when
+ * there was something to swing at.
+ */
+const _fireBasicAttack = realizes(
+  SwTraceables.SW_070_AN_ENEMY_IN_REACH_SWINGS_AT_ITS_OWN_TARGET_ON_ITS_OWN_CADENCE,
+  function _fireBasicAttack(ctx: any, e: any): boolean {
+    if (e.targetCharacterId === undefined) return false;
+    const target = ctx.db.character.characterId.find(e.targetCharacterId);
+    if (!target || !target.alive || target.zoneId !== e.zoneId) return false;
+
+    // Same reasoning as the cast below: enemies carry no gear, so attackerLevel
+    // 0 skips level scaling while the defender's real stats still mitigate.
+    _resolveAndApplyDamage(ctx, target, {
+      cardBasePower: e.damagePerHit,
+      cardSchool: 'physical',
+      cardBaseShape: e.castShape.tag,
+      attackerStats: EMPTY_STAT_BLOCK,
+      attackerLevel: 0,
+    });
+    return true;
+  },
+);
+
 /** Fire the telegraphed AoE: damage every alive character still within attackRangePx. */
 const _fireCast = realizes(
   SwTraceables.SW_012_TELEGRAPHED_CAST_FIRES_ONCE_AFTER_ITS_DURATION_HITTING_EVERYONE_IN_RANGE,
@@ -2503,10 +2547,14 @@ export const enemyTick = realizes(
               lastSeenTargetAt: ctx.timestamp,
             });
           } else if (decision.kind === 'inAttackRange') {
+            // Arrival goes to `cooldown`, not straight to `casting`: that state
+            // owns the cast timer and now also owns the swing, so a mob that
+            // reaches its target starts hitting it either way. Entering
+            // `casting` here consulted no timer, which is how stepping out of
+            // the telegraph and back used to refund the cast's cooldown.
             ctx.db.enemy.enemyId.update({
               ...e,
-              aggroState: { tag: 'casting' },
-              castStartedAt: ctx.timestamp,
+              aggroState: { tag: 'cooldown' },
             });
           } else {
             ctx.db.enemy.enemyId.update({
@@ -2568,8 +2616,30 @@ export const enemyTick = realizes(
               aggroState: { tag: 'casting' },
               castStartedAt: ctx.timestamp,
             });
+          } else if (
+            decideBasicAttack(
+              ctx.timestamp.microsSinceUnixEpoch,
+              e.lastBasicAttackAt !== undefined
+                ? e.lastBasicAttackAt.microsSinceUnixEpoch
+                : null,
+              CONFIG.enemies.basicAttackSeconds,
+            )
+          ) {
+            // 'wait' — the cast is still cooling, which is exactly when the
+            // swing happens. Stamped only if it landed, so a vanished target
+            // does not consume the cadence.
+            if (_fireBasicAttack(ctx, e)) {
+              // Re-read: the swing can have killed the target, and _handleDeath
+              // rewrites rows this update would otherwise clobber with a stale
+              // copy.
+              const fresh = ctx.db.enemy.enemyId.find(e.enemyId);
+              if (fresh)
+                ctx.db.enemy.enemyId.update({
+                  ...fresh,
+                  lastBasicAttackAt: ctx.timestamp,
+                });
+            }
           }
-          // 'wait' — still in range, cooldown not elapsed yet: no change this tick.
         } else if (state === 'resetting') {
           const decision = decideResetting(
             e.posX,
@@ -2630,6 +2700,7 @@ export const respawnEnemy = db.reducer(
       posX: e.spawnX,
       posY: e.spawnY,
       lastAttackAt: undefined,
+      lastBasicAttackAt: undefined,
       aggroState: { tag: 'idle' },
       targetCharacterId: undefined,
       lastSeenTargetAt: undefined,
