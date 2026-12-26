@@ -50,6 +50,9 @@ export const CardDefinition = __t.object('CardDefinition', {
   get passiveKind() {
     return PassiveKind;
   },
+  get effectKind() {
+    return EffectKind;
+  },
   get scalingSchool() {
     return DamageSchool;
   },
@@ -124,6 +127,13 @@ export const DamageSchool = __t.enum('DamageSchool', {
   Magical: __t.unit(),
 });
 export type DamageSchool = __Infer<typeof DamageSchool>;
+
+// The tagged union or sum type for the algebraic type `EffectKind`.
+export const EffectKind = __t.enum('EffectKind', {
+  Damage: __t.unit(),
+  Taunt: __t.unit(),
+});
+export type EffectKind = __Infer<typeof EffectKind>;
 
 export const Enemy = __t.object('Enemy', {
   enemyId: __t.u64(),

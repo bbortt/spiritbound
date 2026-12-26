@@ -13,6 +13,7 @@ import {
   Rarity,
   CardType,
   PassiveKind,
+  EffectKind,
   DamageSchool,
   ShapeType,
 } from './types';
@@ -29,6 +30,9 @@ export default __t.row({
   },
   get passiveKind() {
     return PassiveKind.name('passive_kind');
+  },
+  get effectKind() {
+    return EffectKind.name('effect_kind');
   },
   get scalingSchool() {
     return DamageSchool.name('scaling_school');
