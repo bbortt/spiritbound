@@ -2,6 +2,23 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 /**
+ * RUN THIS SUITE AGAINST A FRESHLY PUBLISHED DATABASE.
+ * The suite is not idempotent across runs against the same database: each run
+ * leaves live enemies behind (a full run ends with tens of them alive in zone
+ * 1), and on a second run against that database those strays attack the new
+ * test characters and fail assertions in *other* test files.
+ * Observed: `basicAttack.integration.test.ts`'s "hits the character it is
+ * holding and not the one beside them" failed with the bystander taking more
+ * damage than the held target, purely because leftover enemies were hitting the
+ * bystander — and the same suite passed completely on a freshly published
+ * database.
+ * So a failure in a test file you did not touch is the first symptom of enemy
+ * accumulation, not a regression in your own change: re-publish and re-run
+ * before believing it.
+ * Making the suite clean up after itself is deliberately out of scope here.
+ */
+
+/**
  * spacetimedb/integration/helpers.ts — test-setup helpers shared by the
  * integration suite. Each helper is a black-box sequence of real reducer
  * calls + SQL reads against a live instance, the same as any other client.
