@@ -11,9 +11,12 @@ import {
   decideCooldown,
   decideBasicAttack,
   decideResetting,
+  pickThreatTarget,
+  RETARGET_THREAT_BAND,
   RESET_HP_PER_TICK,
   type AggroCandidate,
   type EnemyAiTuning,
+  type ThreatRow,
 } from './enemyAi';
 import { loadConfig } from '../../../content/configLoader';
 import {
@@ -305,6 +308,88 @@ verifies(
       it('never heals past maxHp', () => {
         const decision = decideResetting(100, 0, 0, 0, 100, 100, [], TUNING);
         expect(decision.currentHp).toBeLessThanOrEqual(100);
+      });
+    });
+  },
+);
+
+function threat(characterId: bigint, amount: number): ThreatRow {
+  return { characterId, threat: amount };
+}
+
+verifies(
+  SwTraceables.SW_072_AN_ENGAGED_ENEMY_SWITCHES_TARGET_ONLY_WHEN_A_CHALLENGER_BEATS_THE_HELD_TARGETS_THREAT_BY_TEN_PERCENT,
+  () => {
+    describe('pickThreatTarget', () => {
+      it('ships the band at ten percent over the held target', () => {
+        expect(RETARGET_THREAT_BAND).toBe(1.1);
+      });
+
+      it('returns null when the enemy has no threat rows at all', () => {
+        expect(pickThreatTarget([], 1n)).toBeNull();
+        expect(pickThreatTarget([], undefined)).toBeNull();
+      });
+
+      it('keeps the held target while the challenger is below the band', () => {
+        expect(
+          pickThreatTarget([threat(1n, 100), threat(2n, 105)], 1n),
+        ).toBeNull();
+      });
+
+      it('does not switch at exactly the band', () => {
+        expect(
+          pickThreatTarget([threat(1n, 100), threat(2n, 110)], 1n),
+        ).toBeNull();
+      });
+
+      it('switches once the challenger is past the band', () => {
+        expect(pickThreatTarget([threat(1n, 100), threat(2n, 111)], 1n)).toBe(
+          2n,
+        );
+      });
+
+      it('takes the enemy from a held target that has no threat row', () => {
+        // No row reads as zero threat, so the first damage to land wins —
+        // including a hit too small to survive a band measured against a
+        // real number rather than against zero.
+        expect(pickThreatTarget([threat(1n, 0.5)], 9n)).toBe(1n);
+        expect(pickThreatTarget([threat(1n, 0)], 9n)).toBeNull();
+      });
+
+      it('picks the highest threat whatever order the rows arrive in', () => {
+        expect(pickThreatTarget([threat(1n, 10), threat(2n, 500)], 1n)).toBe(
+          2n,
+        );
+        expect(pickThreatTarget([threat(2n, 500), threat(1n, 10)], 1n)).toBe(
+          2n,
+        );
+      });
+
+      it('breaks a tie at the top by input order', () => {
+        const rows = [threat(2n, 300), threat(3n, 300), threat(1n, 10)];
+        expect(pickThreatTarget(rows, 1n)).toBe(2n);
+      });
+
+      it('never moves on a tie that includes the held target', () => {
+        expect(
+          pickThreatTarget([threat(1n, 300), threat(2n, 300)], 1n),
+        ).toBeNull();
+        expect(
+          pickThreatTarget([threat(2n, 300), threat(1n, 300)], 1n),
+        ).toBeNull();
+      });
+
+      it('keeps the held target when it holds the highest threat itself', () => {
+        expect(
+          pickThreatTarget([threat(2n, 100), threat(1n, 900)], 1n),
+        ).toBeNull();
+      });
+
+      it('measures the band against the held target, not against zero', () => {
+        expect(pickThreatTarget([threat(2n, 50)], 1n)).toBe(2n);
+        expect(
+          pickThreatTarget([threat(1n, 49), threat(2n, 50)], 1n),
+        ).toBeNull();
       });
     });
   },

@@ -9,6 +9,11 @@ import {
   type ItemDef,
 } from './validateEquipment';
 import { verifies, ConTraceables } from '../src/clew/traceables/clew';
+import {
+  computeRaceBase,
+  computeEffectiveStats,
+} from '../spacetimedb/src/rules/stats';
+import { EMPTY_STAT_BLOCK } from '../spacetimedb/src/types';
 
 const items = loadEquipment();
 
@@ -213,6 +218,44 @@ describe('equipment — intro-tier coverage (levels 1-10)', () => {
         `no item unlocks at level ${level}; progression stalls there`,
       ).toBeGreaterThan(0);
     }
+  });
+});
+
+describe('equipment — threat weighting by armor material', () => {
+  // Five armor slots exist, so these deltas are what decide whether a full
+  // set of a material draws attention or shrugs it off.
+  const DELTA: Record<'cloth' | 'chain' | 'plate', number | undefined> = {
+    cloth: -0.04,
+    chain: undefined,
+    plate: 0.06,
+  };
+
+  it('declares exactly its material\u2019s threat delta, and chain declares none', () => {
+    const armored = items.filter(
+      (i): i is ItemDef & { armorWeight: 'cloth' | 'chain' | 'plate' } =>
+        i.armorWeight !== null,
+    );
+    expect(armored.length).toBeGreaterThan(0);
+    for (const item of armored) {
+      expect(
+        item.stats.threatModifier,
+        `${item.slug} (${item.armorWeight})`,
+      ).toBe(DELTA[item.armorWeight]);
+    }
+  });
+
+  it('lands a full set of each material at 0.80 / 1.00 / 1.30', () => {
+    const fullSet = (delta: number) =>
+      computeEffectiveStats(
+        computeRaceBase(0),
+        Array.from({ length: 5 }, () => ({
+          statModifiers: { ...EMPTY_STAT_BLOCK, threatModifier: delta },
+        })),
+      ).threatModifier;
+
+    expect(fullSet(-0.04)).toBeCloseTo(0.8, 6);
+    expect(fullSet(0)).toBeCloseTo(1.0, 6);
+    expect(fullSet(0.06)).toBeCloseTo(1.3, 6);
   });
 });
 

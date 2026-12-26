@@ -127,21 +127,25 @@ export const RETARGET_THREAT_BAND = 1.1;
  * current target never moves the enemy — the band is what makes the answer
  * stable across ticks.
  */
-export function pickThreatTarget(
-  threatRows: readonly ThreatRow[],
-  currentTargetId: bigint | undefined,
-): bigint | null {
-  if (threatRows.length === 0) return null;
+export const pickThreatTarget = realizes(
+  SwTraceables.SW_072_AN_ENGAGED_ENEMY_SWITCHES_TARGET_ONLY_WHEN_A_CHALLENGER_BEATS_THE_HELD_TARGETS_THREAT_BY_TEN_PERCENT,
+  function pickThreatTarget(
+    threatRows: readonly ThreatRow[],
+    currentTargetId: bigint | undefined,
+  ): bigint | null {
+    if (threatRows.length === 0) return null;
 
-  let best = threatRows[0];
-  for (const row of threatRows) if (row.threat > best.threat) best = row;
+    let best = threatRows[0];
+    for (const row of threatRows) if (row.threat > best.threat) best = row;
 
-  const currentThreat =
-    threatRows.find((row) => row.characterId === currentTargetId)?.threat ?? 0;
-  return best.threat > currentThreat * RETARGET_THREAT_BAND
-    ? best.characterId
-    : null;
-}
+    const currentThreat =
+      threatRows.find((row) => row.characterId === currentTargetId)?.threat ??
+      0;
+    return best.threat > currentThreat * RETARGET_THREAT_BAND
+      ? best.characterId
+      : null;
+  },
+);
 
 export type ChasingDecision =
   | { kind: 'targetLost' }
