@@ -13,6 +13,7 @@ import {
   decideResetting,
   pickThreatTarget,
   eligibleThreatChallengers,
+  isWithinThreatReach,
   RETARGET_THREAT_BAND,
   RESET_HP_PER_TICK,
   type AggroCandidate,
@@ -481,6 +482,45 @@ verifies(
             (c) => c.characterId,
           ),
         ).toEqual([2n, 3n]);
+      });
+    });
+
+    describe('isWithinThreatReach', () => {
+      it('admits a living character in the zone and inside the range', () => {
+        const held = threatChallenger(1n, DEAGGRO_RANGE / 2, 0);
+        expect(isWithinThreatReach(held, STANCE, TUNING)).toBe(true);
+      });
+
+      it('admits a character standing exactly at deaggroRangePx', () => {
+        const held = threatChallenger(1n, DEAGGRO_RANGE, 0);
+        expect(isWithinThreatReach(held, STANCE, TUNING)).toBe(true);
+      });
+
+      it('rejects a held target kited one pixel past deaggroRangePx', () => {
+        const kited = threatChallenger(1n, DEAGGRO_RANGE + 1, 0);
+        expect(isWithinThreatReach(kited, STANCE, TUNING)).toBe(false);
+      });
+
+      it('rejects a held target that has left the enemy’s zone', () => {
+        const elsewhere = threatChallenger(1n, 10, 0, { zoneId: 2 });
+        expect(isWithinThreatReach(elsewhere, STANCE, TUNING)).toBe(false);
+      });
+
+      it('rejects a held target that is no longer alive', () => {
+        const dead = threatChallenger(1n, 10, 0, { alive: false });
+        expect(isWithinThreatReach(dead, STANCE, TUNING)).toBe(false);
+      });
+
+      it('agrees with the filter it backs, challenger by challenger', () => {
+        const candidates = [
+          threatChallenger(1n, 10, 0),
+          threatChallenger(2n, DEAGGRO_RANGE + 1, 0),
+          threatChallenger(3n, 10, 0, { zoneId: 2 }),
+          threatChallenger(4n, 10, 0, { alive: false }),
+        ];
+        expect(
+          candidates.filter((c) => isWithinThreatReach(c, STANCE, TUNING)),
+        ).toEqual(eligibleThreatChallengers(candidates, STANCE, TUNING));
       });
     });
   },

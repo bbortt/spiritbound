@@ -188,12 +188,33 @@ export const eligibleThreatChallengers = realizes(
     enemy: EnemyStance,
     tuning: EnemyAiTuning,
   ): ThreatChallenger[] {
-    const reachSq = tuning.deaggroRangePx * tuning.deaggroRangePx;
-    return challengers.filter(
-      (c) =>
-        c.alive &&
-        c.zoneId === enemy.zoneId &&
-        distSq(enemy.posX, enemy.posY, c.posX, c.posY) <= reachSq,
+    return challengers.filter((c) => isWithinThreatReach(c, enemy, tuning));
+  },
+);
+
+/**
+ * Whether one character is close enough, and present enough, to take part in
+ * this enemy's fight at all: alive, in the enemy's zone, inside
+ * `deaggroRangePx`.
+ *
+ * The held target is measured by this same rule before any challenger is
+ * considered. A held target that has been kited out of reach still holds its
+ * threat, and judging it eligible-or-not here is what stops that threat from
+ * being read as zero — which would hand the enemy to whoever is nearest
+ * instead of letting the deaggro that should follow actually happen.
+ */
+export const isWithinThreatReach = realizes(
+  SwTraceables.SW_072_AN_ENGAGED_ENEMY_SWITCHES_TARGET_ONLY_WHEN_A_CHALLENGER_BEATS_THE_HELD_TARGETS_THREAT_BY_TEN_PERCENT,
+  function isWithinThreatReach(
+    who: { posX: number; posY: number; zoneId: number; alive: boolean },
+    enemy: EnemyStance,
+    tuning: EnemyAiTuning,
+  ): boolean {
+    return (
+      who.alive &&
+      who.zoneId === enemy.zoneId &&
+      distSq(enemy.posX, enemy.posY, who.posX, who.posY) <=
+        tuning.deaggroRangePx * tuning.deaggroRangePx
     );
   },
 );
