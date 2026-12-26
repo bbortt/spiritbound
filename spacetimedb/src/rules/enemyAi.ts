@@ -100,6 +100,49 @@ export const findClosestInRange = realizes(
   },
 );
 
+/** One row of an enemy's threat ledger, as the re-target decision reads it. */
+export interface ThreatRow {
+  characterId: bigint;
+  threat: number;
+}
+
+/**
+ * How far ahead of the current target a challenger must be to take the
+ * enemy over. The band is the whole point: an enemy re-reads this every
+ * 500 ms, and a challenger that only draws level with the held target would
+ * swap places with it on every tick — both of them fighting nobody in
+ * particular. Above the band the switch is decisive; inside it the held
+ * target keeps the enemy.
+ */
+export const RETARGET_THREAT_BAND = 1.1;
+
+/**
+ * The character an enemy already fighting should switch to, or null to keep
+ * who it has.
+ *
+ * Highest threat wins, but only past RETARGET_THREAT_BAND times the current
+ * target's own threat; a current target with no row at all counts as zero, so
+ * the first character to land damage on a proximity-acquired target takes it.
+ * Ties resolve to the first row in input order, and a tie involving the
+ * current target never moves the enemy — the band is what makes the answer
+ * stable across ticks.
+ */
+export function pickThreatTarget(
+  threatRows: readonly ThreatRow[],
+  currentTargetId: bigint | undefined,
+): bigint | null {
+  if (threatRows.length === 0) return null;
+
+  let best = threatRows[0];
+  for (const row of threatRows) if (row.threat > best.threat) best = row;
+
+  const currentThreat =
+    threatRows.find((row) => row.characterId === currentTargetId)?.threat ?? 0;
+  return best.threat > currentThreat * RETARGET_THREAT_BAND
+    ? best.characterId
+    : null;
+}
+
 export type ChasingDecision =
   | { kind: 'targetLost' }
   | { kind: 'deaggro' }
