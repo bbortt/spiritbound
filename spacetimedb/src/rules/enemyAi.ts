@@ -126,6 +126,7 @@ export const RETARGET_THREAT_BAND = 1.1;
  * Ties resolve to the first row in input order, and a tie involving the
  * current target never moves the enemy — the band is what makes the answer
  * stable across ticks.
+ *
  */
 export const pickThreatTarget = realizes(
   SwTraceables.SW_072_AN_ENGAGED_ENEMY_SWITCHES_TARGET_ONLY_WHEN_A_CHALLENGER_BEATS_THE_HELD_TARGETS_THREAT_BY_TEN_PERCENT,
@@ -144,6 +145,49 @@ export const pickThreatTarget = realizes(
     return best.threat > currentThreat * RETARGET_THREAT_BAND
       ? best.characterId
       : null;
+  },
+);
+
+/** One threat row plus what is known about who is holding it. */
+export interface ThreatChallenger extends ThreatRow {
+  posX: number;
+  posY: number;
+  zoneId: number;
+  alive: boolean;
+}
+
+/** Where the enemy doing the offering stands: position and zone together. */
+export interface EnemyStance {
+  posX: number;
+  posY: number;
+  zoneId: number;
+}
+
+/**
+ * The subset of challengers that may be offered the enemy: alive, in the
+ * enemy's own zone, and within deaggroRangePx of it.
+ *
+ * The range is the same one `decideChasing` deaggros on, and that is the
+ * point. A challenger outside it could take the target and then lose the
+ * enemy to that same tick's deaggro check — the enemy would clear its
+ * ledger and walk home healing while a character in reach went unfought.
+ * Filtering here keeps the decision a comparison over rows that are all
+ * reachable, instead of letting the caller's own state machine undo it.
+ */
+export const eligibleThreatChallengers = realizes(
+  SwTraceables.SW_072_AN_ENGAGED_ENEMY_SWITCHES_TARGET_ONLY_WHEN_A_CHALLENGER_BEATS_THE_HELD_TARGETS_THREAT_BY_TEN_PERCENT,
+  function eligibleThreatChallengers(
+    challengers: readonly ThreatChallenger[],
+    enemy: EnemyStance,
+    tuning: EnemyAiTuning,
+  ): ThreatChallenger[] {
+    const reachSq = tuning.deaggroRangePx * tuning.deaggroRangePx;
+    return challengers.filter(
+      (c) =>
+        c.alive &&
+        c.zoneId === enemy.zoneId &&
+        distSq(enemy.posX, enemy.posY, c.posX, c.posY) <= reachSq,
+    );
   },
 );
 

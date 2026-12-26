@@ -12,10 +12,13 @@ import {
   decideBasicAttack,
   decideResetting,
   pickThreatTarget,
+  eligibleThreatChallengers,
   RETARGET_THREAT_BAND,
   RESET_HP_PER_TICK,
   type AggroCandidate,
   type EnemyAiTuning,
+  type EnemyStance,
+  type ThreatChallenger,
   type ThreatRow,
 } from './enemyAi';
 import { loadConfig } from '../../../content/configLoader';
@@ -390,6 +393,76 @@ verifies(
         expect(
           pickThreatTarget([threat(1n, 49), threat(2n, 50)], 1n),
         ).toBeNull();
+      });
+    });
+  },
+);
+
+/** A challenger row with a position, ready to be tested against a stance. */
+function threatChallenger(
+  characterId: bigint,
+  posX: number,
+  posY: number,
+  overrides: Partial<ThreatChallenger> = {},
+): ThreatChallenger {
+  return {
+    characterId,
+    threat: 100,
+    posX,
+    posY,
+    zoneId: 1,
+    alive: true,
+    ...overrides,
+  };
+}
+
+const STANCE: EnemyStance = { posX: 0, posY: 0, zoneId: 1 };
+
+verifies(
+  SwTraceables.SW_072_AN_ENGAGED_ENEMY_SWITCHES_TARGET_ONLY_WHEN_A_CHALLENGER_BEATS_THE_HELD_TARGETS_THREAT_BY_TEN_PERCENT,
+  () => {
+    describe('eligibleThreatChallengers', () => {
+      it('keeps a challenger that is alive, in the enemy’s zone and in reach', () => {
+        const eligible = threatChallenger(1n, DEAGGRO_RANGE / 2, 0);
+        expect(eligibleThreatChallengers([eligible], STANCE, TUNING)).toEqual([
+          eligible,
+        ]);
+      });
+
+      it('drops a challenger that is no longer alive', () => {
+        const dead = threatChallenger(1n, 10, 0, { alive: false });
+        expect(eligibleThreatChallengers([dead], STANCE, TUNING)).toEqual([]);
+      });
+
+      it('drops a challenger standing in another zone', () => {
+        const elsewhere = threatChallenger(1n, 10, 0, { zoneId: 2 });
+        expect(eligibleThreatChallengers([elsewhere], STANCE, TUNING)).toEqual(
+          [],
+        );
+      });
+
+      it('drops a challenger standing beyond deaggroRangePx', () => {
+        const outOfReach = threatChallenger(1n, DEAGGRO_RANGE + 1, 0);
+        expect(eligibleThreatChallengers([outOfReach], STANCE, TUNING)).toEqual(
+          [],
+        );
+      });
+
+      it('keeps a challenger standing exactly at deaggroRangePx', () => {
+        const atReach = threatChallenger(1n, DEAGGRO_RANGE, 0);
+        expect(eligibleThreatChallengers([atReach], STANCE, TUNING)).toEqual([
+          atReach,
+        ]);
+      });
+
+      it('keeps input order, which is what breaks a tie', () => {
+        const first = threatChallenger(2n, 5, 0);
+        const second = threatChallenger(3n, 6, 0);
+        expect(
+          eligibleThreatChallengers([first, second], STANCE, TUNING).map(
+            (c) => c.characterId,
+          ),
+        ).toEqual([2n, 3n]);
       });
     });
   },

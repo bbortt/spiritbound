@@ -72,7 +72,9 @@ import {
   decideBasicAttack,
   decideResetting,
   pickThreatTarget,
+  eligibleThreatChallengers,
   type AggroCandidate,
+  type ThreatChallenger,
 } from './rules/enemyAi';
 import {
   realizes,
@@ -2526,6 +2528,11 @@ const _clearThreat = realizes(
  * damage number would silently change what a dead target costs. Acquisition
  * is untouched for the same reason — this runs in the combat states only,
  * and the closest-character-in-range rule still owns how a fight starts.
+ *
+ * A challenger is only offered if it is alive, in the enemy's own zone and
+ * within deaggroRangePx of it: a character the enemy cannot reach could win
+ * the target and then lose it to that same tick's deaggro, walking home
+ * healing while the character actually in reach went unfought.
  */
 const _retargetOnThreat = concerns(
   ConTraceables.CON_047_ACQUISITION_STAYS_PROXIMITY_BASED_BECAUSE_THREAT_RETARGETS_A_FIGHT_AND_NEVER_STARTS_ONE,
@@ -2535,14 +2542,26 @@ const _retargetOnThreat = concerns(
     const held = ctx.db.character.characterId.find(current);
     if (!held || !held.alive) return e;
 
-    // Only living challengers are offered; a threat row whose character is
-    // gone is a record of past damage, not a candidate.
-    const rows = _threatRows(ctx, e.enemyId).filter((row) => {
+    // Every row is offered together with what its holder is now — position,
+    // zone and liveness — so eligibility is a pure decision over rows. A row
+    // whose character is gone is a record of past damage, not a candidate.
+    const rows: ThreatChallenger[] = [];
+    for (const row of _threatRows(ctx, e.enemyId)) {
       const challenger = ctx.db.character.characterId.find(row.characterId);
-      return challenger !== undefined && challenger.alive;
-    });
+      if (!challenger) continue;
+      rows.push({
+        ...row,
+        posX: challenger.posX,
+        posY: challenger.posY,
+        zoneId: challenger.zoneId,
+        alive: challenger.alive,
+      });
+    }
 
-    const next = pickThreatTarget(rows, current);
+    const next = pickThreatTarget(
+      eligibleThreatChallengers(rows, e, CONFIG.enemies),
+      current,
+    );
     if (next === null || next === current) return e;
     const updated = { ...e, targetCharacterId: next };
     ctx.db.enemy.enemyId.update(updated);
