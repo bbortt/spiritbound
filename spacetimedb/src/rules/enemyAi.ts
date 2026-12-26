@@ -127,6 +127,11 @@ export const RETARGET_THREAT_BAND = 1.1;
  * current target never moves the enemy — the band is what makes the answer
  * stable across ticks.
  *
+ * The held target's threat is clamped at zero before the band is applied.
+ * An item's threatModifier can push a ledger below zero, and a negative
+ * multiplied by the band is *smaller* — the comparison would then run
+ * backwards and a challenger sitting at zero would take the enemy off a
+ * target that is merely in the red.
  */
 export const pickThreatTarget = realizes(
   SwTraceables.SW_072_AN_ENGAGED_ENEMY_SWITCHES_TARGET_ONLY_WHEN_A_CHALLENGER_BEATS_THE_HELD_TARGETS_THREAT_BY_TEN_PERCENT,
@@ -139,9 +144,11 @@ export const pickThreatTarget = realizes(
     let best = threatRows[0];
     for (const row of threatRows) if (row.threat > best.threat) best = row;
 
-    const currentThreat =
+    const currentThreat = Math.max(
+      0,
       threatRows.find((row) => row.characterId === currentTargetId)?.threat ??
-      0;
+        0,
+    );
     return best.threat > currentThreat * RETARGET_THREAT_BAND
       ? best.characterId
       : null;
