@@ -13,7 +13,11 @@
  * stanzas on one image, and a null plate is a black card between them.
  */
 
-import { realizes, ArchTraceables } from '../../src/clew/traceables/clew';
+import {
+  realizes,
+  ArchTraceables,
+  SwTraceables,
+} from '../../src/clew/traceables/clew';
 
 /** Extreme wide, wide, medium, close-up — the sequence zooms in as it goes. */
 export type Shot = 'XW' | 'W' | 'M' | 'CU';
@@ -426,5 +430,8 @@ const BEATS: readonly Beat[] = [
 
 export const PROLOGUE_BEATS = realizes(
   ArchTraceables.ARCH_014_THE_VERSE_LIVES_IN_THE_DOCUMENT_AND_THE_MANIFEST_IS_TESTED_AGAINST_IT,
-  BEATS,
+  realizes(
+    SwTraceables.SW_076_THE_PROLOGUE_TEACHES_THE_CONTROLS_BEFORE_A_CHARACTERS_FIRST_LIFE,
+    BEATS,
+  ),
 );

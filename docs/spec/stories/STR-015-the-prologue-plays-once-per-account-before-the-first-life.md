@@ -104,6 +104,7 @@ the suite instead of silently shipping a stale recitation.
 - [CON-036](../specs/CON-036-the-prologue-flag-is-account-scoped-server-held-and-flips-at-most-once.md)
 - [SW-054](../specs/SW-054-the-first-life-is-withheld-until-the-prologue-ends-but-the-death-return-is-not.md)
 - [ARCH-014](../specs/ARCH-014-the-verse-lives-in-the-document-and-the-manifest-is-tested-against-it.md)
+- [SW-076](../specs/SW-076-the-prologue-teaches-the-controls-before-a-characters-first-life.md)
 
 **Related**
 

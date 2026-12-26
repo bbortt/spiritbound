@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
-import { realizes, SwTraceables } from '../../src/clew/traceables/clew';
+import {
+  concerns,
+  realizes,
+  SwTraceables,
+  ConTraceables,
+} from '../../src/clew/traceables/clew';
 import { CAST_SHAPE_OF, SHAPE_GEOMETRY, type CastShape } from './castGeometry';
 import type { CardType, ShapeType } from './generated/types';
 
@@ -59,36 +64,39 @@ export interface CardDefRow {
  */
 export const buildCastDescriptors = realizes(
   SwTraceables.SW_063_ONE_CAST_CONTROLLER_PER_ACTIVE_HAND_SLOT_BUILT_FROM_THE_EQUIPPED_ROWS,
-  function buildCastDescriptors(
-    characterId: bigint,
-    activeCap: number,
-    equipped: Iterable<EquippedRow>,
-    instanceDefId: (cardInstanceId: bigint) => number | undefined,
-    defs: (cardDefId: number) => CardDefRow | undefined,
-  ): CastDescriptor[] {
-    const out: CastDescriptor[] = [];
-    for (const row of equipped) {
-      if (row.characterId !== characterId || row.slotType.tag !== 'Active')
-        continue;
-      if (row.slotIndex >= activeCap || row.slotIndex >= SLOT_KEYS.length)
-        continue;
-      const defId = instanceDefId(row.cardInstanceId);
-      const def = defId === undefined ? undefined : defs(defId);
-      if (!def) continue;
-      const shape = CAST_SHAPE_OF[def.baseShape.tag];
-      const { range, halfAngle, color } = SHAPE_GEOMETRY[shape];
-      out.push({
-        slotIndex: row.slotIndex,
-        key: SLOT_KEYS[row.slotIndex],
-        name: def.name,
-        shape,
-        range,
-        halfAngle: halfAngle ?? Math.PI,
-        color,
-        cooldownMs: def.baseCooldown * 1000,
-        mpCost: def.mpCost,
-      });
-    }
-    return out.sort((a, b) => a.slotIndex - b.slotIndex);
-  },
+  concerns(
+    ConTraceables.CON_050_CLIENT_CODE_COMPARES_ENUM_TAGS_IN_THE_CAPITALISATION_THE_GENERATED_BINDINGS_DELIVER,
+    function buildCastDescriptors(
+      characterId: bigint,
+      activeCap: number,
+      equipped: Iterable<EquippedRow>,
+      instanceDefId: (cardInstanceId: bigint) => number | undefined,
+      defs: (cardDefId: number) => CardDefRow | undefined,
+    ): CastDescriptor[] {
+      const out: CastDescriptor[] = [];
+      for (const row of equipped) {
+        if (row.characterId !== characterId || row.slotType.tag !== 'Active')
+          continue;
+        if (row.slotIndex >= activeCap || row.slotIndex >= SLOT_KEYS.length)
+          continue;
+        const defId = instanceDefId(row.cardInstanceId);
+        const def = defId === undefined ? undefined : defs(defId);
+        if (!def) continue;
+        const shape = CAST_SHAPE_OF[def.baseShape.tag];
+        const { range, halfAngle, color } = SHAPE_GEOMETRY[shape];
+        out.push({
+          slotIndex: row.slotIndex,
+          key: SLOT_KEYS[row.slotIndex],
+          name: def.name,
+          shape,
+          range,
+          halfAngle: halfAngle ?? Math.PI,
+          color,
+          cooldownMs: def.baseCooldown * 1000,
+          mpCost: def.mpCost,
+        });
+      }
+      return out.sort((a, b) => a.slotIndex - b.slotIndex);
+    },
+  ),
 );

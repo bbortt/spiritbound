@@ -158,3 +158,4 @@ is one comparison, and none of it is a new hit-test function.
 - [SW-028](../specs/SW-028-equip-card-enforces-level-gate-and-hand-slot-cap-replacing-only-the-exact-slot.md) — the equip-time gate whose cast-time counterpart is missing
 - [SW-008](../specs/SW-008-bare-weapon-swing-substitutes-weapon-stats-for-a-card.md) — the bare-swing path the new slot argument has to keep
 - [SW-027](../specs/SW-027-hand-slot-caps-grow-with-spirit-level-independently-for-active-and-passive.md) — the cap that decides how many keys bind
+- [CON-050](../specs/CON-050-client-code-compares-enum-tags-in-the-capitalisation-the-generated-bindings-deliver.md) — the binding-casing rule the cast mapping's own regression made a constraint
