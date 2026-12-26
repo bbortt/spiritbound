@@ -71,7 +71,11 @@ import {
   decideCooldown,
   decideBasicAttack,
   decideResetting,
+  pickThreatTarget,
+  eligibleThreatChallengers,
+  isWithinThreatReach,
   type AggroCandidate,
+  type ThreatChallenger,
 } from './rules/enemyAi';
 import {
   realizes,
@@ -155,6 +159,7 @@ const TStatBlock = t.object('StatBlock', {
   accuracy: t.i32(),
   magicAccuracy: t.i32(),
   healingBoost: t.f32(),
+  threatModifier: t.f32(),
   physicalDef: t.i32(),
   magicDef: t.i32(),
   evasion: t.f32(),
@@ -577,6 +582,40 @@ const enemy = realizes(
   ),
 );
 
+/**
+ * One row per (enemy, character) pair: how much damage that character has
+ * dealt to that enemy, scaled by the attacker's threatModifier. Written by
+ * damage resolution, read by enemyTick's re-target decision, and deleted
+ * wholesale when the enemy dies, resets, or acquires a target out of idle —
+ * threat does not decay inside a life, so the row set's only bound is the
+ * enemy's own lifespan.
+ */
+const enemyThreat = table(
+  {
+    name: 'enemy_threat',
+    // Public because the ledger is read off the wire twice: the integration
+    // suite asserts the exact figure a cast banked, and the threat meter this
+    // feature exists to feed has to show a group its own standing. Server
+    // reducers would not need it — privacy here would only hide the table from
+    // its own readers. It owes row-level security for the same reason
+    // item_instance and equipped_item do; see ARCHITECTURE.md.
+    public: true,
+    indexes: [
+      {
+        accessor: 'by_enemy',
+        algorithm: 'btree',
+        columns: ['enemyId'],
+      },
+    ],
+  },
+  {
+    threatId: t.u64().primaryKey().autoInc(),
+    enemyId: t.u64(),
+    characterId: t.u64(),
+    threat: t.f32(),
+  },
+);
+
 // Row schema for card-drop cleanup schedule
 const cardDropCleanupRow = t.row({
   scheduledId: t.u64().primaryKey().autoInc(),
@@ -647,6 +686,7 @@ const db = schema({
   cardDrop,
   itemDrop,
   enemy,
+  enemyThreat,
   enemyTickSchedule,
   enemyRespawnSchedule,
   cardDropCleanupSchedule,
@@ -690,6 +730,7 @@ const ZERO_STAT_MODIFIERS: StatBlock = {
   accuracy: 0,
   magicAccuracy: 0,
   healingBoost: 0,
+  threatModifier: 0,
   physicalDef: 0,
   magicDef: 0,
   evasion: 0,
@@ -2129,9 +2170,22 @@ function _resolveCastHit(
     randomRoll: ctx.random(),
   });
 
+  // Threat accrues from damage actually dealt, scaled by the attacker's own
+  // threatModifier — the number that decides who an enemy turns on is the one
+  // the fight produced, not a timer or a proximity check.
+  _addThreat(
+    ctx,
+    e.enemyId,
+    attacker.characterId,
+    result.damage * attackerStats.threatModifier,
+  );
+
   const newHp = e.currentHp - result.damage;
   if (newHp <= 0) {
     ctx.db.enemy.enemyId.update({ ...e, currentHp: 0, alive: false });
+    // The enemy is gone, and so is the ledger that only meant anything while
+    // there was an enemy left to re-target by.
+    _clearThreat(ctx, e.enemyId);
     // Schedule respawn, at the configured delay
     ctx.db.enemyRespawnSchedule.insert({
       scheduledId: 0n,
@@ -2422,6 +2476,113 @@ export const resourceRegen = concerns(
 // in ./rules/enemyAi.ts as pure functions — this reducer module only gathers
 // the candidates/target from ctx.db, calls into rules/, and writes the result.
 
+/** Every threat row held against one enemy, in table order. */
+function _threatRows(ctx: any, enemyId: bigint): any[] {
+  return [...ctx.db.enemyThreat.by_enemy.filter(enemyId)];
+}
+
+/**
+ * Add `amount` to one (enemy, character) pair's threat, inserting the row on
+ * first contact. Threat only ever grows within an enemy's life — nothing in
+ * the system decays it, which is what makes the accumulated number a durable
+ * record of who has been carrying the fight.
+ */
+const _addThreat = realizes(
+  SwTraceables.SW_071_DAMAGE_DEALT_TO_AN_ENEMY_ACCUMULATES_THREAT_SCALED_BY_THE_ATTACKERS_THREAT_MODIFIER,
+  concerns(
+    ConTraceables.CON_046_THREAT_ONLY_GROWS_WITHIN_AN_ENEMYS_LIFE_AND_NOTHING_EVER_DECAYS_IT,
+    function _addThreat(
+      ctx: any,
+      enemyId: bigint,
+      characterId: bigint,
+      amount: number,
+    ): void {
+      const existing = _threatRows(ctx, enemyId).find(
+        (row) => row.characterId === characterId,
+      );
+      if (existing) {
+        ctx.db.enemyThreat.threatId.update({
+          ...existing,
+          threat: existing.threat + amount,
+        });
+        return;
+      }
+      ctx.db.enemyThreat.insert({
+        threatId: 0n,
+        enemyId,
+        characterId,
+        threat: amount,
+      });
+    },
+  ),
+);
+
+/** Drop every threat row an enemy holds — on death, on reset, on a new fight. */
+const _clearThreat = realizes(
+  SwTraceables.SW_073_AN_ENEMYS_THREAT_ROWS_ARE_CLEARED_WHEN_IT_DIES_AND_WHEN_IT_RESETS,
+  function _clearThreat(ctx: any, enemyId: bigint): void {
+    for (const row of _threatRows(ctx, enemyId))
+      ctx.db.enemyThreat.threatId.delete(row.threatId);
+  },
+);
+
+/**
+ * Re-point an engaged enemy at whoever has earned it, and return the row to
+ * keep writing this tick.
+ *
+ * Only ever consulted while the enemy still holds a live target: a target
+ * that has died or vanished keeps precedence, because target loss is what
+ * sends an enemy back to reset and quieting that over with the next highest
+ * damage number would silently change what a dead target costs. Acquisition
+ * is untouched for the same reason — this runs in the combat states only,
+ * and the closest-character-in-range rule still owns how a fight starts.
+ *
+ * A challenger is only offered if it is alive, in the enemy's own zone and
+ * within deaggroRangePx of it: a character the enemy cannot reach could win
+ * the target and then lose it to that same tick's deaggro, walking home
+ * healing while the character actually in reach went unfought.
+ */
+const _retargetOnThreat = concerns(
+  ConTraceables.CON_047_ACQUISITION_STAYS_PROXIMITY_BASED_BECAUSE_THREAT_RETARGETS_A_FIGHT_AND_NEVER_STARTS_ONE,
+  function _retargetOnThreat(ctx: any, e: any): any {
+    const current = e.targetCharacterId;
+    if (current === undefined) return e;
+    const held = ctx.db.character.characterId.find(current);
+    if (!held || !held.alive) return e;
+    // A held target kited out of reach keeps the enemy until the state
+    // machine deaggros it. Re-targeting here would read its threat as zero,
+    // because it is filtered out of its own comparison, and hand the enemy to
+    // whichever bystander has landed a single hit — so kiting out of range
+    // would cost the kiter nothing and the enemy would never reset.
+    if (!isWithinThreatReach(held, e, CONFIG.enemies)) return e;
+
+    // Every row is offered together with what its holder is now — position,
+    // zone and liveness — so eligibility is a pure decision over rows. A row
+    // whose character is gone is a record of past damage, not a candidate.
+    const rows: ThreatChallenger[] = [];
+    for (const row of _threatRows(ctx, e.enemyId)) {
+      const challenger = ctx.db.character.characterId.find(row.characterId);
+      if (!challenger) continue;
+      rows.push({
+        ...row,
+        posX: challenger.posX,
+        posY: challenger.posY,
+        zoneId: challenger.zoneId,
+        alive: challenger.alive,
+      });
+    }
+
+    const next = pickThreatTarget(
+      eligibleThreatChallengers(rows, e, CONFIG.enemies),
+      current,
+    );
+    if (next === null || next === current) return e;
+    const updated = { ...e, targetCharacterId: next };
+    ctx.db.enemy.enemyId.update(updated);
+    return updated;
+  },
+);
+
 /** Every alive character in a zone, shaped as pure aggro candidates. */
 function _aggroCandidates(ctx: any, zoneId: number): AggroCandidate[] {
   return [...ctx.db.character.by_zone.filter(zoneId)]
@@ -2502,8 +2663,12 @@ export const enemyTick = realizes(
   concerns(
     SysTraceables.SYS_003_ENEMIES_AGGRO_CHASE_AND_ATTACK_UNDER_SERVER_AUTHORITY,
     db.reducer({ scheduleRow: enemyTickRow }, (ctx, _args: any) => {
-      for (const e of ctx.db.enemy) {
-        if (!e.alive) continue;
+      for (const seeded of ctx.db.enemy) {
+        if (!seeded.alive) continue;
+        // Re-bound whenever a branch re-targets, so every later
+        // `update({ ...e })` in the same tick carries the row it just wrote
+        // rather than clobbering it with the one it read.
+        let e = seeded;
 
         const state = e.aggroState.tag as
           'idle' | 'chasing' | 'casting' | 'cooldown' | 'resetting';
@@ -2516,6 +2681,11 @@ export const enemyTick = realizes(
             CONFIG.enemies,
           );
           if (target) {
+            // No clear here. The ledger was emptied when this enemy arrived
+            // home, so anything on it was banked by someone attacking it where
+            // it stands — including the opener who hit first and is about to
+            // be passed over by the proximity rule. Wiping it would discard
+            // exactly the damage that should win the fight back.
             ctx.db.enemy.enemyId.update({
               ...e,
               aggroState: { tag: 'chasing' },
@@ -2523,6 +2693,7 @@ export const enemyTick = realizes(
             });
           }
         } else if (state === 'chasing') {
+          e = _retargetOnThreat(ctx, e);
           const target =
             e.targetCharacterId !== undefined
               ? ctx.db.character.characterId.find(e.targetCharacterId)
@@ -2535,12 +2706,14 @@ export const enemyTick = realizes(
             CONFIG.enemies,
           );
           if (decision.kind === 'targetLost') {
+            _clearThreat(ctx, e.enemyId);
             ctx.db.enemy.enemyId.update({
               ...e,
               aggroState: { tag: 'resetting' },
               targetCharacterId: undefined,
             });
           } else if (decision.kind === 'deaggro') {
+            _clearThreat(ctx, e.enemyId);
             ctx.db.enemy.enemyId.update({
               ...e,
               aggroState: { tag: 'resetting' },
@@ -2564,6 +2737,7 @@ export const enemyTick = realizes(
             });
           }
         } else if (state === 'casting') {
+          e = _retargetOnThreat(ctx, e);
           // Check whether the cast duration has elapsed
           if (e.castStartedAt === undefined) continue;
           if (
@@ -2582,6 +2756,7 @@ export const enemyTick = realizes(
             });
           }
         } else if (state === 'cooldown') {
+          e = _retargetOnThreat(ctx, e);
           const target =
             e.targetCharacterId !== undefined
               ? ctx.db.character.characterId.find(e.targetCharacterId)
@@ -2599,6 +2774,7 @@ export const enemyTick = realizes(
             CONFIG.enemies,
           );
           if (decision.kind === 'targetLost') {
+            _clearThreat(ctx, e.enemyId);
             ctx.db.enemy.enemyId.update({
               ...e,
               aggroState: { tag: 'resetting' },
@@ -2652,6 +2828,9 @@ export const enemyTick = realizes(
             CONFIG.enemies,
           );
           if (decision.kind === 'reaggro') {
+            // Also no clear: a re-aggro only happens because somebody came
+            // back into range, and the rows banked during the walk home are
+            // theirs. The reset already emptied the ledger on the way out.
             ctx.db.enemy.enemyId.update({
               ...e,
               posX: decision.posX,
@@ -2661,6 +2840,13 @@ export const enemyTick = realizes(
               targetCharacterId: decision.target.characterId,
             });
           } else if (decision.kind === 'arrived') {
+            // Home, whole, and fighting nobody: this is where the ledger goes
+            // empty. Entering `resetting` cleared what the last fight banked,
+            // but hits that landed during the walk built it up again, and
+            // leaving those rows on an idle enemy would both hand the next
+            // fight to whoever last poked it and show standings in the meter
+            // for an enemy that is not in a fight at all.
+            _clearThreat(ctx, e.enemyId);
             ctx.db.enemy.enemyId.update({
               ...e,
               posX: decision.posX,

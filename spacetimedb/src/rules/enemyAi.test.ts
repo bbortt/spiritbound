@@ -11,9 +11,16 @@ import {
   decideCooldown,
   decideBasicAttack,
   decideResetting,
+  pickThreatTarget,
+  eligibleThreatChallengers,
+  isWithinThreatReach,
+  RETARGET_THREAT_BAND,
   RESET_HP_PER_TICK,
   type AggroCandidate,
   type EnemyAiTuning,
+  type EnemyStance,
+  type ThreatChallenger,
+  type ThreatRow,
 } from './enemyAi';
 import { loadConfig } from '../../../content/configLoader';
 import {
@@ -305,6 +312,215 @@ verifies(
       it('never heals past maxHp', () => {
         const decision = decideResetting(100, 0, 0, 0, 100, 100, [], TUNING);
         expect(decision.currentHp).toBeLessThanOrEqual(100);
+      });
+    });
+  },
+);
+
+function threat(characterId: bigint, amount: number): ThreatRow {
+  return { characterId, threat: amount };
+}
+
+verifies(
+  SwTraceables.SW_072_AN_ENGAGED_ENEMY_SWITCHES_TARGET_ONLY_WHEN_A_CHALLENGER_BEATS_THE_HELD_TARGETS_THREAT_BY_TEN_PERCENT,
+  () => {
+    describe('pickThreatTarget', () => {
+      it('ships the band at ten percent over the held target', () => {
+        expect(RETARGET_THREAT_BAND).toBe(1.1);
+      });
+
+      it('returns null when the enemy has no threat rows at all', () => {
+        expect(pickThreatTarget([], 1n)).toBeNull();
+        expect(pickThreatTarget([], undefined)).toBeNull();
+      });
+
+      it('keeps the held target while the challenger is below the band', () => {
+        expect(
+          pickThreatTarget([threat(1n, 100), threat(2n, 105)], 1n),
+        ).toBeNull();
+      });
+
+      it('does not switch at exactly the band', () => {
+        expect(
+          pickThreatTarget([threat(1n, 100), threat(2n, 110)], 1n),
+        ).toBeNull();
+      });
+
+      it('switches once the challenger is past the band', () => {
+        expect(pickThreatTarget([threat(1n, 100), threat(2n, 111)], 1n)).toBe(
+          2n,
+        );
+      });
+
+      it('takes the enemy from a held target that has no threat row', () => {
+        // No row reads as zero threat, so the first damage to land wins —
+        // including a hit too small to survive a band measured against a
+        // real number rather than against zero.
+        expect(pickThreatTarget([threat(1n, 0.5)], 9n)).toBe(1n);
+        expect(pickThreatTarget([threat(1n, 0)], 9n)).toBeNull();
+      });
+
+      it('picks the highest threat whatever order the rows arrive in', () => {
+        expect(pickThreatTarget([threat(1n, 10), threat(2n, 500)], 1n)).toBe(
+          2n,
+        );
+        expect(pickThreatTarget([threat(2n, 500), threat(1n, 10)], 1n)).toBe(
+          2n,
+        );
+      });
+
+      it('breaks a tie at the top by input order', () => {
+        const rows = [threat(2n, 300), threat(3n, 300), threat(1n, 10)];
+        expect(pickThreatTarget(rows, 1n)).toBe(2n);
+      });
+
+      it('never moves on a tie that includes the held target', () => {
+        expect(
+          pickThreatTarget([threat(1n, 300), threat(2n, 300)], 1n),
+        ).toBeNull();
+        expect(
+          pickThreatTarget([threat(2n, 300), threat(1n, 300)], 1n),
+        ).toBeNull();
+      });
+
+      it('keeps the held target when it holds the highest threat itself', () => {
+        expect(
+          pickThreatTarget([threat(2n, 100), threat(1n, 900)], 1n),
+        ).toBeNull();
+      });
+
+      it('measures the band against the held target, not against zero', () => {
+        expect(pickThreatTarget([threat(2n, 50)], 1n)).toBe(2n);
+        expect(
+          pickThreatTarget([threat(1n, 49), threat(2n, 50)], 1n),
+        ).toBeNull();
+      });
+
+      it('measures the band against zero when the held target is negative', () => {
+        // A negative held threat times the band is smaller still, so without
+        // the clamp the comparison runs backwards and a challenger sitting at
+        // zero takes an enemy off a target that is merely in the red.
+        expect(
+          pickThreatTarget([threat(1n, -50), threat(2n, 0)], 1n),
+        ).toBeNull();
+        expect(
+          pickThreatTarget([threat(1n, -50), threat(2n, -10)], 1n),
+        ).toBeNull();
+      });
+
+      it('still hands the enemy to real threat over a negative held target', () => {
+        expect(pickThreatTarget([threat(1n, -50), threat(2n, 10)], 1n)).toBe(
+          2n,
+        );
+      });
+    });
+  },
+);
+
+/** A challenger row with a position, ready to be tested against a stance. */
+function threatChallenger(
+  characterId: bigint,
+  posX: number,
+  posY: number,
+  overrides: Partial<ThreatChallenger> = {},
+): ThreatChallenger {
+  return {
+    characterId,
+    threat: 100,
+    posX,
+    posY,
+    zoneId: 1,
+    alive: true,
+    ...overrides,
+  };
+}
+
+const STANCE: EnemyStance = { posX: 0, posY: 0, zoneId: 1 };
+
+verifies(
+  SwTraceables.SW_072_AN_ENGAGED_ENEMY_SWITCHES_TARGET_ONLY_WHEN_A_CHALLENGER_BEATS_THE_HELD_TARGETS_THREAT_BY_TEN_PERCENT,
+  () => {
+    describe('eligibleThreatChallengers', () => {
+      it('keeps a challenger that is alive, in the enemy’s zone and in reach', () => {
+        const eligible = threatChallenger(1n, DEAGGRO_RANGE / 2, 0);
+        expect(eligibleThreatChallengers([eligible], STANCE, TUNING)).toEqual([
+          eligible,
+        ]);
+      });
+
+      it('drops a challenger that is no longer alive', () => {
+        const dead = threatChallenger(1n, 10, 0, { alive: false });
+        expect(eligibleThreatChallengers([dead], STANCE, TUNING)).toEqual([]);
+      });
+
+      it('drops a challenger standing in another zone', () => {
+        const elsewhere = threatChallenger(1n, 10, 0, { zoneId: 2 });
+        expect(eligibleThreatChallengers([elsewhere], STANCE, TUNING)).toEqual(
+          [],
+        );
+      });
+
+      it('drops a challenger standing beyond deaggroRangePx', () => {
+        const outOfReach = threatChallenger(1n, DEAGGRO_RANGE + 1, 0);
+        expect(eligibleThreatChallengers([outOfReach], STANCE, TUNING)).toEqual(
+          [],
+        );
+      });
+
+      it('keeps a challenger standing exactly at deaggroRangePx', () => {
+        const atReach = threatChallenger(1n, DEAGGRO_RANGE, 0);
+        expect(eligibleThreatChallengers([atReach], STANCE, TUNING)).toEqual([
+          atReach,
+        ]);
+      });
+
+      it('keeps input order, which is what breaks a tie', () => {
+        const first = threatChallenger(2n, 5, 0);
+        const second = threatChallenger(3n, 6, 0);
+        expect(
+          eligibleThreatChallengers([first, second], STANCE, TUNING).map(
+            (c) => c.characterId,
+          ),
+        ).toEqual([2n, 3n]);
+      });
+    });
+
+    describe('isWithinThreatReach', () => {
+      it('admits a living character in the zone and inside the range', () => {
+        const held = threatChallenger(1n, DEAGGRO_RANGE / 2, 0);
+        expect(isWithinThreatReach(held, STANCE, TUNING)).toBe(true);
+      });
+
+      it('admits a character standing exactly at deaggroRangePx', () => {
+        const held = threatChallenger(1n, DEAGGRO_RANGE, 0);
+        expect(isWithinThreatReach(held, STANCE, TUNING)).toBe(true);
+      });
+
+      it('rejects a held target kited one pixel past deaggroRangePx', () => {
+        const kited = threatChallenger(1n, DEAGGRO_RANGE + 1, 0);
+        expect(isWithinThreatReach(kited, STANCE, TUNING)).toBe(false);
+      });
+
+      it('rejects a held target that has left the enemy’s zone', () => {
+        const elsewhere = threatChallenger(1n, 10, 0, { zoneId: 2 });
+        expect(isWithinThreatReach(elsewhere, STANCE, TUNING)).toBe(false);
+      });
+
+      it('rejects a held target that is no longer alive', () => {
+        const dead = threatChallenger(1n, 10, 0, { alive: false });
+        expect(isWithinThreatReach(dead, STANCE, TUNING)).toBe(false);
+      });
+
+      it('agrees with the filter it backs, challenger by challenger', () => {
+        const candidates = [
+          threatChallenger(1n, 10, 0),
+          threatChallenger(2n, DEAGGRO_RANGE + 1, 0),
+          threatChallenger(3n, 10, 0, { zoneId: 2 }),
+          threatChallenger(4n, 10, 0, { alive: false }),
+        ];
+        expect(
+          candidates.filter((c) => isWithinThreatReach(c, STANCE, TUNING)),
+        ).toEqual(eligibleThreatChallengers(candidates, STANCE, TUNING));
       });
     });
   },

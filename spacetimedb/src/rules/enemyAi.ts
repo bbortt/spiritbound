@@ -100,6 +100,125 @@ export const findClosestInRange = realizes(
   },
 );
 
+/** One row of an enemy's threat ledger, as the re-target decision reads it. */
+export interface ThreatRow {
+  characterId: bigint;
+  threat: number;
+}
+
+/**
+ * How far ahead of the current target a challenger must be to take the
+ * enemy over. The band is the whole point: an enemy re-reads this every
+ * 500 ms, and a challenger that only draws level with the held target would
+ * swap places with it on every tick — both of them fighting nobody in
+ * particular. Above the band the switch is decisive; inside it the held
+ * target keeps the enemy.
+ */
+export const RETARGET_THREAT_BAND = 1.1;
+
+/**
+ * The character an enemy already fighting should switch to, or null to keep
+ * who it has.
+ *
+ * Highest threat wins, but only past RETARGET_THREAT_BAND times the current
+ * target's own threat; a current target with no row at all counts as zero, so
+ * the first character to land damage on a proximity-acquired target takes it.
+ * Ties resolve to the first row in input order, and a tie involving the
+ * current target never moves the enemy — the band is what makes the answer
+ * stable across ticks.
+ *
+ * The held target's threat is clamped at zero before the band is applied.
+ * An item's threatModifier can push a ledger below zero, and a negative
+ * multiplied by the band is *smaller* — the comparison would then run
+ * backwards and a challenger sitting at zero would take the enemy off a
+ * target that is merely in the red.
+ */
+export const pickThreatTarget = realizes(
+  SwTraceables.SW_072_AN_ENGAGED_ENEMY_SWITCHES_TARGET_ONLY_WHEN_A_CHALLENGER_BEATS_THE_HELD_TARGETS_THREAT_BY_TEN_PERCENT,
+  function pickThreatTarget(
+    threatRows: readonly ThreatRow[],
+    currentTargetId: bigint | undefined,
+  ): bigint | null {
+    if (threatRows.length === 0) return null;
+
+    let best = threatRows[0];
+    for (const row of threatRows) if (row.threat > best.threat) best = row;
+
+    const currentThreat = Math.max(
+      0,
+      threatRows.find((row) => row.characterId === currentTargetId)?.threat ??
+        0,
+    );
+    return best.threat > currentThreat * RETARGET_THREAT_BAND
+      ? best.characterId
+      : null;
+  },
+);
+
+/** One threat row plus what is known about who is holding it. */
+export interface ThreatChallenger extends ThreatRow {
+  posX: number;
+  posY: number;
+  zoneId: number;
+  alive: boolean;
+}
+
+/** Where the enemy doing the offering stands: position and zone together. */
+export interface EnemyStance {
+  posX: number;
+  posY: number;
+  zoneId: number;
+}
+
+/**
+ * The subset of challengers that may be offered the enemy: alive, in the
+ * enemy's own zone, and within deaggroRangePx of it.
+ *
+ * The range is the same one `decideChasing` deaggros on, and that is the
+ * point. A challenger outside it could take the target and then lose the
+ * enemy to that same tick's deaggro check — the enemy would clear its
+ * ledger and walk home healing while a character in reach went unfought.
+ * Filtering here keeps the decision a comparison over rows that are all
+ * reachable, instead of letting the caller's own state machine undo it.
+ */
+export const eligibleThreatChallengers = realizes(
+  SwTraceables.SW_072_AN_ENGAGED_ENEMY_SWITCHES_TARGET_ONLY_WHEN_A_CHALLENGER_BEATS_THE_HELD_TARGETS_THREAT_BY_TEN_PERCENT,
+  function eligibleThreatChallengers(
+    challengers: readonly ThreatChallenger[],
+    enemy: EnemyStance,
+    tuning: EnemyAiTuning,
+  ): ThreatChallenger[] {
+    return challengers.filter((c) => isWithinThreatReach(c, enemy, tuning));
+  },
+);
+
+/**
+ * Whether one character is close enough, and present enough, to take part in
+ * this enemy's fight at all: alive, in the enemy's zone, inside
+ * `deaggroRangePx`.
+ *
+ * The held target is measured by this same rule before any challenger is
+ * considered. A held target that has been kited out of reach still holds its
+ * threat, and judging it eligible-or-not here is what stops that threat from
+ * being read as zero — which would hand the enemy to whoever is nearest
+ * instead of letting the deaggro that should follow actually happen.
+ */
+export const isWithinThreatReach = realizes(
+  SwTraceables.SW_072_AN_ENGAGED_ENEMY_SWITCHES_TARGET_ONLY_WHEN_A_CHALLENGER_BEATS_THE_HELD_TARGETS_THREAT_BY_TEN_PERCENT,
+  function isWithinThreatReach(
+    who: { posX: number; posY: number; zoneId: number; alive: boolean },
+    enemy: EnemyStance,
+    tuning: EnemyAiTuning,
+  ): boolean {
+    return (
+      who.alive &&
+      who.zoneId === enemy.zoneId &&
+      distSq(enemy.posX, enemy.posY, who.posX, who.posY) <=
+        tuning.deaggroRangePx * tuning.deaggroRangePx
+    );
+  },
+);
+
 export type ChasingDecision =
   | { kind: 'targetLost' }
   | { kind: 'deaggro' }

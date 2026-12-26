@@ -53,6 +53,7 @@ export const StatModifiersSchema = z.object({
   accuracy: z.number().nonnegative().optional(),
   magicAccuracy: z.number().nonnegative().optional(),
   healingBoost: z.number().nonnegative().optional(),
+  threatModifier: z.number().min(-0.5).max(0.5).optional(),
   physicalDef: z.number().nonnegative().optional(),
   magicDef: z.number().nonnegative().optional(),
   evasion: z.number().nonnegative().optional(),

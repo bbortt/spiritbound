@@ -54,6 +54,7 @@ export const computeRaceBase = concerns(
       accuracy: 0,
       magicAccuracy: 0,
       healingBoost: 1.0,
+      threatModifier: 1.0,
       physicalDef: 0,
       magicDef: 0,
       evasion: 0,
