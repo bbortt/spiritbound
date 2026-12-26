@@ -7,9 +7,12 @@ An engaged enemy switches target only when a challenger beats the held target's 
 
 **Description**
 In the `chasing`, `casting` and `cooldown` branches of `enemyTick`, an
-enemy that still holds a live target reads its `enemy_threat` rows —
-restricted to characters that still exist and are alive — and decides
-whether to switch.
+enemy that still holds a live target reads its `enemy_threat` rows and
+decides whether to switch.
+A row is only offered if its holder still exists, is alive, stands in
+the enemy's own zone, and is within `deaggroRangePx` of the enemy —
+the same range `decideChasing` deaggros on, so a challenger the enemy
+cannot reach cannot win the fight either.
 The highest-threat character wins, but only when its threat strictly
 exceeds the held target's threat multiplied by `1.1`; a held target
 with no row at all counts as zero, so the first character to damage a
@@ -34,13 +37,25 @@ Restricting the decision to living characters keeps a departed
 challenger's old damage from ever being able to win, and gating on a
 still-live held target keeps this rule from quietly overriding what
 target loss means.
+Restricting it to the enemy's own zone and to `deaggroRangePx` keeps the
+switch from being undone by the very next check: a caster beyond that
+range could out-damage the character in reach, take the target, and lose
+the enemy to that same tick's deaggro — the enemy would clear its ledger
+and walk home healing while the character actually in reach went
+unfought.
+A character in another zone is not in this fight at all, so its row is a
+record of a fight that has ended, not a claim on this one.
 
 **Verification Description**
 `spacetimedb/src/rules/enemyAi.test.ts` unit-tests the pure decision
 with fixed rows: no switch below the band, a switch above it, no switch
 at exactly the band, a held target with no row, ties both with and
-without the held target, and an empty ledger.
-Each branch of the decision is covered by a test that fails if the
+without the held target, an empty ledger, and a negative held threat
+measured from zero.
+The eligibility filter is unit-tested beside it: a dead holder, a holder
+in another zone, a holder beyond `deaggroRangePx`, a holder standing
+exactly at `deaggroRangePx`, and input order preserved.
+Each branch of both functions is covered by a test that fails if the
 branch is inverted.
 
 ## Relations
@@ -56,3 +71,17 @@ branch is inverted.
 - [SW-013](SW-013-cooldown-recasts-on-timer-or-re-engages-if-target-moved-out-of-range.md) — another of them
 - [SW-070](SW-070-an-enemy-in-reach-swings-at-its-own-target-on-its-own-cadence.md) — the swing cadence that made `cooldown` a third call site
 - [CON-047](CON-047-acquisition-stays-proximity-based-because-threat-retargets-a-fight-and-never-starts-one.md)
+
+## Changes
+
+- **2026-12-26** — Eligibility now includes the holder's zone and its
+  distance from the enemy, not only its liveness.
+  A challenger outside `deaggroRangePx` could take the target and then
+  lose the enemy to that same tick's deaggro, so the band was deciding
+  fights the state machine immediately undid.
+  The filter lives as a pure function in `spacetimedb/src/rules/enemyAi.ts`,
+  which is what makes each of its three conditions unit-testable.
+- **2026-12-26** — The band is measured against the held target's threat
+  clamped at zero, so a negative held threat can no longer invert the
+  comparison, and the verification description records the tests for
+  both additions.

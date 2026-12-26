@@ -38,19 +38,23 @@ additively by the existing `addStats` like every other stat, and weight
 it per armor piece so cloth shrugs attention off and plate draws it: a
 full cloth set resolves to `0.80`, a full plate set to `1.30`, and chain
 is left at `1.00`.
-Add a public `enemy_threat` table holding one row per (enemy,
-character) pair, and grow that row by `damage × threatModifier` every
-time a hit resolves against that enemy.
+Add an `enemy_threat` table, private to the module because no client
+reads it, holding one row per (enemy, character) pair, and grow that
+row by `damage × threatModifier` every time a hit resolves against
+that enemy.
 Threat never decays; the only other write is a wholesale delete when the
-enemy dies or enters `resetting`, which bounds the table by an enemy's
-lifespan rather than by the length of a fight.
-Re-targeting is a pure function over those rows: the highest-threat
-character wins, but only past `1.1 ×` the held target's own threat, and
-that band is what stops a 500 ms tick from swapping targets back and
-forth forever.
-Acquisition is untouched — `idle` still takes the closest character in
-range — so the new rule decides who an engaged enemy turns on, never who
-it starts on.
+enemy dies, enters `resetting`, or acquires a target out of `idle`,
+which bounds the table by an enemy's lifespan rather than by the length
+of a fight.
+Re-targeting is a pure function over those rows: only holders that are
+alive, in the enemy's own zone and within `deaggroRangePx` are offered
+the enemy at all, and of those the highest threat wins, but only past
+`1.1 ×` the held target's own threat measured from zero — the band is
+what stops a 500 ms tick from swapping targets back and forth forever.
+Acquisition stays proximity-based — `idle` still takes the closest
+character in range — and now clears the ledger as it does so, so the new
+rule decides who an engaged enemy turns on, never who it starts on, and
+every fight begins with an empty ledger.
 
 **Acceptance Criteria**
 
@@ -58,11 +62,17 @@ it starts on.
   damage times its `threatModifier`, creating the row on first contact.
 - An engaged enemy switches target only when the challenger's threat
   strictly exceeds the held target's threat times `1.1`, asserted on
-  both sides of the band and at the boundary itself.
+  both sides of the band and at the boundary itself, with a negative
+  held threat measured from zero so the comparison cannot run backwards.
 - A held target with no threat row counts as zero threat, so the first
   character to damage a proximity-acquired target takes it.
-- Threat rows for an enemy are gone when it dies and when it enters
-  `resetting`.
+- A challenger wins the enemy only if it is alive, in the enemy's own
+  zone and within `deaggroRangePx`, asserted once per condition and at
+  the range boundary itself.
+- Threat rows for an enemy are gone when it dies, when it enters
+  `resetting`, and when it acquires a target out of `idle`.
+- The integration suite casts at an enemy, reads the row that cast
+  created, and kills that same enemy to assert the rows are gone.
 - `findClosestInRange` still owns the `idle` → `chasing` transition, and
   `SW-010` and `SW-011` pass unedited.
 - A full cloth set, a full chain set and a full plate set resolve to
@@ -73,8 +83,8 @@ it starts on.
 - Threat decay, taunts, and any explicit aggro-modifying ability.
   Threat is accumulated and cleared, never bled off.
 - Rendering threat in the client.
-  The table is `public: true` for the server's own reads; no HUD element
-  reads it here.
+  The table is private to the module — server reducers read it and no
+  client does — and no HUD element reads it here.
 - Purging a character's rows when that character dies or logs out.
   Rows are bounded by the enemy's life, which is the bound this story
   needs.

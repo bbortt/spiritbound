@@ -585,8 +585,9 @@ const enemy = realizes(
  * One row per (enemy, character) pair: how much damage that character has
  * dealt to that enemy, scaled by the attacker's threatModifier. Written by
  * damage resolution, read by enemyTick's re-target decision, and deleted
- * wholesale when the enemy dies or resets — threat does not decay inside a
- * life, so the row set's only bound is the enemy's own lifespan.
+ * wholesale when the enemy dies, resets, or acquires a target out of idle —
+ * threat does not decay inside a life, so the row set's only bound is the
+ * enemy's own lifespan.
  */
 const enemyThreat = table(
   {
@@ -2508,7 +2509,7 @@ const _addThreat = realizes(
   ),
 );
 
-/** Drop every threat row an enemy holds — called on death and on reset. */
+/** Drop every threat row an enemy holds — on death, on reset, on a new fight. */
 const _clearThreat = realizes(
   SwTraceables.SW_073_AN_ENEMYS_THREAT_ROWS_ARE_CLEARED_WHEN_IT_DIES_AND_WHEN_IT_RESETS,
   function _clearThreat(ctx: any, enemyId: bigint): void {
