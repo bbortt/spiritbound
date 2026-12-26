@@ -827,6 +827,51 @@ Instead:
   Gear trading rules TBD.
   No card _drops_ on death (loss only, mitigated by spirit retention).
 
+### Marks: money that dies with whoever is carrying it
+
+Marks are the only currency in the game, and they are deliberately not an
+account asset.
+A kill that pays XP also pays marks, the balance lives on the character row,
+and death zeroes that row along with everything else on it, so the next life
+opens at zero whatever the corpse was carrying.
+`account_progress` holds no currency column at all (`CON-041`): money that
+survives permadeath is money nobody has any reason to spend before venturing
+out, which is precisely the preparation loop pillar two is built on.
+A corpse that kept its purse would also make the dead row dishonest — it
+would hold money that no living character can reach.
+
+Paying only on a kill that also paid XP is the same gate XP already has:
+zone mastery and the level-gap falloff stop a kill earning experience, and
+they stop it earning money in the same breath, so a character cannot farm a
+zone it has outgrown for currency.
+The rate itself is a first pass rather than a tuned number, and it is
+recorded with the rest of them in `BALANCE.md` — with no vendor and no
+trade there is nothing else for it to be measured against today.
+
+The sink is what makes it a currency instead of a score.
+Marks buy bag rows, and bag rows are currently the only thing they buy: the
+bag opens each life at `inventory.startRows`, each further row costs
+`inventory.rowCostMarks` more than the one before it, and the rows a life
+bought die with that life (`SW-068`).
+A climbing price rather than a flat one is the point of it — at a flat price
+the answer would always be "buy every row the moment you can afford the
+first", which is a chore rather than a decision, and the last row is meant to
+cost a real share of what a life earns.
+
+This is the "every drop has value" pillar working through money as well as
+through gear.
+Gear loss is a sink that fires once per death, and only when the character
+was carrying something worth losing; marks are a sink that fires on every
+kill that pays and drains at a rate the player chooses — and a kill is a
+currency event far more often than a death is a currency event.
+Neither of them can inflate, because nothing mints currency without a kill
+and nothing carries a balance across a death.
+The stockpile a player can hold is bounded by the life holding it, so value
+has somewhere permanent to go instead of piling up until the numbers stop
+meaning anything.
+When a second sink lands, the per-kill rate is the number that has to move —
+not the price of a row (`BALANCE.md`).
+
 ## Leveling & Progression
 
 ### Philosophy
