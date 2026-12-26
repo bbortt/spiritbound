@@ -38,10 +38,12 @@ additively by the existing `addStats` like every other stat, and weight
 it per armor piece so cloth shrugs attention off and plate draws it: a
 full cloth set resolves to `0.80`, a full plate set to `1.30`, and chain
 is left at `1.00`.
-Add an `enemy_threat` table, private to the module because no client
-reads it, holding one row per (enemy, character) pair, and grow that
-row by `damage × threatModifier` every time a hit resolves against
-that enemy.
+Add a public `enemy_threat` table holding one row per (enemy, character)
+pair, and grow that row by `damage × threatModifier` every time a hit
+resolves against that enemy.
+It is public because the ledger is read off the wire: the integration
+suite asserts the exact figure a cast banked, and the threat meter this
+feature exists to feed has to show a group its own standing.
 Threat never decays; the only other write is a wholesale delete when the
 enemy dies, enters `resetting`, or acquires a target out of `idle`,
 which bounds the table by an enemy's lifespan rather than by the length
@@ -83,8 +85,11 @@ every fight begins with an empty ledger.
 - Threat decay, taunts, and any explicit aggro-modifying ability.
   Threat is accumulated and cleared, never bled off.
 - Rendering threat in the client.
-  The table is private to the module — server reducers read it and no
-  client does — and no HUD element reads it here.
+  The table is readable, but no HUD element reads it here.
+- Row-level security on the ledger.
+  It is world-readable, as `item_instance` and `equipped_item` already
+  are, and owes the same filtering for the same reason; the HUD story that
+  first shows threat to a player is where that belongs.
 - Purging a character's rows when that character dies or logs out.
   Rows are bounded by the enemy's life, which is the bound this story
   needs.
