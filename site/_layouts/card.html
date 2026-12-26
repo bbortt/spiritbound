@@ -22,10 +22,17 @@ layout: default
       <dt>Shape</dt>
       <dd>{{ page.shape }}</dd>
     </div>
+    {% if page.effectKind == "taunt" %}
+    <div class="stat">
+      <dt>Effect</dt>
+      <dd>Taunt — provokes the enemy onto you</dd>
+    </div>
+    {% else %}
     <div class="stat">
       <dt>Base power</dt>
       <dd>{{ page.basePower }}</dd>
     </div>
+    {% endif %}
     <div class="stat">
       <dt>Cooldown</dt>
       <dd>{{ page.cooldownSeconds }}s</dd>
