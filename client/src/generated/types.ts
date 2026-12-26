@@ -51,7 +51,7 @@ export const CardDefinition = __t.object('CardDefinition', {
     return PassiveKind;
   },
   get effectKind() {
-    return EffectKind;
+    return __t.option(EffectKind);
   },
   get scalingSchool() {
     return DamageSchool;
