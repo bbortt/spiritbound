@@ -15,4 +15,5 @@ export default __t.row({
   enemyId: __t.u64().name('enemy_id'),
   characterId: __t.u64().name('character_id'),
   threat: __t.f32(),
+  damageThreat: __t.option(__t.f32()).name('damage_threat'),
 });

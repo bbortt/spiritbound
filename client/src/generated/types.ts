@@ -181,6 +181,7 @@ export const EnemyThreat = __t.object('EnemyThreat', {
   enemyId: __t.u64(),
   characterId: __t.u64(),
   threat: __t.f32(),
+  damageThreat: __t.option(__t.f32()),
 });
 export type EnemyThreat = __Infer<typeof EnemyThreat>;
 

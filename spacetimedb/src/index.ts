@@ -627,6 +627,20 @@ const enemyThreat = table(
     enemyId: t.u64(),
     characterId: t.u64(),
     threat: t.f32(),
+    /**
+     * The part of `threat` this character earned by dealing damage. A taunt
+     * raises `threat` and leaves this alone, which is what stops two taunters
+     * compounding each other's figures: the taunt rule measures the next
+     * challenger from here, so it can never read back a figure a taunt wrote.
+     *
+     * Optional because the column is added to a table that already has rows,
+     * the same way `card_definition.effectKind` was. A row written before it
+     * existed reads as zero rather than as its `threat`, so a taunt against an
+     * enemy already mid-fight at deploy reads no damage standing until the
+     * next hit lands — bounded by the ledger delete that every death, reset
+     * and acquisition already performs.
+     */
+    damageThreat: t.option(t.f32()),
   },
 );
 
@@ -2533,6 +2547,7 @@ function _threatChallengers(ctx: any, enemyId: bigint): ThreatChallenger[] {
     if (!holder) continue;
     challengers.push({
       ...row,
+      damageThreat: row.damageThreat ?? 0,
       posX: holder.posX,
       posY: holder.posY,
       zoneId: holder.zoneId,
@@ -2565,6 +2580,10 @@ const _addThreat = realizes(
         ctx.db.enemyThreat.threatId.update({
           ...existing,
           threat: existing.threat + amount,
+          // Tracked beside `threat`, never instead of it: damage still adds to
+          // the standing a taunt may already have raised. This column is only
+          // what the taunt rule measures the next challenger from.
+          damageThreat: (existing.damageThreat ?? 0) + amount,
         });
         return;
       }
@@ -2573,6 +2592,7 @@ const _addThreat = realizes(
         enemyId,
         characterId,
         threat: amount,
+        damageThreat: amount,
       });
     },
   ),
@@ -2612,6 +2632,8 @@ const _tauntEnemy = realizes(
         enemyId: e.enemyId,
         characterId,
         threat,
+        // A taunt earns standing, not damage: the caster has dealt none here.
+        damageThreat: 0,
       });
     },
   ),
