@@ -57,6 +57,15 @@ jobs:
       - name: Check SpacetimeDB image tag matches the SDK
         if: github.ref == 'refs/heads/main' || steps.check.outputs.pr_found == 'false'
         run: node scripts/ensure-spacetime-image-pin.mjs
+      - name: Type-check server module
+        if: github.ref == 'refs/heads/main' || steps.check.outputs.pr_found == 'false'
+        run: pnpm exec tsc -p spacetimedb/tsconfig.json --noEmit
+      - name: Build client
+        if: github.ref == 'refs/heads/main' || steps.check.outputs.pr_found == 'false'
+        run: pnpm --filter ./client build
+      - name: Check generated bindings match the module
+        if: github.ref == 'refs/heads/main' || steps.check.outputs.pr_found == 'false'
+        run: node scripts/ensure-generated-bindings.mjs
       - name: Unit tests
         if: github.ref == 'refs/heads/main' || steps.check.outputs.pr_found == 'false'
         run: pnpm run vitest

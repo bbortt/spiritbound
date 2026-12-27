@@ -70,6 +70,12 @@ jobs:
           node-version: 24
       - name: Install Dependencies
         run: pnpm install
+      - name: Type-check server module
+        run: pnpm exec tsc -p spacetimedb/tsconfig.json --noEmit
+      - name: Build client
+        run: pnpm --filter ./client build
+      - name: Check generated bindings match the module
+        run: node scripts/ensure-generated-bindings.mjs
       - name: Unit tests
         # Writes coverage/lcov.info for the Sonar step below
         # (sonar.javascript.lcov.reportPaths).
