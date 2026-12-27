@@ -1,0 +1,77 @@
+# Developing Spiritbound
+
+How to run the game on your own machine and change it.
+To put it on a server, see [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## What you need
+
+- Node.js 24
+- pnpm, in the version pinned in `package.json` (`corepack enable` sets it up)
+- Docker, for the local database and for generating the client bindings
+- Git LFS, because larger art is stored there
+
+## Run the game
+
+```sh
+git clone git@github.com:bbortt/spiritbound.git
+cd spiritbound
+git lfs install && git lfs pull
+corepack enable
+pnpm install
+
+pnpm spacetime:publish:local   # starts a database and publishes the server module
+pnpm ui:start                  # starts the client; open the address it prints
+```
+
+A new database fills itself with cards, items, the first zone and its enemies.
+
+`spacetime:publish:local` always starts with an **empty** database.
+It removes the previous local one, including every character in it.
+
+## Where things are
+
+| Path               | What it holds                                                                     |
+| ------------------ | --------------------------------------------------------------------------------- |
+| `client/`          | The browser client (Phaser and Vite)                                              |
+| `spacetimedb/src/` | The server module; the game rules are plain functions in `rules/`                 |
+| `content/`         | Cards, equipment, zones and tuning values as JSON, checked when the server starts |
+| `tools/`           | Generators, such as the map builder                                               |
+| `site/`            | The player guide (Jekyll)                                                         |
+| `docs/`            | Design, lore, balance and architecture                                            |
+| `docs/spec/`       | Stories and specs: what the system must do                                        |
+
+## Change something
+
+New features and behavior changes start with a story and its specs, and the code is anchored to them with [clew](.clewrc.json).
+[CLAUDE.md](CLAUDE.md) describes the steps, for people as well as for coding agents.
+
+Before you design a feature, read [Skill first, grind second](docs/GAME_DESIGN.md#skill-first-grind-second).
+
+After changing a table or a reducer, run `pnpm spacetime:generate` and commit the result.
+
+## Check your work
+
+```sh
+pnpm vitest                # unit tests, no database needed
+pnpm vitest:integration    # integration tests, need a freshly published database
+pnpm -C client build       # type-checks and builds the client
+pnpm prettier:check
+pnpm lint:markdown
+pnpm exec clew check
+```
+
+Run the integration suite against a freshly published database.
+The suite is not idempotent across runs against the same database: every run
+leaves live enemies behind, a full run ends with tens of them alive in zone 1,
+and on a second run those strays attack the new test characters and fail
+assertions in other test files.
+A failure in a test file you did not touch is the first symptom of that
+accumulation, not a regression in the change you are making.
+
+## Documents
+
+- [GAME_DESIGN.md](docs/GAME_DESIGN.md): the design and its pillars
+- [LORE.md](docs/LORE.md): the world, its tone and its names
+- [BALANCE.md](docs/BALANCE.md): the numbers
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md): structural decisions and their reasons
+- [AGENTS.md](AGENTS.md): SpacetimeDB reference for coding agents

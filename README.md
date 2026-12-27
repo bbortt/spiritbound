@@ -1,133 +1,83 @@
-# SpacetimeDB TypeScript Quickstart
+# Spiritbound
 
-> **Building or deploying spiritbound?**
-> See [docs/DEPLOY.md](docs/DEPLOY.md).
-> It covers the clone, the build, and running the game on a host.
-> The quickstart below is still the upstream SpacetimeDB template and describes
-> neither this game nor its tooling — the CLI it tells you to install, for
-> instance, is fetched by the release build.
-> The License section at the end is this project's own and does apply.
+**Cards are your soul.
+Gear is your body.
+Death takes the body.**
 
-Get a SpacetimeDB TypeScript app running in under 5 minutes.
+![A warrior kneels on a cliff at sunset while their cards drift away into the light](client/public/prologue/XIV.1.png)
 
-## Prerequisites
+Spiritbound is an online co-op RPG with the heart of a soulslike.
+You aim every strike yourself, you read every warning on the ground, and when you fall, that character is gone for good.
+What comes back is you: a better player, with the few cards your spirit kept safe.
 
-- [Node.js](https://nodejs.org/) 18+ installed
-- [SpacetimeDB CLI](https://spacetimedb.com/install) installed
+## Not another endless grind
 
-Install the [SpacetimeDB CLI](https://spacetimedb.com/install) before continuing.
+In many MMO RPGs, time wins.
+You repeat the same fight until your numbers are bigger than the monster's.
 
----
+Here, skill is meant to carry you.
 
-## Create your project
+> **Risk is everywhere, because death is real.
+> But risk is also rewarded.**
 
-Run the `spacetime dev` command to create a new project with a TypeScript SpacetimeDB module.
+- **It starts kind and gets hard.** The first levels teach you the game.
+  After that, every step asks more of you.
+- **Your aim, your hit.** Nothing locks on to a target for you.
+  A miss is yours, and so is the perfect shot.
+- **Danger is announced.** Big attacks light up the ground first.
+  Dying should teach you something, not feel like bad luck.
+- **Prepare, then commit.** You choose your cards at a spirit, before the fight.
+  Out there, you live with that choice.
+- **Yes, you will grind a little.** You hunt for a card, a better blade, one more level.
+  Grinding helps you get ready.
+  It should never replace playing well.
 
-This will start the local SpacetimeDB server, publish your module, and generate TypeScript client bindings.
+## Death, and what stays
 
-```bash
-spacetime dev --template basic-ts
-```
+When you die, you lose your gear, your level and your money.
+You keep the cards you **attuned** to your spirit beforehand, and your spirit keeps its strength.
 
-## Explore the project structure
+Your account also remembers the experience of all your lives together.
+It is planned to unlock new things over time, such as more races to play.
+Those are new ways to play, not a stronger start.
 
-Your project contains both server and client code.
+## No classes, only choices
 
-Edit `spacetimedb/src/index.ts` to add tables and reducers.
-Use the generated bindings in `src/module_bindings/` to build your client.
+Your **hand** of cards is your build.
+Any character can learn any card, use any weapon and wear any armor.
+The same card feels different with a dagger than with a staff, so finding what fits you is half the fun.
 
-```text
-my-spacetime-app/
-├── spacetimedb/             # Your SpacetimeDB module
-│   └── src/
-│       └── index.ts         # Server-side logic
-├── src/
-│   ├── main.ts              # Client application
-│   └── module_bindings/     # Auto-generated types
-└── package.json
-```
+## Better with friends
 
-## Understand tables and reducers
+You can play every zone alone, and the game never forces you into a group.
+But it is made for the people you meet on the way: the one who holds the monster's attention, the one who pulls you out of trouble, the one who laughs with you when the plan falls apart.
+There is no open player-versus-player combat, so a stranger on the road is a possible friend, not a threat.
 
-Open `spacetimedb/src/index.ts` to see the module code.
-The template includes a `person` table and two reducers: `add` to insert a person, and `sayHello` to greet everyone.
+## A kind world, with cracks in it
 
-Tables store your data.
-Reducers are functions that modify data — they're the only way to write to the database.
+Sunny villages, grateful people, shrines that hum with warmth.
+Then you notice animals that should not be angry, and places that feel wrong.
+Nobody seems to know why.
+Your own spirit threw you off a cliff, and nobody can tell you why that happened either.
 
-```typescript
-import { schema, table, t } from 'spacetimedb/server';
+## Where the game stands
 
-const spacetimedb = schema({
-  person: table(
-    { public: true },
-    {
-      name: t.string(),
-    },
-  ),
-});
-export default spacetimedb;
+Spiritbound is in early development, and there is no public server yet.
 
-export const add = spacetimedb.reducer(
-  { name: t.string() },
-  (ctx, { name }) => {
-    ctx.db.person.insert({ name });
-  },
-);
+**You can play today:** the prologue, the first zone (levels 1 to 10), aimed combat with cards and weapons, loot and equipment, your spirit, and permanent death.
 
-export const sayHello = spacetimedb.reducer((ctx) => {
-  for (const person of ctx.db.person.iter()) {
-    console.info(`Hello, ${person.name}!`);
-  }
-  console.info('Hello, World!');
-});
-```
+**Still to come:** enemies that truly get harder with their level, healing, working passive cards, groups, more zones, dungeons, and more races.
 
-## Test with the CLI
+The [open issues](https://github.com/bbortt/spiritbound/issues) show what is being worked on.
 
-Open a new terminal and navigate to your project directory.
-Then use the SpacetimeDB CLI to call reducers and query your data directly.
+## Read more
 
-```bash
-cd my-spacetime-app
+- [How it works](site/mechanics.md) and [Controls](site/controls.md)
+- [The world](site/world.md)
+- [The full game design](docs/GAME_DESIGN.md), including [why skill comes first](docs/GAME_DESIGN.md#skill-first-grind-second)
 
-# Call the add reducer to insert a person
-spacetime call add Alice
-
-# Query the person table
-spacetime sql "SELECT * FROM person"
- name
----------
- "Alice"
-
-# Call sayHello to greet everyone
-spacetime call say_hello
-
-# View the module logs
-spacetime logs
-2025-01-13T12:00:00.000000Z  INFO: Hello, Alice!
-2025-01-13T12:00:00.000000Z  INFO: Hello, World!
-```
-
-## Run the tests
-
-```bash
-pnpm vitest                 # unit suite — no database needed
-pnpm run vitest:integration # integration suite — needs a published database
-```
-
-Run the integration suite against a freshly published database.
-The suite is not idempotent across runs against the same database: every run
-leaves live enemies behind, a full run ends with tens of them alive in zone 1,
-and on a second run those strays attack the new test characters and fail
-assertions in other test files.
-A failure in a test file you did not touch is the first symptom of that
-accumulation, not a regression in the change you are making.
-
-## Next steps
-
-- See the [Chat App Tutorial](https://spacetimedb.com/docs/intro/tutorials/chat-app) for a complete example
-- Read the [TypeScript SDK Reference](https://spacetimedb.com/docs/intro/core-concepts/clients/typescript-reference) for detailed API docs
+Want to run it yourself or help build it?
+Start with [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## License
 
