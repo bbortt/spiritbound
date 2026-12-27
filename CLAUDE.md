@@ -185,8 +185,8 @@ reference site (`site/`) generated from `content/cards.json`.
    piece over five slots).
    `card_definition.effectKind` gives an active card a second verb: the
    `stand-firm` card taunts, writing its caster `1.2 ×` the highest other
-   eligible challenger's threat clamped under an overflow ceiling, and deals
-   no damage at all (`STR-020`).
+   eligible challenger's damage-earned threat, never below its own standing,
+   and deals no damage at all (`STR-020`).
    Still needed: nothing in the client reads `enemy_threat` — the table is
    public for the threat meter that does not exist yet — it owes the same
    row-level security as `item_instance`, and a taunt at an enemy nobody has
