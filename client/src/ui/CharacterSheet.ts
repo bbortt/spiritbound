@@ -269,6 +269,13 @@ export class CharacterSheet {
     if (this._open) this._render();
   }
 
+  /** Fully replace the worn gear — called when the local character arrives. */
+  reset(instances: ItemInstance[], equipped: EquippedItem[]) {
+    this._instances = new Map(instances.map((i) => [i.itemInstanceId, i]));
+    this._equipped = new Map(equipped.map((e) => [e.equippedItemId, e]));
+    if (this._open) this._render();
+  }
+
   onInstanceInsert(row: ItemInstance) {
     this._instances.set(row.itemInstanceId, row);
     if (this._open) this._render();

@@ -3,6 +3,7 @@
 
 import type { CardDefinition, CardInstance, EquippedCard } from '../db';
 import type { EffectKind } from '../generated/types';
+import { decideCardEquip, type CardEquipDecision } from '../cardEquipDecision';
 import {
   computeHandSlots,
   computeAttunementSlots,
@@ -163,6 +164,7 @@ export class CollectionPanel {
   private _open = false;
   private _nearSpirit = false;
   private _spiritLevel = 1;
+  private _characterLevel = 1;
   private _spiritName = 'your spirit';
 
   private _cardDefs = new Map<number, CardDefinition>();
@@ -213,6 +215,13 @@ export class CollectionPanel {
     this._render();
   }
 
+  /** Guarded: the character row updates on every move, its level rarely. */
+  setCharacterLevel(level: number) {
+    if (level === this._characterLevel) return;
+    this._characterLevel = level;
+    this._render();
+  }
+
   setSpiritLevel(level: number) {
     this._spiritLevel = level;
     this._render();
@@ -254,6 +263,26 @@ export class CollectionPanel {
   onEquippedDelete(row: EquippedCard) {
     this._equipped.delete(row.cardInstanceId);
     this._render();
+  }
+
+  /** The one answer the lock, the message, the button and the click all read. */
+  private _decideEquip(def: CardDefinition): CardEquipDecision {
+    const type = cardTypeOf(def);
+    const taken = new Set<number>();
+    for (const eq of this._equipped.values())
+      // Other players' equipped rows arrive too; only own cards are instances.
+      if (eq.slotType.tag === type && this._instances.has(eq.cardInstanceId))
+        taken.add(eq.slotIndex);
+    return decideCardEquip(
+      {
+        type: type === 'Active' ? 'active' : 'passive',
+        rarity: rarityKeyOf(def),
+        minLevel: def.minCharacterLevel,
+      },
+      this._characterLevel,
+      this._spiritLevel,
+      taken,
+    );
   }
 
   // ── Rendering ──────────────────────────────────────────────────────────────
@@ -365,7 +394,7 @@ export class CollectionPanel {
         <div class="sb-grid">${this._renderCollection()}</div>
       </div>
 
-      ${sel && selDef ? this._renderActions(sel, selDef, selEquip, maxActive, maxPassive, rarityBudget) : ''}
+      ${sel && selDef ? this._renderActions(sel, selDef, selEquip, rarityBudget) : ''}
       ${sel && selDef ? this._renderTooltip(sel, selDef) : ''}
     `;
 
@@ -436,15 +465,24 @@ export class CollectionPanel {
         const beyondCeiling = def
           ? !canSpiritHandle(this._spiritLevel, rarityKeyOf(def))
           : false;
+        const decision = def && !isEquipped ? this._decideEquip(def) : null;
+        const needsLevel =
+          decision?.kind === 'blocked' ? decision.requiredLevel : null;
         let cls = 'sb-card';
         if (isEquipped) cls += ' equipped';
         if (isSelected) cls += ' selected';
-        if (beyondCeiling) cls += ' beyond-ceiling';
+        if (beyondCeiling || needsLevel !== null) cls += ' beyond-ceiling';
         const ceilingTitle = beyondCeiling
           ? ` title="${rarity} needs a stronger spirit — yours can handle up to ${rarityLabel(computeRarityCeiling(this._spiritLevel))}"`
           : '';
         return `<div class="${cls}" data-iid="${inst.cardInstanceId}"${ceilingTitle} style="border-color:${color}55;background:${color}11">
-        ${beyondCeiling ? `<div class="sb-ceiling-lock">🔒</div>` : ''}
+        ${
+          needsLevel !== null
+            ? `<div class="sb-ceiling-lock">🔒 Lv ${needsLevel}</div>`
+            : beyondCeiling
+              ? `<div class="sb-ceiling-lock">🔒</div>`
+              : ''
+        }
         ${inst.attuned ? `<div class="sb-lock">🔒</div>` : ''}
         <div class="sb-card-name" style="color:${color}">${def?.name ?? '?'}</div>
         <div class="sb-card-badges">
@@ -460,26 +498,13 @@ export class CollectionPanel {
     inst: CardInstance,
     def: CardDefinition,
     equip: EquippedCard | null,
-    maxActive: number,
-    maxPassive: number,
     rarityBudget: Record<string, { cap: number; used: number }>,
   ) {
-    const type = cardTypeOf(def);
-    const isActive = type === 'Active';
-    const usedActive = [...this._equipped.values()].filter(
-      (e) => (e.slotType as any).tag === 'Active',
-    ).length;
-    const usedPassive = [...this._equipped.values()].filter(
-      (e) => (e.slotType as any).tag === 'Passive',
-    ).length;
     // The ceiling gate mirrors the server's equipCard/toggleAttune guard: a
     // card the spirit cannot handle offers neither action.
     const withinCeiling = canSpiritHandle(this._spiritLevel, rarityKeyOf(def));
-    const canEquip =
-      this._spiritGate() &&
-      withinCeiling &&
-      !equip &&
-      (isActive ? usedActive < maxActive : usedPassive < maxPassive);
+    const decision = equip ? null : this._decideEquip(def);
+    const canEquip = this._spiritGate() && decision?.kind === 'equip';
     const canUnequip = this._spiritGate() && equip != null;
     // Attunement is gated per-rarity (mirrors the server's toggleAttune),
     // not a single combined pool — a full "common" budget must not block attuning
@@ -497,13 +522,18 @@ export class CollectionPanel {
          ${rarityLabel(computeRarityCeiling(this._spiritLevel))}.
          Level your spirit or find a stronger location spirit.</div>`;
 
+    const levelNote =
+      decision?.kind === 'blocked' && decision.requiredLevel !== null
+        ? `<div class="sb-ceiling-note">🔒 Needs character level ${decision.requiredLevel} (you are ${this._characterLevel})</div>`
+        : '';
+
     return `<div class="sb-actions">
       <button class="sb-btn" data-action="equip" ${canEquip ? '' : 'disabled'}>Equip</button>
       <button class="sb-btn" data-action="unequip" ${canUnequip ? '' : 'disabled'}>Unequip</button>
       <button class="sb-btn" data-action="attune" ${canAttune ? '' : 'disabled'}>${inst.attuned ? 'Attuned 🔒' : 'Attune'}</button>
       <button class="sb-btn" data-action="unattune" ${canUnattune ? '' : 'disabled'}>Unattune</button>
       <button class="sb-btn danger" data-action="sacrifice">Sacrifice to Spirit</button>
-    </div>${ceilingNote}`;
+    </div>${levelNote}${ceilingNote}`;
   }
 
   private _renderTooltip(inst: CardInstance, def: CardDefinition) {
@@ -582,24 +612,12 @@ export class CollectionPanel {
 
     switch (action) {
       case 'equip': {
-        const type = cardTypeOf(def);
-        const eq = [...this._equipped.values()];
-        const usedActive = eq.filter(
-          (e) => (e.slotType as any).tag === 'Active',
-        ).length;
-        const usedPassive = eq.filter(
-          (e) => (e.slotType as any).tag === 'Passive',
-        ).length;
-        const { active: maxA, passive: maxP } = computeHandSlots(
-          this._spiritLevel,
-        );
-        const slotIndex = type === 'Active' ? usedActive : usedPassive;
-        const slotMax = type === 'Active' ? maxA : maxP;
-        if (slotIndex >= slotMax) return;
+        const decision = this._decideEquip(def);
+        if (decision.kind !== 'equip') return;
         this._emit('equip', {
           cardInstanceId: iid,
-          slotType: type.toLowerCase(),
-          slotIndex,
+          slotType: cardTypeOf(def).toLowerCase(),
+          slotIndex: decision.slotIndex,
         });
         break;
       }

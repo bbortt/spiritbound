@@ -45,11 +45,9 @@ sent them to.
 **Verification Description**
 A unit test over `hasRoomForOne` at the boundary: room at one below capacity,
 none at capacity, and none above it.
-The client asks that same function — a refused reducer call is invisible here,
-because `callReducer` catches only a synchronous throw and the "added to bag"
-toast fires on the request, so without the question being asked twice the
-commonest refusal would read to the player as a successful pickup with the item
-still on the ground.
+The client asks that same function, so a bag it already knows to be full is
+reported without a request; any other refusal is shown with the server's reason
+(`SW-083`).
 
 The live refusal is checked by hand rather than by the integration suite.
 Filling a bag through real drops costs roughly fifty kills of drop luck at the
@@ -65,3 +63,8 @@ equipping one of the ten lets the same pickup through.
 
 - [SW-068](SW-068-a-bag-row-costs-marks-and-the-price-climbs-with-each-row-bought.md) — the capacity this enforces, and how it is widened
 - [SW-018](SW-018-ground-drops-despawn-in-60s-and-need-80px-to-pick-up.md) — the pickup this refuses, and the clock the drop keeps
+
+## Changes
+
+- **2026-12-27** — The verification description no longer says a refused pickup is invisible to the player: since `SW-083` the message follows the server's answer.
+  The constraint itself is unchanged.
