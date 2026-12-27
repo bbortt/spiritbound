@@ -50,6 +50,10 @@ workspace and a single TypeScript toolchain.
   framework substitution without justification (see below).
 - **Build:** `esbuild` (server bundling), `vite` + `tsc` (client), Docker
   (SpacetimeDB CLI/runtime, avoids a host install).
+- **Art tooling:** Python 3 with `pillow`, only for scripts under `tools/`
+  that produce art offline.
+  Their output is committed, so building, testing, running or deploying the
+  game never needs Python, and no game logic is written in it.
 
 ## 2a. Deviation already made and justified
 
