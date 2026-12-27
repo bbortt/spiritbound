@@ -3,7 +3,11 @@
 
 import type { CardDefinition, CardInstance, EquippedCard } from '../db';
 import type { EffectKind } from '../generated/types';
-import { decideCardEquip, type CardEquipDecision } from '../cardEquipDecision';
+import {
+  decideCardEquip,
+  takenSlots,
+  type CardEquipDecision,
+} from '../cardEquipDecision';
 import {
   computeHandSlots,
   computeAttunementSlots,
@@ -268,11 +272,9 @@ export class CollectionPanel {
   /** The one answer the lock, the message, the button and the click all read. */
   private _decideEquip(def: CardDefinition): CardEquipDecision {
     const type = cardTypeOf(def);
-    const taken = new Set<number>();
-    for (const eq of this._equipped.values())
-      // Other players' equipped rows arrive too; only own cards are instances.
-      if (eq.slotType.tag === type && this._instances.has(eq.cardInstanceId))
-        taken.add(eq.slotIndex);
+    const taken = takenSlots(this._equipped.values(), type, (cardInstanceId) =>
+      this._instances.has(cardInstanceId),
+    );
     return decideCardEquip(
       {
         type: type === 'Active' ? 'active' : 'passive',
