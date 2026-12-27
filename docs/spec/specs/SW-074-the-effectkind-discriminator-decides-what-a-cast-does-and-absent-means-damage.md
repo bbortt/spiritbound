@@ -38,7 +38,7 @@ The taunt branch lives in the reducer, which the unit suite does not import: `sp
 
 - [SYS-008](SYS-008-content-is-authored-as-json-validated-then-idempotently-seeded.md) — where the field is declared, validated and seeded
 - [SW-062](SW-062-damage-enemy-identifies-the-card-by-the-callers-own-hand-slot.md) — how the cast finds the card the discriminator is read from
-- [SW-075](SW-075-a-taunt-sets-the-casters-threat-twenty-percent-above-the-highest-threat-never-below-its-own-standing.md) — what the second value does
+- [SW-075](SW-075-a-taunt-sets-its-casters-threat-at-parity-with-the-highest-eligible-standing-on-that-enemy.md) — what the second value does
 - [CON-039](CON-039-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md) — shared and unchanged above the branch
 - [CON-049](CON-049-a-taunt-deals-no-damage-to-the-enemy-it-provokes.md)
 

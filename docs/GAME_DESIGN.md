@@ -137,8 +137,9 @@ Set bonus stats feed card scaling
   re-earn the level before you can wield it again.
 - An active card declares what its cast **does**: **damage** (the default — the
   card's power number, scaled as below) or **taunt** (spends the cast on
-  attention: it raises the caster's threat on that enemy and deals none, so it
-  carries no power number at all).
+  attention: it raises the caster's threat on that enemy to parity with
+  whoever leads it, forces the enemy onto the caster for a few seconds, and
+  deals none, so it carries no power number at all).
 - **Passives** come in two kinds: **wards** (protective — mitigation, shields,
   resistances) and **triggered** (fire on a condition, e.g. every 3rd hit).
 - Unequipped cards live in inventory; the equipped Hand lives in the **deck**
@@ -470,26 +471,30 @@ would otherwise hand the enemy back and forth forever.
 Armor weight shifts the same figure through ordinary stat modifiers rather than
 a rule of its own — cloth draws less attention, plate more — so holding an enemy
 is paid for in gear the character already wears.
-A taunt is a card effect in that same shape and not a command: it does not force
-the target, it writes the caster's threat above the most _damage_ any other
-challenger has dealt to that enemy, and the taking is left to the normal rule,
-which turns the enemy on the next decision — up to one tick.
-Measuring from damage is what keeps two taunters from inflating each other
-without end, and it has a consequence worth naming: a taunt cannot take an enemy
-off another character who has just taunted it, because both casts read the same
-damage figures and neither clears the band over the other.
-Taunt peels an enemy off whoever earned it by fighting, which is its job; a
-deliberate swap between two tanks is not something the threat ledger alone can
-express, and would need the forced target this design turns down.
-That is intended difficulty rather than an oversight.
+A taunt is a card effect in that same shape and not a global command: it forces
+_one_ enemy, for a limited window, and only while the character it names is one
+that enemy could turn on.
+It writes the caster's threat at parity with the most _damage_ any other
+challenger has dealt to that enemy — never above it — and stamps a forced target
+onto the enemy, which `enemyTick` reads ahead of both the proximity rule and the
+threat band.
+Measuring from damage and writing at parity is what keeps two taunters from
+inflating each other without end: neither cast can raise the figure the next one
+reads, so the exchange settles instead of growing.
+It also means a taunt takes the enemy outright rather than out-bidding for it, so
+a tank swap works — tank B's taunt forces the enemy onto B even though A holds
+the same standing, and the two sit level rather than each needing to exceed the
+other.
+Once the window closes the ordinary rule takes over again: the taunter is
+incumbent at the leader's own figure and inside the ten percent band, so it keeps
+the enemy until somebody actually out-damages it.
 DPS are expected to manage threat, so a caster who out-damages the tank does take
 the mob, and a tank beaten on its own group's damage has been outplayed rather
 than failed by a bug.
-The gap the project states plainly is that a taunt against an enemy nobody has
-damaged yet writes zero and does nothing, because the ledger starts empty and has
-no opening floor.
-What that floor should be is an unsettled balance decision, so the case is
-recorded here as not working yet rather than left to be discovered in play.
+An opening taunt now works against an enemy nobody has damaged yet — the forced
+target does not read the ledger at all — which closes the gap this section used
+to record as not working: the ledger still starts empty, but a taunt no longer
+needs a floor in it to take an enemy.
 
 #### What a failed cast costs
 

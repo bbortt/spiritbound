@@ -117,60 +117,65 @@ export interface ThreatRow {
 export const RETARGET_THREAT_BAND = 1.1;
 
 /**
- * How far above the greatest threat any other eligible challenger already
- * holds on an enemy a taunt puts the character that cast it.
+ * How long a taunt's forced target lasts, in seconds.
  *
- * The re-target decision only moves an enemy when a challenger beats the held
- * target by `RETARGET_THREAT_BAND`, so `1.2` clears that band with room to
- * spare instead of landing on the boundary the comparison reads as "not
- * enough". It is a ratio for the same reason the band is: it means the same
- * thing whether the fight has produced fifty threat or five thousand.
+ * The window is what a taunt buys: while it runs the enemy attacks whoever
+ * cast it whatever the ledger says, and only once it closes does the ordinary
+ * re-target decision — over a figure a taunt has now written at parity with
+ * whoever leads — decide whether the taunter keeps the enemy.
+ *
+ * It is shorter than the shipped taunt card's own cooldown, so one character
+ * can never keep an enemy forced continuously by re-casting.
  */
-export const TAUNT_THREAT_MULTIPLIER = 1.2;
+export const TAUNT_FORCED_TARGET_SECONDS = 3;
 
 /**
  * The threat a taunt writes for `casterId` against one enemy: the greatest
- * *damage-earned* threat any other eligible challenger holds on that enemy
- * times `TAUNT_THREAT_MULTIPLIER`, or the caster's own standing on that enemy
- * if that is larger.
+ * *damage-earned* threat any other eligible challenger holds on that enemy,
+ * or the caster's own standing on that enemy if that is larger — parity with
+ * whoever leads, and never above them.
  *
- * Reading `damageThreat` rather than `threat` is what makes the figure
- * terminate. A taunt only ever raises `threat`, so measuring the next
- * challenger by `threat` means every taunt reads a figure some earlier taunt
- * wrote: two taunters trading casts compound each other — A to `1.2 × B`, B to
- * `1.2 × A` — and the server enforces no card cooldown to slow that down.
- * Bounding the product does not help, because the freeze was never about
- * reaching `Infinity`. `pickThreatTarget` asks
- * `best.threat > currentThreat * RETARGET_THREAT_BAND`, and two rows holding
- * the same figure fail that comparison whatever the figure is: `1e18` locks an
- * enemy's target exactly as `Infinity` does. Measuring from damage instead
- * removes the feedback entirely — repeated taunts with no damage between them
- * are idempotent, and the figure can never exceed `1.2 ×` the most damage any
- * one character has actually dealt to this enemy, which the `f32` column holds
- * with room to spare.
+ * Parity is what makes the figure safe to write on every cast. A taunt that
+ * put its caster above the leader would hand the next taunt a higher figure to
+ * read from, and two taunters trading casts would feed each other without
+ * bound — the runaway this rule has already been rewritten twice to stop, first
+ * by measuring from `damageThreat` and then by deleting the ceiling that was
+ * supposed to bound it. Taking the maximum instead cannot move the highest
+ * standing at all: no taunt writes above it, so no later taunt can read a
+ * figure an earlier one raised.
+ *
+ * Measuring the other challengers from `damageThreat` rather than from
+ * `threat` keeps that true in the other direction too: a taunt raises
+ * `threat` and leaves the damage half alone, so the figure is always what a
+ * living fighter has actually dealt rather than what a previous taunt claimed.
+ * The caster is excluded from the comparison for the same reason — a tank
+ * already leading keeps the lead it has instead of reading it back on every
+ * cast.
  *
  * The comparison runs over `eligibleThreatChallengers` — alive, in the
  * enemy's own zone, inside `deaggroRangePx` — so a row held by a character
  * this enemy cannot fight never sets the figure: a dead, departed or
- * unreachable damage dealer holding the top row would otherwise be multiplied
- * into a number no living fighter can beat, and the enemy would be unwinnable
- * for the rest of its life. The caster is excluded for the same reason: a tank
- * already leading keeps the lead it has instead of multiplying it on every
- * cast.
+ * unreachable damage dealer holding the top row would otherwise be written
+ * into a standing no living fighter can answer, and the enemy would be
+ * unwinnable for the rest of its life.
  *
  * The greatest threat is measured from zero — an empty ledger, and a ledger
  * whose rows are all negative, both count as zero — which is the same zero the
  * re-target band measures a held target's threat from, so a taunt aimed at a
  * fight nobody has scored in yet reads as no standing rather than as a
- * negative the multiplier would make smaller.
+ * negative.
  *
  * The maximum with the caster's own standing is what makes a taunt incapable
  * of costing the caster anything: it raises a row or leaves it alone, and
  * never lowers one. That standing is the caster's `threat`, not its
  * `damageThreat` — a taunt may not undo what an earlier taunt earned it.
+ *
+ * This figure is only half of what a taunt writes. The forced target is what
+ * takes the enemy; the parity figure is what decides whether the taunter still
+ * holds it once that window closes.
  */
 export const computeTauntThreat = realizes(
-  SwTraceables.SW_075_A_TAUNT_SETS_THE_CASTERS_THREAT_TWENTY_PERCENT_ABOVE_THE_HIGHEST_THREAT_NEVER_BELOW_ITS_OWN_STANDING,
+  SwTraceables.SW_075_A_TAUNT_SETS_ITS_CASTERS_THREAT_AT_PARITY_WITH_THE_HIGHEST_ELIGIBLE_STANDING_ON_THAT_ENEMY,
   concerns(
     ConTraceables.CON_048_A_TAUNT_NEVER_LOWERS_ITS_CASTERS_THREAT,
     function computeTauntThreat(
@@ -189,7 +194,7 @@ export const computeTauntThreat = realizes(
       let highest = 0;
       for (const row of others)
         if (row.damageThreat > highest) highest = row.damageThreat;
-      return Math.max(highest * TAUNT_THREAT_MULTIPLIER, casterThreat);
+      return Math.max(highest, casterThreat);
     },
   ),
 );
@@ -302,6 +307,65 @@ export const isWithinThreatReach = realizes(
     );
   },
 );
+
+/**
+ * What a taunt's forced target means for the next decision that reads it —
+ * the gate every consumer of `enemy.forcedTargetCharacterId` runs.
+ *
+ * Three outcomes, in the order they are asked:
+ *
+ * - **past its window** → clear it. The window is the whole claim a taunt has
+ *   on an enemy; a target nobody may be forced onto any more is dropped rather
+ *   than left to be discovered by a later branch.
+ * - **still inside the window and eligible** → it *is* the target, ahead of
+ *   proximity and ahead of the threat band alike. Eligibility is
+ *   `isWithinThreatReach`, the very predicate
+ *   `eligibleThreatChallengers` is built from, so a taunt can only hand an
+ *   enemy to somebody that enemy could actually turn on — which is exactly the
+ *   objection this gate answers. A blind write would give the enemy to a
+ *   character outside the zone or beyond `deaggroRangePx`, and the next tick
+ *   would undo it or deaggro on the spot.
+ * - **still inside the window but not eligible** → fall through to the
+ *   ordinary decision and *keep* it. Ineligibility is often a frame rather
+ *   than a refusal — a character stepping out of reach, a spawn not yet
+ *   visible — and burning the window on the first one would make a taunt worth
+ *   whatever the caster happened to be doing at the instant it landed.
+ *
+ * `holder` is `null` when the character row is gone: a departed caster is
+ * not eligible, so the window runs out on its own rather than being cleared
+ * early and re-learned later.
+ */
+export type ForcedTargetDecision =
+  /** No forced target has been set — nothing to use and nothing to clear. */
+  | { kind: 'absent' }
+  /** The window has closed; the caller drops both columns. */
+  | { kind: 'expired' }
+  /** Live and eligible: the enemy attacks this character, ahead of every other rule. */
+  | { kind: 'force'; characterId: bigint }
+  /**
+   * Set, unexpired, not eligible right now: the caller proceeds with its own
+   * decision and leaves the window alone.
+   */
+  | { kind: 'keep' };
+
+export const decideForcedTarget = function decideForcedTarget(
+  forcedCharacterId: bigint | undefined,
+  forcedUntilMicros: bigint | undefined,
+  nowMicros: bigint,
+  holder: { posX: number; posY: number; zoneId: number; alive: boolean } | null,
+  enemy: EnemyStance,
+  tuning: EnemyAiTuning,
+): ForcedTargetDecision {
+  if (forcedCharacterId === undefined) return { kind: 'absent' };
+  // Both columns are written together, so an expiry the row never recorded is
+  // not an endless window — there is no window left to honour, and an unset
+  // one must never be able to hold an enemy forever.
+  if (forcedUntilMicros === undefined || nowMicros >= forcedUntilMicros)
+    return { kind: 'expired' };
+  if (holder === null || !isWithinThreatReach(holder, enemy, tuning))
+    return { kind: 'keep' };
+  return { kind: 'force', characterId: forcedCharacterId };
+};
 
 export type ChasingDecision =
   | { kind: 'targetLost' }

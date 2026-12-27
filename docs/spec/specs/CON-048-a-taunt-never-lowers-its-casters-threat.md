@@ -28,7 +28,7 @@ The half the maximum reads is covered from the same block: a caster whose standi
 
 **Related**
 
-- [SW-075](SW-075-a-taunt-sets-the-casters-threat-twenty-percent-above-the-highest-threat-never-below-its-own-standing.md) — the figure this bounds
+- [SW-075](SW-075-a-taunt-sets-its-casters-threat-at-parity-with-the-highest-eligible-standing-on-that-enemy.md) — the figure this bounds
 - [CON-046](CON-046-threat-only-grows-within-an-enemys-life-and-nothing-ever-decays-it.md) — the growth invariant this keeps true for the new writer
 - [SW-073](SW-073-an-enemys-threat-rows-are-cleared-when-it-dies-and-when-it-resets.md) — the only remaining downward write
 
