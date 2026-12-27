@@ -11,6 +11,9 @@ The core pillars:
 2. Preparation over reaction (spirits as bonfires).
 3. PvE-first (no open PvP).
 4. Every drop has value (gear loss = permanent economy sink).
+5. A game for friends (grouping is rewarded, never required).
+6. Skill first, grind second: check every feature that rewards repetition against
+   the questions in that section of `GAME_DESIGN.md`.
 
 ## Requirements & Traceability (clew)
 
@@ -50,6 +53,8 @@ requirements are recorded and how code proves it satisfies them.
 
 ## Key Documents
 
+- **`README.md`** — the introduction for players.
+  Keep it free of development details; those go in **`DEVELOPMENT.md`** (setup, commands, project layout).
 - **`docs/GAME_DESIGN.md`** — complete design: mechanics, progression, death, social, economy, tech stack.
 - **`docs/LORE.md`** — canonical world: tone, cosmology, conspiracy, enemy types, story hooks.
 - **`docs/DATA_MODEL.puml`** — SpacetimeDB schema (PlantUML).

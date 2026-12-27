@@ -27,6 +27,53 @@ Your body (gear) is always lost on death.
    Gear loss keeps the crafting economy alive forever.
 5. **A game for friends.** Every zone is playable solo, but the game is never
    _only_ solo: grouping is rewarded, never required (see Social & Group Play).
+6. **Skill first, grind second.** Playing well decides a fight; time spent only
+   prepares you for it (see the next section).
+
+## Skill first, grind second
+
+Spiritbound is a soulslike that happens to be an MMO RPG, not a classic MMO RPG
+with permadeath added.
+The reasons to come back are fun, the community, the friends made along the way,
+and getting better at the game.
+Grinding is part of it, but never the whole of it.
+
+**The difficulty rises.**
+The first levels may be easy, because they teach.
+From there each step asks for more: better aim, better reading of telegraphs,
+better preparation, and later better teamwork.
+Harder means enemies that demand more of the player, not only enemies with more
+HP.
+
+**Risk is everywhere, because death is real.
+But risk is also rewarded.**
+The better reward belongs in the more dangerous place, not at the end of the
+longer routine.
+
+**What grinding may do.**
+It may prepare a character: a level, a card, a piece of gear, some marks.
+It may open new ways to play, such as another race.
+It must not make a fight winnable for someone who has not learned it, and it must
+not be the only way forward.
+
+**Gathering and crafting have no levels.**
+Better materials grow in more dangerous places, so what a character can gather
+depends on where the player dares to go.
+Crafting progress is knowing more recipes, not having crafted more often.
+
+**Questions for every feature that rewards repetition:**
+
+1. Does playing well get you there faster or better than playing long?
+2. Does it end, or does it ask for the same thing forever?
+3. If a player skips it, are they missing an option or missing required power?
+4. What does it leave behind after death, and does that make the next life
+   easier or only different?
+5. Could a bot do it just as well as a person?
+
+A feature with bad answers is not forbidden, but it has to be reshaped before it
+is built.
+Endless content such as the Hollow tiers passes only if each tier is _harder_,
+not just longer.
 
 ## Character Systems
 
@@ -1007,7 +1054,9 @@ Permanent progress that survives every death — _access and cosmetics, never po
 - **Tutorial skip** — unlocked at level 10 (first life only).
 - **Race unlocks** — additional races become available as you hit account XP
   thresholds (total XP across all lives).
-  Starting race is always available.
+  Human, dwarf and elf are available from the start; other races are unlocked.
+  A race is a different starting point, never a better one: every race spends the
+  same stat budget, so an unlock is a new way to play and not a reward in power.
 - **Cosmetics** — titles, spirit appearances, character skins earned by
   account milestones.
   Pure vanity; never affect power.
@@ -1022,6 +1071,16 @@ Permanent progress that survives every death — _access and cosmetics, never po
 
 ## Open Questions
 
+- **Gathering and crafting** (#144, #145): neither has levels (see pillar 6).
+  Undecided: whether known recipes survive death, and where crafting happens.
+- **Spirit level against pillar 6:** it survives death and grants hand slots,
+  attunement slots and rarities, so it is lasting power bought with repetition.
+  At today's drop rates it is also the longest grind in the game by far.
+  Undecided: how much of a veteran's advantage may come from it.
+- **Races:** every character is human today.
+  Human, dwarf and elf, the first three peoples in `PROLOGUE_TREATMENT.md`, are
+  planned to be open from the start.
+  Undecided: which races are unlocked later, and what each unlock takes.
 - World structure: zone layout, exact level gates, spirit territories as zone gates.
 - Gear trading rules (cards are tradeable; gear TBD).
 - Alliances: transient coalition vs persistent guild; persistent identity at account level.
