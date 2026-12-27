@@ -47,15 +47,20 @@ PascalCase tag in the first place, so requiring the generated type is what
 turns the next occurrence into a compile error instead of a silent no-op.
 
 **Verification Description**
-`client/src/castSlots.test.ts` builds its rows through the generated enums
-rather than through literals of its own invention: it asserts
-`Object.keys(CardType.variants)` contains `Active` and that
+`client/src/castSlots.test.ts` pins the casing at both ends of the mapping:
+it asserts `Object.keys(CardType.variants)` contains `Active` and that
 `ShapeType.variants` contains `Cone`, `Line`, `Arc` and `Circle`, then
-feeds those rows to `buildCastDescriptors` and asserts a descriptor comes
-back with the expected shape and range.
+feeds rows to `buildCastDescriptors` and asserts a descriptor comes back with
+the expected shape and range.
+Those rows are literals of the test's own writing — `{ tag: 'Active' }`,
+`{ tag: 'Cone' }` — not values drawn from the generated enums; they hold
+because each is declared as the generated `CardType` or `ShapeType`, so a
+literal in the module's lower case does not compile.
 A change to the generator's casing therefore fails the suite rather than
-quietly emptying the action bar, and a fixture written in the wrong casing
-fails at the same point.
+quietly emptying the action bar.
+That is the whole of the automated coverage this constraint gets: it covers
+`castSlots.ts` and any other comparison the compiler can type against the
+generated enums, and it exercises nothing that only runs in a browser.
 `client/src/ui/CollectionPanel.ts` renders through the DOM, which has no
 harness here (`.claude/.ai-project-context/005-testing-contract.md` §0), so
 its half is held by review of `effectKindOf` against the generated types and
