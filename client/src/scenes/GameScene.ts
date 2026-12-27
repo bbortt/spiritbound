@@ -366,6 +366,8 @@ export class GameScene extends Phaser.Scene {
   private worldDrops = new Map<
     bigint,
     {
+      /** Built once: `_nearestDrop` runs every frame and must not allocate. */
+      drop: Drop;
       dropRow: CardDrop;
       gfx: Phaser.GameObjects.Graphics;
       label: Phaser.GameObjects.Text;
@@ -374,12 +376,17 @@ export class GameScene extends Phaser.Scene {
   private worldItemDrops = new Map<
     bigint,
     {
+      /** Built once: `_nearestDrop` runs every frame and must not allocate. */
+      drop: Drop;
       dropRow: ItemDrop;
       gfx: Phaser.GameObjects.Graphics;
       label: Phaser.GameObjects.Text;
     }
   >();
-  /** Drops asked for and not yet refused, by dropKey. */
+  /**
+   * Drops asked for and not yet answered, by dropKey. Cleared when the server
+   * refuses and when the drop's row goes, so it never outlives the drop.
+   */
   private readonly pendingPickups = new Set<string>();
   private spiritGfx!: Phaser.GameObjects.Graphics;
   private spiritLabel!: Phaser.GameObjects.Text;
@@ -2471,7 +2478,12 @@ export class GameScene extends Phaser.Scene {
       .setDepth(3)
       .setVisible(false);
 
-    this.worldDrops.set(row.dropId, { dropRow: row, gfx, label });
+    this.worldDrops.set(row.dropId, {
+      drop: { kind: 'card', id: row.dropId, posX: row.posX, posY: row.posY },
+      dropRow: row,
+      gfx,
+      label,
+    });
   }
 
   private _onDropDelete(row: CardDrop) {
@@ -2517,7 +2529,17 @@ export class GameScene extends Phaser.Scene {
       .setDepth(3)
       .setVisible(false);
 
-    this.worldItemDrops.set(row.itemDropId, { dropRow: row, gfx, label });
+    this.worldItemDrops.set(row.itemDropId, {
+      drop: {
+        kind: 'item',
+        id: row.itemDropId,
+        posX: row.posX,
+        posY: row.posY,
+      },
+      dropRow: row,
+      gfx,
+      label,
+    });
   }
 
   private _onItemDropDelete(row: ItemDrop) {
@@ -2571,11 +2593,11 @@ export class GameScene extends Phaser.Scene {
   // ── Pickups ──────────────────────────────────────────────────────────────────
 
   private _nearestDrop(): Drop | null {
-    const drops: Drop[] = [];
-    for (const [id, { dropRow }] of this.worldDrops)
-      drops.push({ kind: 'card', id, posX: dropRow.posX, posY: dropRow.posY });
-    for (const [id, { dropRow }] of this.worldItemDrops)
-      drops.push({ kind: 'item', id, posX: dropRow.posX, posY: dropRow.posY });
+    // A generator over the stored `Drop`s: no array, no per-frame objects.
+    const drops = function* (this: GameScene): Generator<Drop> {
+      for (const { drop } of this.worldDrops.values()) yield drop;
+      for (const { drop } of this.worldItemDrops.values()) yield drop;
+    }.call(this);
     const { x, y } = this.player;
     return nearestDrop(x, y, DROP_PICKUP_R, drops, this.pendingPickups);
   }
@@ -2588,9 +2610,19 @@ export class GameScene extends Phaser.Scene {
       if (!drop) return;
       const isCard = drop.kind === 'card';
 
+      // An item request already in flight holds the slot it is about to
+      // take: its row only lands in `localItemInst` once the server answers.
+      let pendingItems = 0;
+      if (!isCard)
+        for (const [id] of this.worldItemDrops)
+          if (this.pendingPickups.has(dropKey({ kind: 'item', id })))
+            pendingItems++;
       if (
         !isCard &&
-        !hasRoomForOne(this._carriedItemCount(), this._bagSlots())
+        !hasRoomForOne(
+          this._carriedItemCount() + pendingItems,
+          this._bagSlots(),
+        )
       ) {
         this._showToast('Bag is full — equip something, or buy a row');
         return;

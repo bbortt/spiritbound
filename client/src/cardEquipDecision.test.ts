@@ -2,8 +2,21 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 import { describe, expect, it } from 'vitest';
-import { decideCardEquip } from './cardEquipDecision';
+import { decideCardEquip, takenSlots } from './cardEquipDecision';
+import type { EquippedCard } from './db';
 import { SwTraceables, verifies } from '../../src/clew/traceables/clew';
+
+const equipped = (
+  cardInstanceId: bigint,
+  tag: 'Active' | 'Passive',
+  slotIndex: number,
+): EquippedCard => ({
+  equippedCardId: cardInstanceId,
+  characterId: 7n,
+  cardInstanceId,
+  slotType: { tag },
+  slotIndex,
+});
 
 const lanternWard = {
   type: 'passive',
@@ -71,6 +84,22 @@ verifies(
           'blocked',
         );
         expect(decideCardEquip(strike, 10, 5, taken(0)).kind).toBe('equip');
+      });
+
+      it("ignores another player's equipped rows", () => {
+        // Foreign row in slot 0, ours in slot 1: counting the foreign one
+        // would send the next card to slot 2 instead of closing the hole.
+        const own = equipped(1n, 'Active', 1);
+        const foreign = equipped(2n, 'Active', 0);
+        const slots = takenSlots(
+          [foreign, own],
+          'Active',
+          (cardInstanceId) => cardInstanceId === own.cardInstanceId,
+        );
+        expect(decideCardEquip(strike, 10, 5, slots)).toEqual({
+          kind: 'equip',
+          slotIndex: 0,
+        });
       });
     });
   },
