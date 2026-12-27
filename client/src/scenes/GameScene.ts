@@ -32,6 +32,8 @@ import { INVENTORY_CONFIG, hasRoomForOne } from '../bagRows';
 import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 import { computeHandSlots } from '../handSlots';
 import type { DamageSchool } from '../generated/types';
+import { ownItems } from '../ownItems';
+import { dropKey, nearestDrop, type Drop } from '../pickup';
 import {
   DollOutfit,
   DollSheetCache,
@@ -377,8 +379,8 @@ export class GameScene extends Phaser.Scene {
       label: Phaser.GameObjects.Text;
     }
   >();
-  // Nearest pickup within range, whichever is closer — card drop or item drop.
-  private nearInteractable: { kind: 'card' | 'item'; id: bigint } | null = null;
+  /** Drops asked for and not yet refused, by dropKey. */
+  private readonly pendingPickups = new Set<string>();
   private spiritGfx!: Phaser.GameObjects.Graphics;
   private spiritLabel!: Phaser.GameObjects.Text;
   private nearSpirit = false;
@@ -494,12 +496,14 @@ export class GameScene extends Phaser.Scene {
     this.conn.db.itemDrop.onDelete((_ctx, row) => this._onItemDropDelete(row));
 
     this.conn.db.cardInstance.onInsert((_ctx, row) => {
+      if (!this._isLocal(row.ownerIdentity)) return;
       this.localCardInst.set(row.cardInstanceId, row);
       this.collectionPanel.onCardInsert(row);
       this.spiritPanel.onCardInsert(row);
       this._rebuildCasts();
     });
     this.conn.db.cardInstance.onUpdate?.((_ctx, old, row) => {
+      if (!this._isLocal(row.ownerIdentity)) return;
       this.localCardInst.set(row.cardInstanceId, row);
       this.collectionPanel.onCardUpdate(old, row);
       this.spiritPanel.onCardUpdate(old, row);
@@ -639,10 +643,6 @@ export class GameScene extends Phaser.Scene {
     sheets.ready(dollStack([], DOLL_BODY, manifest));
   }
 
-  /**
-   * Read from the SDK's cache rather than localEquippedItem: that map skips
-   * rows that arrive before the character they belong to.
-   */
   private _wornItems(characterId: bigint): WornItem[] {
     const { equippedItem, itemInstance, itemDefinition } = this.conn.db;
     const worn: WornItem[] = [];
@@ -860,6 +860,7 @@ export class GameScene extends Phaser.Scene {
       this.targetX = row.posX;
       this.targetY = row.posY;
       this.player.setPosition(row.posX, row.posY);
+      this._loadOwnItems(row.characterId);
       this.dollOutfit.invalidate();
       this.dollAction = null;
       this.dollFacing = DOLL_FIRST_FACING;
@@ -868,12 +869,32 @@ export class GameScene extends Phaser.Scene {
       this._updateHud();
       this.characterSheet?.setCharacter(row);
       this.inventoryPanel?.setCharacterLevel(row.level);
+      this.collectionPanel?.setCharacterLevel(row.level);
+      this.spiritPanel?.setCharacterLevel(row.level);
       this.inventoryPanel?.setBagSlots(row.bagSlots);
       this.inventoryPanel?.setMarks(row.marks);
       this._rebuildCasts();
     } else if (row.zoneId === (this.localCharacter?.zoneId ?? 1)) {
       this._addOtherPlayer(row);
     }
+  }
+
+  /**
+   * Item rows may have arrived before the character they belong to, when the
+   * callbacks could not tell whose they were.
+   */
+  private _loadOwnItems(characterId: bigint) {
+    const { instances, equipped } = ownItems(
+      characterId,
+      this.conn.db.itemInstance.iter(),
+      this.conn.db.equippedItem.iter(),
+    );
+    this.localItemInst = new Map(instances.map((r) => [r.itemInstanceId, r]));
+    this.localEquippedItem = new Map(
+      equipped.map((r) => [r.equippedItemId, r]),
+    );
+    this.inventoryPanel?.reset(instances, equipped);
+    this.characterSheet?.reset(instances, equipped);
   }
 
   private _onCharUpdate(old: Character, row: Character) {
@@ -924,6 +945,8 @@ export class GameScene extends Phaser.Scene {
       this._updateHud();
       this.characterSheet?.setCharacter(row);
       this.inventoryPanel?.setCharacterLevel(row.level);
+      this.collectionPanel?.setCharacterLevel(row.level);
+      this.spiritPanel?.setCharacterLevel(row.level);
       this.inventoryPanel?.setBagSlots(row.bagSlots);
       this.inventoryPanel?.setMarks(row.marks);
     } else {
@@ -1370,43 +1393,7 @@ export class GameScene extends Phaser.Scene {
     });
 
     const kb = this.input.keyboard!;
-    kb.on('keydown-F', () => {
-      const near = this.nearInteractable;
-      if (!near) return;
-
-      if (near.kind === 'card') {
-        const entry = this.worldDrops.get(near.id);
-        const def = entry ? this._cardDefs.get(entry.dropRow.cardDefId) : null;
-        callReducer('pickup_card', () =>
-          this.conn.reducers.pickupCard({ dropId: near.id }),
-        );
-        this._showToast(def ? `Picked up: ${def.name}` : 'Picked up card');
-        // Deliberately the pickup rather than cardInstance.onInsert: startLife
-        // grants Ember Strike as a card instance, so subscribing would teach
-        // the collection during the opening, before a card has ever dropped.
-        //
-        // shortcut: fires on the request, not the server's confirmation, so a
-        // pickup the server rejects (lost race, position lag) still spends the
-        // hint — same as the "Picked up" toast above it. Upgrade both together
-        // if pickups ever report failure to the player.
-        this._maybeShowHint('firstCardOwned');
-      } else {
-        const entry = this.worldItemDrops.get(near.id);
-        const def = entry ? this._itemDefs.get(entry.dropRow.itemDefId) : null;
-        // Asked before the call because a server refusal is invisible: the toast
-        // below fires on the request, so without this a full bag would read as
-        // a successful pickup with the item still on the ground. The reducer
-        // refuses it too — this only keeps the toast honest.
-        if (!hasRoomForOne(this._carriedItemCount(), this._bagSlots())) {
-          this._showToast('Bag is full — equip something, or buy a row');
-          return;
-        }
-        callReducer('pickup_item', () =>
-          this.conn.reducers.pickupItem({ dropId: near.id }),
-        );
-        this._showToast(def ? `${def.name} added to bag` : 'Item added to bag');
-      }
-    });
+    kb.on('keydown-F', () => this._pickUpNearest());
     kb.on('keydown-E', () => {
       if (this.nearSpirit) {
         this.spiritPanel.open();
@@ -2565,34 +2552,65 @@ export class GameScene extends Phaser.Scene {
     // indexed lookup a frame and stops the first time it draws.
     if (nearSpirit) this._maybeShowHint('firstSpiritProximity');
 
-    // Drops — nearest interactable within pickup range, card or item, whichever is closer.
-    let closest: { kind: 'card' | 'item'; id: bigint } | null = null;
-    let closestD2 = DROP_PICKUP_R * DROP_PICKUP_R;
-    for (const [id, { dropRow }] of this.worldDrops) {
-      const dx = px - dropRow.posX;
-      const dy = py - dropRow.posY;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < closestD2) {
-        closestD2 = d2;
-        closest = { kind: 'card', id };
-      }
-    }
-    for (const [id, { dropRow }] of this.worldItemDrops) {
-      const dx = px - dropRow.posX;
-      const dy = py - dropRow.posY;
-      const d2 = dx * dx + dy * dy;
-      if (d2 < closestD2) {
-        closestD2 = d2;
-        closest = { kind: 'item', id };
-      }
-    }
-    this.nearInteractable = closest;
+    const closest = this._nearestDrop();
     for (const [id, { label }] of this.worldDrops) {
       label.setVisible(closest?.kind === 'card' && id === closest.id);
     }
     for (const [id, { label }] of this.worldItemDrops) {
       label.setVisible(closest?.kind === 'item' && id === closest.id);
     }
+  }
+
+  // ── Pickups ──────────────────────────────────────────────────────────────────
+
+  private _nearestDrop(): Drop | null {
+    const drops: Drop[] = [];
+    for (const [id, { dropRow }] of this.worldDrops)
+      drops.push({ kind: 'card', id, posX: dropRow.posX, posY: dropRow.posY });
+    for (const [id, { dropRow }] of this.worldItemDrops)
+      drops.push({ kind: 'item', id, posX: dropRow.posX, posY: dropRow.posY });
+    const { x, y } = this.player;
+    return nearestDrop(x, y, DROP_PICKUP_R, drops, this.pendingPickups);
+  }
+
+  private async _pickUpNearest() {
+    if (!this.localCharacter?.alive) return;
+    const drop = this._nearestDrop();
+    if (!drop) return;
+    const isCard = drop.kind === 'card';
+
+    if (!isCard && !hasRoomForOne(this._carriedItemCount(), this._bagSlots())) {
+      this._showToast('Bag is full — equip something, or buy a row');
+      return;
+    }
+
+    // Read now: the drop's row is gone by the time the server has answered.
+    const name = isCard
+      ? this._cardDefs.get(this.worldDrops.get(drop.id)!.dropRow.cardDefId)
+          ?.name
+      : this._itemDefs.get(this.worldItemDrops.get(drop.id)!.dropRow.itemDefId)
+          ?.name;
+    const key = dropKey(drop);
+    this.pendingPickups.add(key);
+    try {
+      const { pickupCard, pickupItem } = this.conn.reducers;
+      await (isCard ? pickupCard : pickupItem)({ dropId: drop.id });
+    } catch (e) {
+      this.pendingPickups.delete(key);
+      const why = e instanceof Error ? e.message : String(e);
+      this._showToast(`${name ?? 'Drop'} not picked up: ${why}`);
+      return;
+    }
+    // Stays pending: the id is never reused, and its row may outlive the answer.
+    this._showToast(
+      isCard
+        ? `Picked up: ${name ?? 'card'}`
+        : `${name ?? 'Item'} added to bag`,
+    );
+    // The pickup rather than cardInstance.onInsert: startLife grants Ember
+    // Strike as a card instance, which would teach the collection during the
+    // opening, before a card has ever dropped.
+    if (isCard) this._maybeShowHint('firstCardOwned');
   }
 
   // ── Collection panel action handler ───────────────────────────────────────────
