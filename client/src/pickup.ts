@@ -14,6 +14,29 @@ export interface Drop {
 export const dropKey = ({ kind, id }: Pick<Drop, 'kind' | 'id'>): string =>
   `${kind}:${id}`;
 
+/**
+ * One request for one drop: the key stays while the answer is outstanding, so
+ * the next press takes the next drop, and is dropped again when the server
+ * refuses, so the same drop can be asked for a second time.
+ */
+export const askOnce = realizes(
+  SwTraceables.SW_083_A_PICKUP_IS_ANNOUNCED_WHEN_THE_SERVER_ANSWERS_ONE_REQUEST_PER_DROP,
+  async function askOnce(
+    pending: Set<string>,
+    drop: Drop,
+    ask: () => Promise<unknown>,
+  ): Promise<void> {
+    const key = dropKey(drop);
+    pending.add(key);
+    try {
+      await ask();
+    } catch (error) {
+      pending.delete(key);
+      throw error;
+    }
+  },
+);
+
 /** The nearest drop in range that has not been asked for yet. */
 export const nearestDrop = realizes(
   SwTraceables.SW_083_A_PICKUP_IS_ANNOUNCED_WHEN_THE_SERVER_ANSWERS_ONE_REQUEST_PER_DROP,
