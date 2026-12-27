@@ -54,6 +54,7 @@ import SeedCardsReducer from './seed_cards_reducer';
 import SeedItemsReducer from './seed_items_reducer';
 import SeedZonesReducer from './seed_zones_reducer';
 import SpawnEnemyReducer from './spawn_enemy_reducer';
+import SpawnItemDropReducer from './spawn_item_drop_reducer';
 import StartLifeReducer from './start_life_reducer';
 import ToggleAttuneReducer from './toggle_attune_reducer';
 import UnequipCardReducer from './unequip_card_reducer';
@@ -565,6 +566,7 @@ const reducersSchema = __reducers(
   __reducerSchema('seed_items', SeedItemsReducer),
   __reducerSchema('seed_zones', SeedZonesReducer),
   __reducerSchema('spawn_enemy', SpawnEnemyReducer),
+  __reducerSchema('spawn_item_drop', SpawnItemDropReducer),
   __reducerSchema('start_life', StartLifeReducer),
   __reducerSchema('toggle_attune', ToggleAttuneReducer),
   __reducerSchema('unequip_card', UnequipCardReducer),

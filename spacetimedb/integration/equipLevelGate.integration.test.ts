@@ -11,8 +11,17 @@
  * The gate only became reachable once equipment.json shipped items above
  * minLevel 1: drops are gated on the ENEMY's level plus headroom and pickup is
  * proximity-only, so a level-1 character can carry gear ten levels above it.
- * There is no "grant an item" reducer, so this farms a real drop the same way
- * the death suite does.
+ *
+ * The item is handed to the character by `helpers.grantItemDrop` rather than
+ * waited for. This suite used to farm level-8 enemies in a
+ * `rounds × SWINGS_PER_KILL` loop until the drop roll produced something the
+ * character could not yet equip, so a red run reported how the dice had fallen
+ * rather than anything about the change under review — and its give-up message
+ * blamed the level curve and the hit budget, both of which were innocent: the
+ * test had simply not been handed the item it was waiting for (issue #153).
+ * The grant writes the same `itemDrop` row the roll writes, so the pickup, the
+ * level comparison and the gate itself are all still the real path; only the
+ * wait is gone.
  */
 
 import { describe, it, expect, beforeAll } from 'vitest';
@@ -20,8 +29,7 @@ import { callReducer, sqlRows, isServerUp } from './client';
 import {
   characterLevel,
   createTestCharacter,
-  SWINGS_PER_KILL,
-  latestBy,
+  grantItemDrop,
   raiseToLevel,
   type TestCharacter,
 } from './helpers';
@@ -31,171 +39,38 @@ import { SwTraceables, verifies } from '../../src/clew/traceables/clew';
 const ITEMS = loadEquipment();
 
 /**
- * The level the enemies farmed here are given. `helpers.farmItemDrop` farms at
- * the zone-1 seed level (2), which caps drop eligibility at minLevel 4
- * (enemy level + 2 — see rules/drops.ts) while every kill grants XP: the
- * character out-levels the only gear it can find, and the gate stops being
- * reachable. Farming high instead puts the top of equipment.json's intro tier
- * in the pool and leaves a gap the farming XP cannot close.
+ * The definition this suite asks for: the cheapest item that is still above a
+ * starting character's level, so `raiseToLevel` takes the shortest walk to the
+ * boundary and the gate fires at the first level it can fire at. Ties on
+ * `minLevel` break on the slug, which keeps the pick stable when equipment.json
+ * ships another item at the same level.
  *
- * shortcut: that gap is now thin. At `baseMonsterXp` 105 a level-8 kill pays
- * ~158 XP, so the character reaches level 10 — above every `minLevel` in
- * equipment.json — after ~34 of the 40 rounds, and only the drops inside that
- * window can qualify. The suite is expected to flake here more often than it
- * did at 25 XP. Upgrade by giving the farm a way to obtain an instance
- * without earning XP for it (a test-only grant reducer, or re-rolling a fresh
- * character mid-farm) rather than by widening the round count, which cannot
- * add rolls below level 10.
+ * The current answer is copper-band (a ring, minLevel 2) — a slot no life
+ * starts wearing, so the level gate is the only rule in play here rather than
+ * the level gate plus same-slot replacement of the starter weapon.
  */
-const FARM_ENEMY_LEVEL = 8;
-
-/**
- * Where the farming happens, relative to the character's own sector. Killed
- * enemies respawn (config.enemies.respawnSeconds), so level-8 ones are left
- * standing here after this test finishes: the offset is off the 1000px sector
- * diagonal `helpers.nextSector` walks, and far enough from every sector on it
- * that no later test's character can be aggroed by this test's leftovers.
- *
- * Each round steps one stride further along x so respawns cannot pile up on
- * the coordinate the character later walks onto to pick the drop up: at
- * `maxHp` 100 and 8 damage a tick, a dozen accumulated level-8 enemies kill it
- * mid-pickup, and permadeath destroys the instance — which would surface as
- * the wholly misleading "pickup must create an item_instance row".
- * 40 rounds of stride stay inside the 50_000px gap to the sector diagonal.
- */
-const FARM_OFFSET_X_PX = 1500;
-const FARM_OFFSET_Y_PX = -50_000;
-const FARM_STRIDE_PX = 250;
+const TARGET_ITEM = (() => {
+  const candidates = ITEMS.filter(
+    (item) => item.slot && item.minLevel > 1,
+  ).sort((a, b) => a.minLevel - b.minLevel || a.slug.localeCompare(b.slug));
+  if (candidates.length === 0)
+    throw new Error(
+      'equipment.json ships no item above minLevel 1 — there is nothing for the ' +
+        'equip level gate to refuse',
+    );
+  return candidates[0];
+})();
 
 /**
  * equipment.json declares slots snake_case (`main_hand`), but the wire format
  * takes the module's camelCase variant aliases: sending `main_hand` is
- * rejected with "unknown variant `main_hand`, expected one of ... `mainHand`,
- * `offHand` ...". Single-word slots are identical under both spellings, so
- * only the two compound ones can expose this — behind a probabilistic drop.
+ * rejected with "unknown variant `main_hand`, expected one of ... `mainHand`
+ * ...". Single-word slots are identical under both spellings, and the pick
+ * above is a single-word one, so the compound spellings are asserted directly
+ * rather than left to whichever item a drop roll happened to hand over.
  */
 function wireSlot(slot: string): string {
   return slot.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase());
-}
-
-/**
- * Kill high-level enemies at a position away from the character until a drop
- * lands that the character cannot yet equip, then walk over and pick it up.
- *
- * `damageEnemy` checks the zone, not the distance, so the kill happens from
- * across the map and the enemy's own damage never enters the picture. The
- * level comparison is made against the character's level *now*, not 1, because
- * the kills themselves grant XP.
- *
- * `sqlRows` only decodes scalar columns, so the slot comes from
- * equipment.json by slug rather than from the (Option<Sum>) column.
- */
-async function farmUnequippableItem(char: TestCharacter, rounds = 40) {
-  const y = char.y + FARM_OFFSET_Y_PX;
-  let unkilled = 0;
-
-  for (let round = 0; round < rounds; round++) {
-    const x = char.x + FARM_OFFSET_X_PX + round * FARM_STRIDE_PX;
-
-    await callReducer(char.token, 'spawn_enemy', {
-      zoneId: 1,
-      x,
-      y,
-      level: FARM_ENEMY_LEVEL,
-    });
-    // A killed enemy respawns on a timer, so even this round's own coordinate
-    // can hold more than one row: take the newest rather than an arbitrary
-    // one, or the loop re-kills whichever row the server returns first.
-    const enemy = latestBy(
-      await sqlRows(
-        char.token,
-        `SELECT enemy_id FROM enemy WHERE pos_x = ${x} AND pos_y = ${y} AND alive = true`,
-      ),
-      'enemy_id',
-    );
-    if (!enemy) continue;
-
-    // `spawnEnemy` hardcodes 100 maxHp and ignores its `level` argument for
-    // combat stats — level only drives XP and drop eligibility — so this is
-    // the same swing budget the level-2 farm in helpers.ts needs.
-    let killed = false;
-    for (let hit = 0; hit < SWINGS_PER_KILL; hit++) {
-      await callReducer(char.token, 'damage_enemy', {
-        handSlot: -1,
-        enemyIds: [enemy.enemy_id],
-      });
-      const [check] = await sqlRows(
-        char.token,
-        `SELECT alive FROM enemy WHERE enemy_id = ${enemy.enemy_id}`,
-      );
-      if (!check || !check.alive) {
-        killed = true;
-        break;
-      }
-    }
-    // Only a kill rolls for a drop, so a survivor means the round was wasted
-    // and the hit budget no longer matches the enemy's health — counted so the
-    // give-up message below can say so instead of blaming the drop roll.
-    if (!killed) {
-      unkilled++;
-      continue;
-    }
-
-    const drops = await sqlRows(
-      char.token,
-      `SELECT item_drop_id, item_def_id FROM item_drop WHERE pos_x = ${x} AND pos_y = ${y}`,
-    );
-    const level = await characterLevel(char);
-
-    for (const drop of drops) {
-      const [def] = await sqlRows(
-        char.token,
-        `SELECT slug, min_level FROM item_definition WHERE item_def_id = ${drop.item_def_id}`,
-      );
-      if (!def || def.min_level <= level) continue;
-
-      const content = ITEMS.find((i) => i.slug === def.slug);
-      if (!content?.slot)
-        throw new Error(`no slot for ${def.slug} in equipment.json`);
-
-      // Pickup is range-checked (config.drops.pickupRangePx), so close the
-      // distance the kill did not need — then retreat, because the enemy
-      // killed here respawns on a timer and would otherwise spend the rest of
-      // the test attacking a character standing on its spawn point.
-      await callReducer(char.token, 'move', { x, y });
-      await callReducer(char.token, 'pickup_item', {
-        dropId: drop.item_drop_id,
-      });
-      await callReducer(char.token, 'move', { x: char.x, y: char.y });
-
-      // Walking into the respawn's range is the one point this farm can get
-      // the character killed, and permadeath destroys the instance — fail on
-      // that here rather than three assertions later as a missing row.
-      const [alive] = await sqlRows(
-        char.token,
-        `SELECT alive FROM character WHERE character_id = ${char.characterId}`,
-      );
-      if (!alive?.alive)
-        throw new Error(
-          `farmUnequippableItem: the character died collecting ${def.slug} — ` +
-            'a respawn at the pickup coordinate out-damaged its 100 maxHp',
-        );
-
-      return {
-        itemDefId: drop.item_def_id as number,
-        minLevel: def.min_level as number,
-        slug: def.slug as string,
-        slot: content.slot,
-      };
-    }
-  }
-  throw new Error(
-    `farmUnequippableItem: no drop above the character's level in ${rounds} ` +
-      `rounds (${unkilled} of them left the enemy alive) — with kills ` +
-      'landing, equipment.json spreads minLevel across 1..10, so either the ' +
-      'drop roll or the level curve has regressed; with kills failing, the ' +
-      "swing budget no longer matches spawnEnemy's maxHp",
-  );
 }
 
 /**
@@ -226,9 +101,39 @@ verifies(SwTraceables.SW_055_EQUIP_ENFORCES_THE_ITEMS_MIN_LEVEL, () => {
   describe('equip min-level gate', () => {
     it('refuses an over-level item, then accepts it once the character has the level', async () => {
       const char = await createTestCharacter('LevelGateSpirit');
-      const item = await farmUnequippableItem(char);
+      const startLevel = await characterLevel(char);
 
-      // Scoped to the farmed definition: the character also owns the starter
+      // Deterministic: the item is granted, not rolled for. If this fails, the
+      // message names which of the two realistic reasons it was — a stale
+      // database (no `spawn_item_drop` in it) or content and the seeded
+      // item_definition table disagreeing — rather than pointing at the level
+      // curve or the hit budget, which no longer exist here to be at fault.
+      const drop = await grantItemDrop(char, TARGET_ITEM.slug);
+
+      const [def] = await sqlRows(
+        char.token,
+        `SELECT slug, min_level FROM item_definition WHERE item_def_id = ${drop.itemDefId}`,
+      );
+      expect(
+        def,
+        'the granted drop must resolve to an item definition',
+      ).toBeTruthy();
+      expect(
+        def.min_level,
+        'the target must sit above the level this test starts at',
+      ).toBeGreaterThan(startLevel);
+
+      const content = ITEMS.find((item) => item.slug === def.slug);
+      if (!content?.slot)
+        throw new Error(`no slot for ${def.slug} in equipment.json`);
+      const slot = content.slot;
+
+      // Pickup is range-checked (config.drops.pickupRangePx), and the granted
+      // drop sits on the character's own tile — the same call a player makes
+      // over a drop they walked up to.
+      await callReducer(char.token, 'pickup_item', { dropId: drop.itemDropId });
+
+      // Scoped to the granted definition: the character also owns the starter
       // weapon `startLife` equipped, and an unscoped query can hand back that
       // one instead — which is equippable at level 1, so the gate under test
       // would never fire.
@@ -236,30 +141,30 @@ verifies(SwTraceables.SW_055_EQUIP_ENFORCES_THE_ITEMS_MIN_LEVEL, () => {
         char.token,
         `SELECT item_instance_id FROM item_instance
            WHERE owner_character_id = ${char.characterId}
-             AND item_def_id = ${item.itemDefId}`,
+             AND item_def_id = ${drop.itemDefId}`,
       );
       expect(inst, 'pickup must create an item_instance row').toBeTruthy();
 
       const equip = () =>
         callReducer(char.token, 'equip_item', {
           itemInstanceId: inst.item_instance_id,
-          slot: { [wireSlot(item.slot)]: [] },
+          slot: { [wireSlot(slot)]: [] },
           slotOrdinal: 0,
         });
 
       expect(
         await characterLevel(char),
-        'the farmed item must still be above the character’s level',
-      ).toBeLessThan(item.minLevel);
+        'the granted item must still be above the character’s level',
+      ).toBeLessThan(def.min_level);
 
       await expect(
         equip(),
-        `${item.slug} (minLevel ${item.minLevel}) must be refused below that level`,
+        `${def.slug} (minLevel ${def.min_level}) must be refused below that level`,
       ).rejects.toThrow(
         // Pinned to this gate's own message. `ReducerError` alone would also
         // be satisfied by "not owned", "not equippable" or a malformed slot
         // argument, so the assertion would survive deleting the gate.
-        new RegExp(`Requires character level ${item.minLevel}`),
+        new RegExp(`Requires character level ${def.min_level}`),
       );
 
       expect(
@@ -269,11 +174,11 @@ verifies(SwTraceables.SW_055_EQUIP_ENFORCES_THE_ITEMS_MIN_LEVEL, () => {
 
       // Land exactly on the required level, so the same call proves the
       // boundary is inclusive rather than merely passing somewhere above it.
-      await raiseToLevel(char, item.minLevel);
+      await raiseToLevel(char, def.min_level);
       expect(
         await characterLevel(char),
         'raiseToLevel must land on the requirement, not past it',
-      ).toBe(item.minLevel);
+      ).toBe(def.min_level);
 
       await equip();
       expect(
@@ -281,5 +186,15 @@ verifies(SwTraceables.SW_055_EQUIP_ENFORCES_THE_ITEMS_MIN_LEVEL, () => {
         'the same equip must succeed once the level requirement is met',
       ).toHaveLength(1);
     }, 120_000);
+
+    it('spells compound slots the way the wire format expects', () => {
+      // Its own assertion because the item the gate test grants has a
+      // single-word slot: without this, nothing in the suite would notice if
+      // the conversion regressed, and the compound case would be back to
+      // depending on a drop roll to show up.
+      expect(wireSlot('main_hand')).toBe('mainHand');
+      expect(wireSlot('off_hand')).toBe('offHand');
+      expect(wireSlot('ring')).toBe('ring');
+    });
   });
 });
