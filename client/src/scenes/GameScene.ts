@@ -293,8 +293,11 @@ export class GameScene extends Phaser.Scene {
   private targetY = 0;
 
   private player!: Phaser.GameObjects.Container;
-  private dollManifest!: DollManifest;
-  private dollSheets!: DollSheetCache;
+  /** Both stay undefined while the manifest is missing; the doll is skipped. */
+  private dollManifest?: DollManifest;
+  private dollSheets?: DollSheetCache;
+  /** The circle the doll replaced, shown only while the doll draws nothing. */
+  private dollFallback!: Phaser.GameObjects.Graphics;
   private readonly dollOutfit = new DollOutfit();
   private dollWorn: WornItem[] = [];
   private dollStack: DollSheet[] = [];
@@ -591,17 +594,35 @@ export class GameScene extends Phaser.Scene {
   // ── Player doll ──────────────────────────────────────────────────────────────
 
   private _setupDoll() {
-    this.dollManifest = this.cache.json.get(DOLL_MANIFEST);
-    this.dollSheets = new DollSheetCache(({ file, cell }) => {
+    // The circle the doll replaced, kept for the case where no doll can be
+    // drawn: a missing manifest, or art that never arrives, must not leave
+    // the local player invisible.
+    this.dollFallback = this.add.graphics().setDepth(1);
+    this.dollFallback.fillStyle(0x4fc3f7, 1);
+    this.dollFallback.fillCircle(0, 0, PLAYER_R);
+
+    const manifest = this.cache.json.get(DOLL_MANIFEST) as
+      DollManifest | undefined;
+    if (!manifest?.bodies?.[DOLL_BODY]) {
+      console.error(
+        `[doll] ${DOLL_DIR}manifest.json is missing or has no ` +
+          `${DOLL_BODY} body; drawing the fallback circle`,
+      );
+      return;
+    }
+    this.dollManifest = manifest;
+
+    const sheets = new DollSheetCache(({ file, cell }) => {
       this.load.spritesheet(DOLL_DIR + file, DOLL_DIR + file, {
         frameWidth: cell,
         frameHeight: cell,
       });
       this.load.start();
     });
+    this.dollSheets = sheets;
     this.load.on('filecomplete', (key: string) => {
       if (!key.startsWith(DOLL_DIR)) return;
-      this.dollSheets.markLoaded(key.slice(DOLL_DIR.length));
+      sheets.markLoaded(key.slice(DOLL_DIR.length));
       this.dollStale = true;
     });
     this.load.on('loaderror', ({ key }: { key: string }) => {
@@ -609,7 +630,7 @@ export class GameScene extends Phaser.Scene {
         console.error(`[doll] ${key} did not load; drawing without it`);
     });
     // The base layers, so that a new life has a body to show at once.
-    this.dollSheets.ready(dollStack([], DOLL_BODY, this.dollManifest));
+    sheets.ready(dollStack([], DOLL_BODY, manifest));
   }
 
   /**
@@ -634,19 +655,29 @@ export class GameScene extends Phaser.Scene {
   }
 
   private _updateDoll(moving: DollState['moving']) {
+    this._poseDoll(moving);
+    // Nothing drawn: the circle keeps the player findable on the map.
+    this.dollFallback.setPosition(this.player.x, this.player.y);
+    this.dollFallback.setVisible(this.player.list.length === 0);
+  }
+
+  private _poseDoll(moving: DollState['moving']) {
+    const { dollManifest, dollSheets } = this;
+    if (!dollManifest || !dollSheets) return;
+
     const { characterId, alive } = this.localCharacter!;
     const worn = this.dollOutfit.refresh(alive, () =>
       this._wornItems(characterId),
     );
     if (worn) {
       this.dollWorn = worn;
-      this.dollStack = dollStack(worn, DOLL_BODY, this.dollManifest);
+      this.dollStack = dollStack(worn, DOLL_BODY, dollManifest);
       this.dollStale = true;
     }
     if (this.dollStale) {
       this.dollStale = false;
       this.player.removeAll(true);
-      for (const { file } of this.dollSheets.ready(this.dollStack))
+      for (const { file } of dollSheets.ready(this.dollStack))
         this.player.add(
           this.add.sprite(0, DOLL_Y, DOLL_DIR + file).setScale(TILE_SCALE),
         );
@@ -660,18 +691,20 @@ export class GameScene extends Phaser.Scene {
         moving,
         lastFacing: this.dollFacing,
       },
-      this.dollManifest.anims,
+      dollManifest.anims,
     );
     this.dollFacing = facing;
-    const frame = row * this.dollManifest.cols + col;
+    const frame = row * dollManifest.cols + col;
     for (const layer of this.player.list)
       (layer as Phaser.GameObjects.Sprite).setFrame(frame);
   }
 
   private _playDollAction(school: DamageSchool['tag'], nx: number, ny: number) {
+    const manifest = this.dollManifest;
+    if (!manifest) return;
     const mainHand = this.dollWorn.find((item) => item.slot === 'MainHand');
     this.dollAction = {
-      anim: actionAnim(school, mainHand?.slug, DOLL_BODY, this.dollManifest),
+      anim: actionAnim(school, mainHand?.slug, DOLL_BODY, manifest),
       facing: facingOf(nx, ny),
       startedAt: this.time.now,
     };

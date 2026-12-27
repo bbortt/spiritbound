@@ -24,6 +24,7 @@ One turns the worn items into an ordered stack of layers; the other turns moveme
 The container stands where the circle stood: the art is drawn at the tiles' own scale (1.5), with the feet on the circle's lower edge.
 Movement, hit tests and effects keep reading the same position, so this story changes no combat geometry.
 The white aim dot stays, because four facings are too coarse to aim by.
+If no layer can be drawn at all, the circle the doll replaced is drawn instead, so a missing manifest or unfetched Git LFS art leaves the player visible rather than absent.
 
 The body is one client constant, `male`, since no character choice exists to read it from.
 
