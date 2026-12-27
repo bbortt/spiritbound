@@ -3,7 +3,7 @@ Paper-doll art is committed build output, and a test holds it to every item and 
 
 **Lens**: ARCH
 
-**Status**: planned
+**Status**: active
 
 **Description**
 `tools/paperdoll/build.py` writes the layer sheets, `manifest.json` and `CREDITS.txt` to `client/public/paperdoll/`, and those files are committed.
@@ -39,3 +39,7 @@ It also asserts that each file is non-empty, so a moved file fails instead of pa
 
 - [ARCH-014](ARCH-014-the-verse-lives-in-the-document-and-the-manifest-is-tested-against-it.md) — the precedent for two files kept in step by a test
 - [SYS-008](SYS-008-content-is-authored-as-json-validated-then-idempotently-seeded.md) — the item content the art must cover
+
+## Changes
+
+- **2026-12-27** — Set active: implementation of STR-021 began.

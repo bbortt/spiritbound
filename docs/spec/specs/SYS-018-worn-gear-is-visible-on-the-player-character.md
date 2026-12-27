@@ -3,7 +3,7 @@ Worn gear is visible on the player's own character in the world
 
 **Lens**: SYS
 
-**Status**: planned
+**Status**: active
 
 **Description**
 The local player's character is drawn wearing what it has equipped, in all twelve equip positions, and the picture follows every equip, unequip and death.
@@ -25,3 +25,7 @@ Reviewed through the SW specs that realize it, plus a browser check that equips 
 
 - [SYS-001](SYS-001-equip-gear-to-change-combat-stats.md) — the same equipped rows, read there for stats
 - [SYS-006](SYS-006-death-destroys-gear-and-un-attuned-cards-keeps-only-what-was-attuned.md) — the loss this makes visible
+
+## Changes
+
+- **2026-12-27** — Set active: implementation of STR-021 began.

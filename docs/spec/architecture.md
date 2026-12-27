@@ -31,6 +31,9 @@ pipeline that feeds both:
   input (click-to-move, cursor-aimed cast/attack), rendering, and reducer
   calls; `client/src/ui/*.ts` are the panel UIs (character sheet,
   inventory, card collection).
+  `client/src/playerDoll.ts` decides which paper-doll layers and frame the
+  local player shows; the scene only draws them, from the art that
+  `tools/paperdoll` builds into `client/public/paperdoll/`.
   The client **renders and requests**; it
   never decides an outcome that matters for permadeath (damage, HP/MP,
   drops, XP, level) — see Dependency direction below.

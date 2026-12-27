@@ -31,6 +31,21 @@ import { buildCastDescriptors, type CastDescriptor } from '../castSlots';
 import { INVENTORY_CONFIG, hasRoomForOne } from '../bagRows';
 import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 import { computeHandSlots } from '../handSlots';
+import type { DamageSchool } from '../generated/types';
+import {
+  DollOutfit,
+  DollSheetCache,
+  actionAnim,
+  dollPose,
+  dollStack,
+  facingOf,
+  type DollAction,
+  type DollManifest,
+  type DollSheet,
+  type DollState,
+  type Facing,
+  type WornItem,
+} from '../playerDoll';
 import { nextTutorialHint, type HintTrigger } from '../tutorialHints';
 import {
   classifyKillXp,
@@ -101,6 +116,16 @@ const ZONE = buildEntryZone();
 const TILE_TEX = 'mountains';
 /** The tileset art is 32 px; the world runs on 48 px tiles. */
 const TILE_SCALE = TILE_SIZE / SRC_TILE;
+
+// ── Player doll ───────────────────────────────────────────────────────────────
+
+const DOLL_MANIFEST = 'doll-manifest';
+const DOLL_DIR = 'paperdoll/';
+/** The only body until character creation offers a choice. */
+const DOLL_BODY = 'male';
+const DOLL_FIRST_FACING = facingOf(0, 1);
+/** Puts the feet, 30 px below the middle of a cell, on the rim at PLAYER_R. */
+const DOLL_Y = PLAYER_R - 30 * TILE_SCALE;
 
 // ── Enemy graphics data (client side, mirrors DB row) ─────────────────────────
 
@@ -267,7 +292,16 @@ export class GameScene extends Phaser.Scene {
   private targetX = 0;
   private targetY = 0;
 
-  private playerCircle!: Phaser.GameObjects.Graphics;
+  private player!: Phaser.GameObjects.Container;
+  private dollManifest!: DollManifest;
+  private dollSheets!: DollSheetCache;
+  private readonly dollOutfit = new DollOutfit();
+  private dollWorn: WornItem[] = [];
+  private dollStack: DollSheet[] = [];
+  private dollStale = false;
+  private dollFacing: Facing = DOLL_FIRST_FACING;
+  private dollAction: DollAction | null = null;
+  private diedAt: number | null = null;
   private moveLine!: Phaser.GameObjects.Graphics;
   private facingLine!: Phaser.GameObjects.Graphics;
 
@@ -350,6 +384,7 @@ export class GameScene extends Phaser.Scene {
 
   preload() {
     this.load.image(TILE_TEX, 'tiles/mountains-v6.png');
+    this.load.json(DOLL_MANIFEST, `${DOLL_DIR}manifest.json`);
   }
 
   create() {
@@ -361,12 +396,10 @@ export class GameScene extends Phaser.Scene {
     this._createTileLayer(ZONE.overlay, -2);
     this.cameras.main.setBounds(0, 0, WORLD_W, WORLD_H);
 
-    // ── Local player circle ───────────────────────────────────────────────────
-    this.playerCircle = this.add.graphics();
-    this.playerCircle.fillStyle(0x4fc3f7, 1);
-    this.playerCircle.fillCircle(0, 0, PLAYER_R);
-    this.playerCircle.setDepth(1);
-    this.cameras.main.startFollow(this.playerCircle);
+    // ── Local player ──────────────────────────────────────────────────────────
+    this.player = this.add.container().setDepth(1);
+    this._setupDoll();
+    this.cameras.main.startFollow(this.player);
 
     // ── Move line & facing indicator ──────────────────────────────────────────
     this.moveLine = this.add.graphics().setDepth(0);
@@ -502,24 +535,28 @@ export class GameScene extends Phaser.Scene {
       this._onPanelAction(action, payload);
 
     this.conn.db.itemInstance.onInsert((_ctx, row) => {
+      this.dollOutfit.invalidate();
       if (row.ownerCharacterId !== this.localCharacter?.characterId) return;
       this.localItemInst.set(row.itemInstanceId, row);
       this.inventoryPanel.onInstanceInsert(row);
       this.characterSheet.onInstanceInsert(row);
     });
     this.conn.db.itemInstance.onDelete((_ctx, row) => {
+      this.dollOutfit.invalidate();
       this.localItemInst.delete(row.itemInstanceId);
       this.inventoryPanel.onInstanceDelete(row);
       this.characterSheet.onInstanceDelete(row);
     });
 
     this.conn.db.equippedItem.onInsert((_ctx, row) => {
+      this.dollOutfit.invalidate();
       if (row.characterId !== this.localCharacter?.characterId) return;
       this.localEquippedItem.set(row.equippedItemId, row);
       this.inventoryPanel.onEquippedInsert(row);
       this.characterSheet.onEquippedInsert(row);
     });
     this.conn.db.equippedItem.onDelete((_ctx, row) => {
+      this.dollOutfit.invalidate();
       this.localEquippedItem.delete(row.equippedItemId);
       this.inventoryPanel.onEquippedDelete(row);
       this.characterSheet.onEquippedDelete(row);
@@ -551,6 +588,95 @@ export class GameScene extends Phaser.Scene {
       .setVisible(false);
   }
 
+  // ── Player doll ──────────────────────────────────────────────────────────────
+
+  private _setupDoll() {
+    this.dollManifest = this.cache.json.get(DOLL_MANIFEST);
+    this.dollSheets = new DollSheetCache(({ file, cell }) => {
+      this.load.spritesheet(DOLL_DIR + file, DOLL_DIR + file, {
+        frameWidth: cell,
+        frameHeight: cell,
+      });
+      this.load.start();
+    });
+    this.load.on('filecomplete', (key: string) => {
+      if (!key.startsWith(DOLL_DIR)) return;
+      this.dollSheets.markLoaded(key.slice(DOLL_DIR.length));
+      this.dollStale = true;
+    });
+    this.load.on('loaderror', ({ key }: { key: string }) => {
+      if (key.startsWith(DOLL_DIR))
+        console.error(`[doll] ${key} did not load; drawing without it`);
+    });
+    // The base layers, so that a new life has a body to show at once.
+    this.dollSheets.ready(dollStack([], DOLL_BODY, this.dollManifest));
+  }
+
+  /**
+   * Read from the SDK's cache rather than localEquippedItem: that map skips
+   * rows that arrive before the character they belong to.
+   */
+  private _wornItems(characterId: bigint): WornItem[] {
+    const { equippedItem, itemInstance, itemDefinition } = this.conn.db;
+    const worn: WornItem[] = [];
+    for (const row of equippedItem.iter()) {
+      if (row.characterId !== characterId) continue;
+      const inst = itemInstance.itemInstanceId.find(row.itemInstanceId);
+      const def = inst && itemDefinition.itemDefId.find(inst.itemDefId);
+      if (def)
+        worn.push({
+          slug: def.slug,
+          slot: row.slot.tag,
+          ordinal: row.slotOrdinal,
+        });
+    }
+    return worn;
+  }
+
+  private _updateDoll(moving: DollState['moving']) {
+    const { characterId, alive } = this.localCharacter!;
+    const worn = this.dollOutfit.refresh(alive, () =>
+      this._wornItems(characterId),
+    );
+    if (worn) {
+      this.dollWorn = worn;
+      this.dollStack = dollStack(worn, DOLL_BODY, this.dollManifest);
+      this.dollStale = true;
+    }
+    if (this.dollStale) {
+      this.dollStale = false;
+      this.player.removeAll(true);
+      for (const { file } of this.dollSheets.ready(this.dollStack))
+        this.player.add(
+          this.add.sprite(0, DOLL_Y, DOLL_DIR + file).setScale(TILE_SCALE),
+        );
+    }
+
+    const { facing, row, col } = dollPose(
+      {
+        now: this.time.now,
+        diedAt: this.diedAt,
+        action: this.dollAction,
+        moving,
+        lastFacing: this.dollFacing,
+      },
+      this.dollManifest.anims,
+    );
+    this.dollFacing = facing;
+    const frame = row * this.dollManifest.cols + col;
+    for (const layer of this.player.list)
+      (layer as Phaser.GameObjects.Sprite).setFrame(frame);
+  }
+
+  private _playDollAction(school: DamageSchool['tag'], nx: number, ny: number) {
+    const mainHand = this.dollWorn.find((item) => item.slot === 'MainHand');
+    this.dollAction = {
+      anim: actionAnim(school, mainHand?.slug, DOLL_BODY, this.dollManifest),
+      facing: facingOf(nx, ny),
+      startedAt: this.time.now,
+    };
+  }
+
   // ── Tilemap helpers ───────────────────────────────────────────────────────────
 
   /** Render one grid of tileset indices (EMPTY leaves the cell blank). */
@@ -572,32 +698,34 @@ export class GameScene extends Phaser.Scene {
   update(_time: number, delta: number) {
     if (!this.localCharacter) return;
 
+    let moving: DollState['moving'] = null;
     if (this.localCharacter.alive) {
       // ── Move ────────────────────────────────────────────────────────────────
       {
-        const dx = this.targetX - this.playerCircle.x;
-        const dy = this.targetY - this.playerCircle.y;
+        const dx = this.targetX - this.player.x;
+        const dy = this.targetY - this.player.y;
         const dist = Math.sqrt(dx * dx + dy * dy);
         if (dist > 4) {
+          moving = { dx, dy };
           const step = MOVE_SPEED * (delta / 1000);
           if (step >= dist) {
-            this.playerCircle.x = this.targetX;
-            this.playerCircle.y = this.targetY;
+            this.player.x = this.targetX;
+            this.player.y = this.targetY;
           } else {
-            this.playerCircle.x += (dx / dist) * step;
-            this.playerCircle.y += (dy / dist) * step;
+            this.player.x += (dx / dist) * step;
+            this.player.y += (dy / dist) * step;
           }
         }
       }
 
-      const mdx = this.targetX - this.playerCircle.x;
-      const mdy = this.targetY - this.playerCircle.y;
+      const mdx = this.targetX - this.player.x;
+      const mdy = this.targetY - this.player.y;
       this.moveLine.clear();
       if (mdx * mdx + mdy * mdy > 25) {
         this._drawDottedLine(
           this.moveLine,
-          this.playerCircle.x,
-          this.playerCircle.y,
+          this.player.x,
+          this.player.y,
           this.targetX,
           this.targetY,
         );
@@ -605,20 +733,21 @@ export class GameScene extends Phaser.Scene {
 
       const ptr = this.input.activePointer;
       const angle = Phaser.Math.Angle.Between(
-        this.playerCircle.x,
-        this.playerCircle.y,
+        this.player.x,
+        this.player.y,
         ptr.worldX,
         ptr.worldY,
       );
       this.facingLine.clear();
       this.facingLine.fillStyle(0xffffff, 0.9);
       this.facingLine.fillCircle(
-        this.playerCircle.x + Math.cos(angle) * PLAYER_R,
-        this.playerCircle.y + Math.sin(angle) * PLAYER_R,
+        this.player.x + Math.cos(angle) * PLAYER_R,
+        this.player.y + Math.sin(angle) * PLAYER_R,
         4,
       );
     }
 
+    this._updateDoll(moving);
     this._updateHud();
     for (const { ctrl } of this.casts.values()) ctrl.update();
     this._updateEnemyMovement(delta);
@@ -682,7 +811,11 @@ export class GameScene extends Phaser.Scene {
       this.localCharacter = row;
       this.targetX = row.posX;
       this.targetY = row.posY;
-      this.playerCircle.setPosition(row.posX, row.posY);
+      this.player.setPosition(row.posX, row.posY);
+      this.dollOutfit.invalidate();
+      this.dollAction = null;
+      this.dollFacing = DOLL_FIRST_FACING;
+      this.diedAt = null;
       if (this.isDead) this._hideDeathOverlay();
       this._updateHud();
       this.characterSheet?.setCharacter(row);
@@ -721,6 +854,7 @@ export class GameScene extends Phaser.Scene {
       if (row.level !== old.level) this._refreshAllEnemyLevelLabels();
 
       if (!row.alive && wasAlive) {
+        this.diedAt = this.time.now;
         const survived = [...this.localCardInst.values()]
           .filter((ci) => ci.attuned)
           .map((ci) => this._cardDefs.get(ci.cardDefId)?.name ?? '?');
@@ -732,8 +866,8 @@ export class GameScene extends Phaser.Scene {
       }
 
       if (row.alive) {
-        const dx = row.posX - this.playerCircle.x;
-        const dy = row.posY - this.playerCircle.y;
+        const dx = row.posX - this.player.x;
+        const dy = row.posY - this.player.y;
         if (dx * dx + dy * dy > 25) {
           this.targetX = row.posX;
           this.targetY = row.posY;
@@ -1081,6 +1215,7 @@ export class GameScene extends Phaser.Scene {
 
   private _onItemDefRow(row: ItemDefinition) {
     this._itemDefs.set(row.itemDefId, row);
+    this.dollOutfit.invalidate();
     this.inventoryPanel?.onItemDefRow(row);
     this.characterSheet?.onItemDefRow(row);
   }
@@ -1132,8 +1267,8 @@ export class GameScene extends Phaser.Scene {
         slotX: this.slot1X + d.slotIndex * (CARD_SW + CARD_GAP),
         slotY: this.slot1Y,
         getPlayerPos: () => ({
-          x: this.playerCircle.x,
-          y: this.playerCircle.y,
+          x: this.player.x,
+          y: this.player.y,
         }),
         isAlive: () => !!this.localCharacter?.alive,
         // Gate on the subscribed server row: the client keeps no MP counter of
@@ -1370,8 +1505,8 @@ export class GameScene extends Phaser.Scene {
   private _clampWalkable(tx: number, ty: number): { x: number; y: number } {
     if (!this._isSolid(tx, ty)) return { x: tx, y: ty };
 
-    const px = this.playerCircle.x;
-    const py = this.playerCircle.y;
+    const px = this.player.x;
+    const py = this.player.y;
     const dx = tx - px;
     const dy = ty - py;
 
@@ -1396,11 +1531,10 @@ export class GameScene extends Phaser.Scene {
       const dx = clickX - data.x;
       const dy = clickY - data.y;
       if (dx * dx + dy * dy < STOP_RADIUS * STOP_RADIUS) {
-        const pdx = data.x - this.playerCircle.x;
-        const pdy = data.y - this.playerCircle.y;
+        const pdx = data.x - this.player.x;
+        const pdy = data.y - this.player.y;
         const pDist = Math.sqrt(pdx * pdx + pdy * pdy);
-        if (pDist <= STOP_RADIUS)
-          return { x: this.playerCircle.x, y: this.playerCircle.y };
+        if (pDist <= STOP_RADIUS) return { x: this.player.x, y: this.player.y };
         return {
           x: data.x - (pdx / pDist) * STOP_RADIUS,
           y: data.y - (pdy / pDist) * STOP_RADIUS,
@@ -1471,8 +1605,8 @@ export class GameScene extends Phaser.Scene {
     });
 
     this._floatText(
-      this.playerCircle.x,
-      this.playerCircle.y - PLAYER_R - 10,
+      this.player.x,
+      this.player.y - PLAYER_R - 10,
       `-${damage}`,
       { color: '#ff4444', fontSize: '18px', strokeThickness: 3 },
     );
@@ -1496,10 +1630,10 @@ export class GameScene extends Phaser.Scene {
     SwTraceables.SW_067_THE_HUD_AND_THE_CHARACTER_SHEET_SHOW_THE_ACTIVE_CHARACTERS_OWN_MARKS,
     (amount: bigint) => {
       this._floatText(
-        this.playerCircle.x,
+        this.player.x,
         // Clear of where a hit's own number sits: the mob's last swing can land
         // in the same frame as the blow that killed it.
-        this.playerCircle.y - PLAYER_R - 34,
+        this.player.y - PLAYER_R - 34,
         `+${amount} Marks`,
         { color: '#ffdd55', duration: 1000 },
       );
@@ -1625,8 +1759,8 @@ export class GameScene extends Phaser.Scene {
     if (this.time.now - this.lastAttackTime < ATTACK_COOLDOWN) return;
     this.lastAttackTime = this.time.now;
 
-    const ox = this.playerCircle.x;
-    const oy = this.playerCircle.y;
+    const ox = this.player.x;
+    const oy = this.player.y;
     const dx = worldX - ox;
     const dy = worldY - oy;
     const dist = Math.sqrt(dx * dx + dy * dy);
@@ -1636,6 +1770,7 @@ export class GameScene extends Phaser.Scene {
     const ny = dy / dist;
     const geo = this._basicAttackGeometry();
     const travelDist = Math.min(dist, geo.range);
+    this._playDollAction('Physical', nx, ny);
 
     this._muzzleFlash(ox, oy);
     this._showConePreview(ox, oy, nx, ny, geo.range, geo.halfAngle, 0xffffff);
@@ -1696,8 +1831,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private _executeCast(d: CastDescriptor, nx: number, ny: number) {
-    const ox = this.playerCircle.x;
-    const oy = this.playerCircle.y;
+    this._playDollAction(d.school, nx, ny);
+    const ox = this.player.x;
+    const oy = this.player.y;
 
     this._muzzleFlash(ox, oy);
     this._showConePreview(ox, oy, nx, ny, d.range, d.halfAngle, d.color);
@@ -1789,8 +1925,8 @@ export class GameScene extends Phaser.Scene {
    * level that grants none.
    */
   private _triggerLevelUp(newLevel: number) {
-    const x = this.playerCircle.x;
-    const y = this.playerCircle.y;
+    const x = this.player.x;
+    const y = this.player.y;
 
     // Golden flash expanding from the player sprite.
     const flash = this.add.graphics().setPosition(x, y).setDepth(5);
@@ -2359,8 +2495,8 @@ export class GameScene extends Phaser.Scene {
   private _updateProximity() {
     if (!this.localCharacter?.alive) return;
 
-    const px = this.playerCircle.x;
-    const py = this.playerCircle.y;
+    const px = this.player.x;
+    const py = this.player.y;
 
     // Spirit
     const sdx = px - SPIRIT_X;

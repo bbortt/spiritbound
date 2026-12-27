@@ -8,7 +8,7 @@ import {
   ConTraceables,
 } from '../../src/clew/traceables/clew';
 import { CAST_SHAPE_OF, SHAPE_GEOMETRY, type CastShape } from './castGeometry';
-import type { CardType, ShapeType } from './generated/types';
+import type { CardType, DamageSchool, ShapeType } from './generated/types';
 
 /** Phaser key names for active slots 0..9: the number row as it reads, 0 last. */
 export const SLOT_KEYS = [
@@ -35,6 +35,8 @@ export interface CastDescriptor {
   color: number;
   cooldownMs: number;
   mpCost: number;
+  /** Which animation the caster plays. */
+  school: DamageSchool['tag'];
 }
 
 /**
@@ -54,6 +56,7 @@ export interface CardDefRow {
   baseShape: ShapeType;
   baseCooldown: number;
   mpCost: number;
+  scalingSchool: DamageSchool;
 }
 
 /**
@@ -94,6 +97,7 @@ export const buildCastDescriptors = realizes(
           color,
           cooldownMs: def.baseCooldown * 1000,
           mpCost: def.mpCost,
+          school: def.scalingSchool.tag,
         });
       }
       return out.sort((a, b) => a.slotIndex - b.slotIndex);

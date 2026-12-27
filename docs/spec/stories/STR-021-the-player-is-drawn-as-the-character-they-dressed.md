@@ -1,7 +1,7 @@
 **Title**
 The player is drawn as the character they dressed, not as a blue circle
 
-**Status**: planned
+**Status**: done
 
 **Business Value**
 "Gear is your body" is a design pillar, and today gear is only a list of names and numbers in a panel.

@@ -1,0 +1,1106 @@
+{
+  "cols": 9,
+  "anims": {
+    "walk": {
+      "row": 0,
+      "frames": 9,
+      "facings": 4
+    },
+    "slash": {
+      "row": 4,
+      "frames": 6,
+      "facings": 4
+    },
+    "thrust": {
+      "row": 8,
+      "frames": 8,
+      "facings": 4
+    },
+    "spellcast": {
+      "row": 12,
+      "frames": 7,
+      "facings": 4
+    },
+    "hurt": {
+      "row": 16,
+      "frames": 6,
+      "facings": 1
+    }
+  },
+  "bodies": {
+    "male": {
+      "body": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/body.10.png",
+            "z": 10,
+            "cell": 64
+          }
+        ]
+      },
+      "head": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/head.100.png",
+            "z": 100,
+            "cell": 64
+          }
+        ]
+      },
+      "hair": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/hair.120.png",
+            "z": 120,
+            "cell": 64
+          }
+        ]
+      },
+      "shirt": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/shirt.35.png",
+            "z": 35,
+            "cell": 64
+          }
+        ]
+      },
+      "shorts": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/shorts.20.png",
+            "z": 20,
+            "cell": 64
+          }
+        ]
+      },
+      "worn-dagger": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/worn-dagger.140.png",
+            "z": 140,
+            "cell": 128
+          },
+          {
+            "file": "male/worn-dagger.9.png",
+            "z": 9,
+            "cell": 128
+          }
+        ]
+      },
+      "apprentice-staff": {
+        "anims": [
+          "walk",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/apprentice-staff.140.png",
+            "z": 140,
+            "cell": 64
+          },
+          {
+            "file": "male/apprentice-staff.9.png",
+            "z": 9,
+            "cell": 64
+          }
+        ]
+      },
+      "notched-falchion": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/notched-falchion.140.png",
+            "z": 140,
+            "cell": 128
+          },
+          {
+            "file": "male/notched-falchion.9.png",
+            "z": 9,
+            "cell": 128
+          }
+        ]
+      },
+      "whisperwood-wand": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/whisperwood-wand.140.png",
+            "z": 140,
+            "cell": 128
+          }
+        ]
+      },
+      "spirit-focus": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/spirit-focus.140.png",
+            "z": 140,
+            "cell": 64
+          },
+          {
+            "file": "male/spirit-focus.9.png",
+            "z": 9,
+            "cell": 64
+          }
+        ]
+      },
+      "oak-buckler": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/oak-buckler.110.png",
+            "z": 110,
+            "cell": 128
+          }
+        ]
+      },
+      "leather-cap": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/leather-cap.120.png",
+            "z": 120,
+            "cell": 64
+          }
+        ]
+      },
+      "hunters-hood": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/hunters-hood.125.png",
+            "z": 125,
+            "cell": 64
+          },
+          {
+            "file": "male/hunters-hood.130.png",
+            "z": 130,
+            "cell": 64
+          }
+        ]
+      },
+      "iron-chestplate": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/iron-chestplate.60.png",
+            "z": 60,
+            "cell": 64
+          }
+        ]
+      },
+      "chainmail-vest": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/chainmail-vest.50.png",
+            "z": 50,
+            "cell": 64
+          }
+        ]
+      },
+      "vale-wraps": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/vale-wraps.70.png",
+            "z": 70,
+            "cell": 64
+          }
+        ]
+      },
+      "ironknuckle-gauntlets": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/ironknuckle-gauntlets.60.png",
+            "z": 60,
+            "cell": 64
+          },
+          {
+            "file": "male/ironknuckle-gauntlets.70.png",
+            "z": 70,
+            "cell": 64
+          }
+        ]
+      },
+      "padded-breeches": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/padded-breeches.20.png",
+            "z": 20,
+            "cell": 64
+          }
+        ]
+      },
+      "wardens-greaves": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/wardens-greaves.20.png",
+            "z": 20,
+            "cell": 64
+          }
+        ]
+      },
+      "traveller-boots": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/traveller-boots.25.png",
+            "z": 25,
+            "cell": 64
+          }
+        ]
+      },
+      "vale-striders": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/vale-striders.25.png",
+            "z": 25,
+            "cell": 64
+          }
+        ]
+      },
+      "copper-band.0": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/copper-band.0.75.png",
+            "z": 75,
+            "cell": 64
+          }
+        ]
+      },
+      "copper-band.1": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/copper-band.1.75.png",
+            "z": 75,
+            "cell": 64
+          }
+        ]
+      },
+      "spiritbound-ring.0": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/spiritbound-ring.0.75.png",
+            "z": 75,
+            "cell": 64
+          }
+        ]
+      },
+      "spiritbound-ring.1": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/spiritbound-ring.1.75.png",
+            "z": 75,
+            "cell": 64
+          }
+        ]
+      },
+      "pine-cord": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/pine-cord.80.png",
+            "z": 80,
+            "cell": 64
+          },
+          {
+            "file": "male/pine-cord.81.png",
+            "z": 81,
+            "cell": 64
+          }
+        ]
+      },
+      "hollow-pendant": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/hollow-pendant.80.png",
+            "z": 80,
+            "cell": 64
+          },
+          {
+            "file": "male/hollow-pendant.81.png",
+            "z": 81,
+            "cell": 64
+          }
+        ]
+      },
+      "chipped-stud.0": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/chipped-stud.0.115.png",
+            "z": 115,
+            "cell": 64
+          }
+        ]
+      },
+      "chipped-stud.1": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/chipped-stud.1.115.png",
+            "z": 115,
+            "cell": 64
+          }
+        ]
+      },
+      "wardens-drop.0": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/wardens-drop.0.115.png",
+            "z": 115,
+            "cell": 64
+          }
+        ]
+      },
+      "wardens-drop.1": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "male/wardens-drop.1.115.png",
+            "z": 115,
+            "cell": 64
+          }
+        ]
+      }
+    },
+    "female": {
+      "body": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/body.10.png",
+            "z": 10,
+            "cell": 64
+          }
+        ]
+      },
+      "head": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/head.100.png",
+            "z": 100,
+            "cell": 64
+          }
+        ]
+      },
+      "hair": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/hair.120.png",
+            "z": 120,
+            "cell": 64
+          }
+        ]
+      },
+      "shirt": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/shirt.35.png",
+            "z": 35,
+            "cell": 64
+          }
+        ]
+      },
+      "shorts": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/shorts.20.png",
+            "z": 20,
+            "cell": 64
+          }
+        ]
+      },
+      "worn-dagger": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/worn-dagger.140.png",
+            "z": 140,
+            "cell": 128
+          },
+          {
+            "file": "female/worn-dagger.9.png",
+            "z": 9,
+            "cell": 128
+          }
+        ]
+      },
+      "apprentice-staff": {
+        "anims": [
+          "walk",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/apprentice-staff.140.png",
+            "z": 140,
+            "cell": 64
+          },
+          {
+            "file": "female/apprentice-staff.9.png",
+            "z": 9,
+            "cell": 64
+          }
+        ]
+      },
+      "notched-falchion": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/notched-falchion.140.png",
+            "z": 140,
+            "cell": 128
+          },
+          {
+            "file": "female/notched-falchion.9.png",
+            "z": 9,
+            "cell": 128
+          }
+        ]
+      },
+      "whisperwood-wand": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/whisperwood-wand.140.png",
+            "z": 140,
+            "cell": 128
+          }
+        ]
+      },
+      "spirit-focus": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/spirit-focus.140.png",
+            "z": 140,
+            "cell": 64
+          },
+          {
+            "file": "female/spirit-focus.9.png",
+            "z": 9,
+            "cell": 64
+          }
+        ]
+      },
+      "oak-buckler": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/oak-buckler.110.png",
+            "z": 110,
+            "cell": 128
+          }
+        ]
+      },
+      "leather-cap": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/leather-cap.120.png",
+            "z": 120,
+            "cell": 64
+          }
+        ]
+      },
+      "hunters-hood": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/hunters-hood.125.png",
+            "z": 125,
+            "cell": 64
+          },
+          {
+            "file": "female/hunters-hood.130.png",
+            "z": 130,
+            "cell": 64
+          }
+        ]
+      },
+      "iron-chestplate": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/iron-chestplate.60.png",
+            "z": 60,
+            "cell": 64
+          }
+        ]
+      },
+      "chainmail-vest": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/chainmail-vest.50.png",
+            "z": 50,
+            "cell": 64
+          }
+        ]
+      },
+      "vale-wraps": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/vale-wraps.70.png",
+            "z": 70,
+            "cell": 64
+          }
+        ]
+      },
+      "ironknuckle-gauntlets": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/ironknuckle-gauntlets.60.png",
+            "z": 60,
+            "cell": 64
+          },
+          {
+            "file": "female/ironknuckle-gauntlets.70.png",
+            "z": 70,
+            "cell": 64
+          }
+        ]
+      },
+      "padded-breeches": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/padded-breeches.20.png",
+            "z": 20,
+            "cell": 64
+          }
+        ]
+      },
+      "wardens-greaves": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/wardens-greaves.20.png",
+            "z": 20,
+            "cell": 64
+          }
+        ]
+      },
+      "traveller-boots": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/traveller-boots.25.png",
+            "z": 25,
+            "cell": 64
+          }
+        ]
+      },
+      "vale-striders": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/vale-striders.25.png",
+            "z": 25,
+            "cell": 64
+          }
+        ]
+      },
+      "copper-band.0": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/copper-band.0.75.png",
+            "z": 75,
+            "cell": 64
+          }
+        ]
+      },
+      "copper-band.1": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/copper-band.1.75.png",
+            "z": 75,
+            "cell": 64
+          }
+        ]
+      },
+      "spiritbound-ring.0": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/spiritbound-ring.0.75.png",
+            "z": 75,
+            "cell": 64
+          }
+        ]
+      },
+      "spiritbound-ring.1": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/spiritbound-ring.1.75.png",
+            "z": 75,
+            "cell": 64
+          }
+        ]
+      },
+      "pine-cord": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/pine-cord.80.png",
+            "z": 80,
+            "cell": 64
+          },
+          {
+            "file": "female/pine-cord.81.png",
+            "z": 81,
+            "cell": 64
+          }
+        ]
+      },
+      "hollow-pendant": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/hollow-pendant.80.png",
+            "z": 80,
+            "cell": 64
+          },
+          {
+            "file": "female/hollow-pendant.81.png",
+            "z": 81,
+            "cell": 64
+          }
+        ]
+      },
+      "chipped-stud.0": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/chipped-stud.0.115.png",
+            "z": 115,
+            "cell": 64
+          }
+        ]
+      },
+      "chipped-stud.1": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/chipped-stud.1.115.png",
+            "z": 115,
+            "cell": 64
+          }
+        ]
+      },
+      "wardens-drop.0": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/wardens-drop.0.115.png",
+            "z": 115,
+            "cell": 64
+          }
+        ]
+      },
+      "wardens-drop.1": {
+        "anims": [
+          "walk",
+          "slash",
+          "thrust",
+          "spellcast",
+          "hurt"
+        ],
+        "sheets": [
+          {
+            "file": "female/wardens-drop.1.115.png",
+            "z": 115,
+            "cell": 64
+          }
+        ]
+      }
+    }
+  }
+}

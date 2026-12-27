@@ -3,7 +3,7 @@ An attack or cast animation outranks walking and faces the aim; otherwise the do
 
 **Lens**: SW
 
-**Status**: planned
+**Status**: active
 
 **Description**
 A pure function picks the animation, facing and frame of the doll.
@@ -49,3 +49,7 @@ A browser check confirms that damage numbers appear at the same moment as before
 - [ARCH-003](ARCH-003-client-confirms-hit-geometry-server-resolves-damage.md) — geometry is confirmed at cast time, which the animation must not delay
 - [SW-063](SW-063-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md) — the cast descriptor, which gains the card's school
 - [SW-008](SW-008-bare-weapon-swing-substitutes-weapon-stats-for-a-card.md) — the basic attack this animates
+
+## Changes
+
+- **2026-12-27** — Set active: implementation of STR-021 began.
