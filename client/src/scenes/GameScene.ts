@@ -126,6 +126,8 @@ const DOLL_BODY = 'male';
 const DOLL_FIRST_FACING = facingOf(0, 1);
 /** Puts the feet, 30 px below the middle of a cell, on the rim at PLAYER_R. */
 const DOLL_Y = PLAYER_R - 30 * TILE_SCALE;
+/** The cell's top edge; float text clears this instead of the circle's rim. */
+const DOLL_TOP = DOLL_Y - 32 * TILE_SCALE;
 
 // ── Enemy graphics data (client side, mirrors DB row) ─────────────────────────
 
@@ -305,6 +307,8 @@ export class GameScene extends Phaser.Scene {
   private dollFacing: Facing = DOLL_FIRST_FACING;
   private dollAction: DollAction | null = null;
   private diedAt: number | null = null;
+  /** Whether the container currently holds the base body sheet. */
+  private dollBodyDrawn = false;
   private moveLine!: Phaser.GameObjects.Graphics;
   private facingLine!: Phaser.GameObjects.Graphics;
 
@@ -538,28 +542,30 @@ export class GameScene extends Phaser.Scene {
       this._onPanelAction(action, payload);
 
     this.conn.db.itemInstance.onInsert((_ctx, row) => {
-      this.dollOutfit.invalidate();
       if (row.ownerCharacterId !== this.localCharacter?.characterId) return;
+      this.dollOutfit.invalidate();
       this.localItemInst.set(row.itemInstanceId, row);
       this.inventoryPanel.onInstanceInsert(row);
       this.characterSheet.onInstanceInsert(row);
     });
     this.conn.db.itemInstance.onDelete((_ctx, row) => {
-      this.dollOutfit.invalidate();
+      if (row.ownerCharacterId === this.localCharacter?.characterId)
+        this.dollOutfit.invalidate();
       this.localItemInst.delete(row.itemInstanceId);
       this.inventoryPanel.onInstanceDelete(row);
       this.characterSheet.onInstanceDelete(row);
     });
 
     this.conn.db.equippedItem.onInsert((_ctx, row) => {
-      this.dollOutfit.invalidate();
       if (row.characterId !== this.localCharacter?.characterId) return;
+      this.dollOutfit.invalidate();
       this.localEquippedItem.set(row.equippedItemId, row);
       this.inventoryPanel.onEquippedInsert(row);
       this.characterSheet.onEquippedInsert(row);
     });
     this.conn.db.equippedItem.onDelete((_ctx, row) => {
-      this.dollOutfit.invalidate();
+      if (row.characterId === this.localCharacter?.characterId)
+        this.dollOutfit.invalidate();
       this.localEquippedItem.delete(row.equippedItemId);
       this.inventoryPanel.onEquippedDelete(row);
       this.characterSheet.onEquippedDelete(row);
@@ -656,9 +662,10 @@ export class GameScene extends Phaser.Scene {
 
   private _updateDoll(moving: DollState['moving']) {
     this._poseDoll(moving);
-    // Nothing drawn: the circle keeps the player findable on the map.
+    // No body drawn: the circle keeps the player findable, even when a
+    // stray item sheet did load without it.
     this.dollFallback.setPosition(this.player.x, this.player.y);
-    this.dollFallback.setVisible(this.player.list.length === 0);
+    this.dollFallback.setVisible(!this.dollBodyDrawn);
   }
 
   private _poseDoll(moving: DollState['moving']) {
@@ -671,13 +678,21 @@ export class GameScene extends Phaser.Scene {
     );
     if (worn) {
       this.dollWorn = worn;
-      this.dollStack = dollStack(worn, DOLL_BODY, dollManifest);
-      this.dollStale = true;
+      const stack = dollStack(worn, DOLL_BODY, dollManifest);
+      // Sheets are shared manifest objects, so identity is enough to tell a
+      // rebuild that would change nothing from one that would.
+      const changed =
+        stack.length !== this.dollStack.length ||
+        stack.some((sheet, i) => sheet !== this.dollStack[i]);
+      if (changed) this.dollStale = true;
+      this.dollStack = stack;
     }
     if (this.dollStale) {
       this.dollStale = false;
       this.player.removeAll(true);
-      for (const { file } of dollSheets.ready(this.dollStack))
+      const drawn = dollSheets.ready(this.dollStack);
+      this.dollBodyDrawn = drawn.some(({ file }) => file.includes('/body.'));
+      for (const { file } of drawn)
         this.player.add(
           this.add.sprite(0, DOLL_Y, DOLL_DIR + file).setScale(TILE_SCALE),
         );
@@ -1639,7 +1654,7 @@ export class GameScene extends Phaser.Scene {
 
     this._floatText(
       this.player.x,
-      this.player.y - PLAYER_R - 10,
+      this.player.y + DOLL_TOP - 10,
       `-${damage}`,
       { color: '#ff4444', fontSize: '18px', strokeThickness: 3 },
     );
@@ -1666,7 +1681,7 @@ export class GameScene extends Phaser.Scene {
         this.player.x,
         // Clear of where a hit's own number sits: the mob's last swing can land
         // in the same frame as the blow that killed it.
-        this.player.y - PLAYER_R - 34,
+        this.player.y + DOLL_TOP - 34,
         `+${amount} Marks`,
         { color: '#ffdd55', duration: 1000 },
       );
