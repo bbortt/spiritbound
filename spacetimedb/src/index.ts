@@ -2425,6 +2425,38 @@ export const pickupItem = realizes(
   }),
 );
 
+/**
+ * spawnItemDrop — put one ground item drop on the caller's own tile.
+ * Useful for testing; the probability roll in `_dropItemFromEnemy` is the only
+ * other way an `itemDrop` row gets made, and it gives the caller no say in
+ * *which* item lands. A suite that needs one particular item therefore has to
+ * kill until the dice hand it over, and a red run there reports luck rather
+ * than the diff under review.
+ *
+ * It skips that roll and the enemy-level eligibility filter on purpose —
+ * everything downstream of the row is untouched, so a caller still walks the
+ * real path: proximity pickup, bag room, the despawn clock, permadeath. It
+ * writes no `itemInstance`: the item still has to be picked up like any other.
+ */
+export const spawnItemDrop = db.reducer(
+  { itemDefId: t.u64() },
+  (ctx, { itemDefId }) => {
+    const char = activeCharacter(ctx);
+    if (!char) throw new SenderError('No active character');
+    if (!ctx.db.itemDefinition.itemDefId.find(itemDefId))
+      throw new SenderError(`No item definition ${itemDefId}`);
+
+    ctx.db.itemDrop.insert({
+      itemDropId: 0n,
+      itemDefId,
+      zoneId: char.zoneId,
+      posX: char.posX,
+      posY: char.posY,
+      createdAt: ctx.timestamp,
+    });
+  },
+);
+
 /** cardDropCleanup — runs every 10 s, deletes card AND item drops older than 60 s. */
 export const cardDropCleanup = realizes(
   SwTraceables.SW_018_GROUND_DROPS_DESPAWN_IN_60S_AND_NEED_80PX_TO_PICK_UP,
