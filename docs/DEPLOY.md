@@ -290,7 +290,7 @@ inserting each repeating schedule's row whenever its table is empty.
 A schedule added to the module later therefore starts by itself, as long as it
 is registered there and not only in `init`.
 
-Measured against v2.18.0 rather than assumed.
+Measured against v2.19.0 rather than assumed.
 A database holding seeded rows took a republish that added a new scheduled
 table, with no `--delete-data`, and reported `Updated database`.
 Every existing row survived, and the new schedule's row was in place
