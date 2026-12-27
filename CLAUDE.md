@@ -220,7 +220,15 @@ reference site (`site/`) generated from `content/cards.json`.
    row-level security as `item_instance`, and a taunt at an enemy nobody has
    damaged writes zero because the ledger starts with no floor, recorded as
    an unsettled balance question in `GAME_DESIGN.md`.
-10. Expand content: more cards/enemies/zones/items now that gear is fully wired.
+10. **The dressed player** — done.
+    The local player is an animated paper doll wearing its equipped gear
+    (`STR-021`, `client/src/playerDoll.ts`), drawn from layers that
+    `tools/paperdoll` builds into `client/public/paperdoll/`.
+    A new item needs an entry in `tools/paperdoll/layers.json` and a rebuild;
+    a unit test fails until it has art.
+    Still needed: other players are grey circles (#149), and everyone has the
+    same body until character creation exists (#148).
+11. Expand content: more cards/enemies/zones/items now that gear is fully wired.
 
 ## Open Questions (for later)
 

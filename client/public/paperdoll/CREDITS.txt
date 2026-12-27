@@ -1,0 +1,230 @@
+Paper-doll layers derived from the Universal LPC Spritesheet Character
+Generator, recoloured and re-packed. Used under the OGA-BY or CC0 option
+listed for each. spirit-focus is original to this project.
+
+arms/armour/plate/male
+  Authors: Michael Whitlock (bigbeargames), Matthew Krohn (makrohn), Johannes Sjölund (wulax), bluecarrot16, JaidynReiman
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  http://opengameart.org/content/lpc-clothing-updates
+
+arms/armour/plate/thin
+  Authors: Michael Whitlock (bigbeargames), Matthew Krohn (makrohn), Johannes Sjölund (wulax), bluecarrot16, JaidynReiman
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  https://opengameart.org/content/lpc-combat-armor-for-women
+  http://opengameart.org/content/lpc-clothing-updates
+
+arms/hands/gloves/male
+  Authors: Michael Whitlock (bigbeargames), Matthew Krohn (makrohn), Johannes Sjölund (wulax), bluecarrot16, JaidynReiman
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  http://opengameart.org/content/lpc-clothing-updates
+
+arms/hands/gloves/thin
+  Authors: Michael Whitlock (bigbeargames), Matthew Krohn (makrohn), Johannes Sjölund (wulax), bluecarrot16, JaidynReiman
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  http://opengameart.org/content/lpc-clothing-updates
+
+arms/hands/ring/stud
+  Authors: bluecarrot16, JaidynReiman
+  Licence: CC0
+  https://opengameart.org/content/lpc-jewelry
+
+body/bodies/female
+  Authors: Benjamin K. Smith (BenCreating), bluecarrot16, TheraHedwig, Evert, MuffinElZangano, Durrani, Pierre Vigier (pvigier), ElizaWy, Matthew Krohn (makrohn), Johannes Sjölund (wulax), Stephen Challener (Redshrike)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  https://opengameart.org/content/lpc-ladies
+  https://opengameart.org/content/lpc-7-womens-shirts
+  https://opengameart.org/content/lpc-jump-expanded
+  https://opengameart.org/content/lpc-be-seated
+  https://opengameart.org/content/lpc-revised-character-basics
+  https://gitlab.com/vagabondgame/lpc-characters
+  https://opengameart.org/content/lpc-male-jumping-animation-by-durrani
+  https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
+
+body/bodies/male
+  Authors: bluecarrot16, JaidynReiman, Benjamin K. Smith (BenCreating), Evert, Eliza Wyatt (ElizaWy), TheraHedwig, MuffinElZangano, Durrani, Johannes Sjölund (wulax), Stephen Challener (Redshrike)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  https://opengameart.org/content/lpc-male-jumping-animation-by-durrani
+  https://opengameart.org/content/lpc-runcycle-and-diagonal-walkcycle
+  https://opengameart.org/content/lpc-revised-character-basics
+  https://opengameart.org/content/lpc-be-seated
+  https://opengameart.org/content/lpc-runcycle-for-male-muscular-and-pregnant-character-bases-with-modular-heads
+  https://opengameart.org/content/lpc-jump-expanded
+  https://opengameart.org/content/lpc-character-bases
+
+facial/earrings/pear
+  Authors: bluecarrot16
+  Licence: CC0
+  https://opengameart.org/content/lpc-jewelry
+
+facial/earrings/stud
+  Authors: bluecarrot16
+  Licence: CC0
+  https://opengameart.org/content/lpc-jewelry
+
+feet/boots/fold
+  Authors: JaidynReiman
+  Licence: OGA-BY 3.0+
+  https://opengameart.org/content/lpc-kimono-relm
+  https://opengameart.org/content/lpc-expanded-socks-shoes
+
+feet/boots/revised
+  Authors: ElizaWy, JaidynReiman, Stephen Challener (Redshrike), Johannes Sjölund (wulax)
+  Licence: OGA-BY 3.0
+  https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing
+  https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+  https://opengameart.org/content/lpc-expanded-socks-shoes
+
+feet/boots/revised/male
+  Authors: JaidynReiman, ElizaWy, Bluecarrot16, Stephen Challener (Redshrike), Johannes Sjölund (wulax)
+  Licence: OGA-BY 3.0
+  https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing
+  https://opengameart.org/content/lpc-expanded-socks-shoes
+
+hair/bob
+  Authors: ElizaWy, bluecarrot16
+  Licence: CC0
+  https://opengameart.org/content/lpc-hair
+  https://github.com/ElizaWy/LPC/blob/main/Characters/Hair
+  https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+
+hair/plain
+  Authors: JaidynReiman, Manuel Riecke (MrBeast), Joe White
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+  https://opengameart.org/content/ponytail-and-plain-hairstyles
+  https://opengameart.org/content/lpc-expanded-hair
+
+hat/cloth/bandana2
+  Authors: Napsio (Vitruvian Studio), JaidynReiman, Michael Whitlock (bigbeargames), Matthew Krohn (makrohn), Marcel van de Steeg (MadMarcel)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-female-orcogregoblintroll-base-walkcycle
+  https://github.com/makrohn/Universal-LPC-spritesheet/commit/f50007cb47c235d8896cafae7a613f0b6a9a09a8?short_path=02b86d4#diff-02b86d45789a3e3e8e79519c7d17d15c9e6ecc9b4ddecb1bcd8dfbbaef430b75
+  https://opengameart.org/content/lpc-expanded-hats-facial-helmets
+
+hat/cloth/hood
+  Authors: Johannes Sjölund (wulax), JaidynReiman
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  https://opengameart.org/content/lpc-expanded-hats-facial-helmets
+
+hat/helmet/mail
+  Authors: Napsio (Vitruvian Studio), Johannes Sjölund (wulax), JaidynReiman
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  https://opengameart.org/content/lpc-expanded-hats-facial-helmets
+
+head/heads/human/female
+  Authors: bluecarrot16, Benjamin K. Smith (BenCreating), Stephen Challener (Redshrike)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/
+  https://opengameart.org/content/lpc-character-bases
+
+head/heads/human/male
+  Authors: bluecarrot16, Benjamin K. Smith (BenCreating), Stephen Challener (Redshrike)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+  https://opengameart.org/content/lpc-character-bases
+
+legs/armour/plate
+  Authors: bluecarrot16, JaidynReiman, Michael Whitlock (bigbeargames), Matthew Krohn (makrohn), Johannes Sjölund (wulax)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+
+legs/pants/male
+  Authors: bluecarrot16, JaidynReiman, ElizaWy, Matthew Krohn (makrohn), Johannes Sjölund (wulax), Stephen Challener (Redshrike)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  https://opengameart.org/content/lpc-expanded-pants
+
+legs/pants/thin
+  Authors: bluecarrot16, JaidynReiman, ElizaWy, Joe White, Matthew Krohn (makrohn), Johannes Sjölund (wulax), Stephen Challener (Redshrike)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/liberated-pixel-cup-lpc-base-assets-sprites-map-tiles
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  http://opengameart.org/content/lpc-clothing-updates
+  https://opengameart.org/content/lpc-expanded-pants
+
+legs/shorts/shorts
+  Authors: ElizaWy, JaidynReiman, Johannes Sjölund (wulax), Stephen Challener (Redshrike)
+  Licence: OGA-BY 3.0
+  https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing
+  https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+  https://opengameart.org/content/lpc-expanded-pants
+
+legs/shorts/shorts/male
+  Authors: JaidynReiman, ElizaWy, Bluecarrot16, Johannes Sjölund (wulax), Stephen Challener (Redshrike)
+  Licence: OGA-BY 3.0
+  https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing
+  https://opengameart.org/content/lpc-expanded-pants
+
+neck/charm
+  Authors: bluecarrot16
+  Licence: CC0
+  https://opengameart.org/content/lpc-jewelry
+
+neck/necklace/simple
+  Authors: bluecarrot16
+  Licence: CC0
+  https://opengameart.org/content/lpc-jewelry
+
+shield/round
+  Authors: Johannes Sjölund (wulax), Michael Whitlock (bigbeargames), DarkwallLKE, Tuomo Untinen (reemax)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  https://opengameart.org/content/lpc-shields-pack
+
+torso/armour/plate/female
+  Authors: JaidynReiman, bluecarrot16, Michael Whitlock (bigbeargames), Matthew Krohn (makrohn), Johannes Sjölund (wulax)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  https://opengameart.org/content/lpc-combat-armor-for-women
+  http://opengameart.org/content/lpc-clothing-updates
+
+torso/armour/plate/male
+  Authors: Napsio (Vitruvian Studio), JaidynReiman, bluecarrot16, Michael Whitlock (bigbeargames), Johannes Sjölund (wulax)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  https://opengameart.org/content/lpc-combat-armor-for-women
+
+torso/chainmail
+  Authors: Johannes Sjölund (wulax), Napsio (Vitruvian Studio), JaidynReiman
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+
+torso/clothes/sleeveless/sleeveless2
+  Authors: ElizaWy, JaidynReiman, Stephen Challener (Redshrike), Johannes Sjölund (wulax)
+  Licence: OGA-BY 3.0
+  http://opengameart.org/content/lpc-revised-character-basics
+  https://github.com/ElizaWy/LPC/tree/main/Characters/Clothing
+  https://opengameart.org/content/lpc-expanded-sit-run-jump-more
+  https://opengameart.org/content/lpc-expanded-simple-shirts
+
+weapon/magic/simple
+  Authors: bluecarrot16, Dr. Jamgo
+  Licence: CC0
+  https://opengameart.org/content/lpc-simple-staff
+
+weapon/magic/wand
+  Authors: Matthew Krohn (makrohn)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-wands
+
+weapon/sword/dagger
+  Authors: bluecarrot16, Johannes Sjölund (wulax), Matthew Krohn (makrohn)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-medieval-fantasy-character-sprites
+  https://opengameart.org/content/lpc-extended-weapon-animations
+
+weapon/sword/scimitar
+  Authors: Pierre Vigier and DCSS artists (see https://github.com/crawl/tiles/blob/master/ARTISTS.md)
+  Licence: OGA-BY 3.0
+  https://opengameart.org/content/lpc-dcss-swords

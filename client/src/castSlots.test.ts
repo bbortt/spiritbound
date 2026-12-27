@@ -33,12 +33,14 @@ const DEFS: Record<number, CardDefRow> = {
     baseShape: { tag: 'Cone' },
     baseCooldown: 1.2,
     mpCost: 10,
+    scalingSchool: { tag: 'Physical' },
   },
   11: {
     name: 'Frost Nova',
     baseShape: { tag: 'Circle' },
     baseCooldown: 4,
     mpCost: 25,
+    scalingSchool: { tag: 'Magical' },
   },
 };
 const INSTANCES = new Map<bigint, number>([
@@ -71,12 +73,14 @@ verifies(
         expect(out[0]).toMatchObject({
           cooldownMs: 1200,
           mpCost: 10,
+          school: 'Physical',
           range: SHAPE_GEOMETRY.cone.range,
           halfAngle: SHAPE_GEOMETRY.cone.halfAngle,
         });
         expect(out[1]).toMatchObject({
           cooldownMs: 4000,
           mpCost: 25,
+          school: 'Magical',
           halfAngle: Math.PI,
         });
       });

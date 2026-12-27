@@ -3,7 +3,7 @@ The doll's layers are the base body plus every worn item, sorted by the manifest
 
 **Lens**: SW
 
-**Status**: planned
+**Status**: active
 
 **Description**
 A pure function takes the character's equipped items (slug, slot, ordinal), a body and the paper-doll manifest, and returns the sheets to draw, back to front.
@@ -43,3 +43,7 @@ A browser check reloads the page with gear equipped and sees the same outfit.
 
 - [SW-006](SW-006-inventory-click-picks-first-empty-dual-slot-ordinal.md) — decides which ordinal a ring or earring lands in
 - [ARCH-016](ARCH-016-paper-doll-art-is-committed-build-output-covering-every-item.md) — the manifest this reads
+
+## Changes
+
+- **2026-12-27** — Set active: implementation of STR-021 began.

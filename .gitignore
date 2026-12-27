@@ -27,3 +27,7 @@ coverage/
 .env.local
 .env.*.local
 dist.partial
+
+# Paper-doll build output and downloaded source art
+tools/paperdoll/cache/
+tools/paperdoll/out/

@@ -1,0 +1,239 @@
+{
+  "commit": "505d947928f051c420a5e7edd495e7649c21855c",
+  "base": {
+    "body": [
+      {
+        "def": "body/body"
+      }
+    ],
+    "head": [
+      {
+        "def": {
+          "male": "head/heads/human/heads_human_male",
+          "female": "head/heads/human/heads_human_female"
+        }
+      }
+    ],
+    "hair": [
+      {
+        "def": {
+          "male": "hair/short/hair_plain",
+          "female": "hair/bob/hair_bob"
+        },
+        "color": "hair.chestnut"
+      }
+    ],
+    "shirt": [
+      {
+        "def": "torso/shirts/sleeveless/torso_clothes_sleeveless2",
+        "color": "cloth.tan"
+      }
+    ],
+    "shorts": [
+      {
+        "def": "legs/shorts/legs_shorts",
+        "color": "cloth.brown"
+      }
+    ]
+  },
+  "items": {
+    "worn-dagger": [
+      {
+        "def": "weapons/sword/weapon_sword_dagger",
+        "variant": "dagger",
+        "hold": "main"
+      }
+    ],
+    "apprentice-staff": [
+      {
+        "def": "weapons/magic/weapon_magic_simple",
+        "variant": "simple"
+      }
+    ],
+    "notched-falchion": [
+      {
+        "def": "weapons/sword/weapon_sword_scimitar",
+        "variant": "scimitar",
+        "hold": "main"
+      }
+    ],
+    "whisperwood-wand": [
+      {
+        "def": "weapons/magic/weapon_magic_wand",
+        "variant": "wand",
+        "hold": "main"
+      }
+    ],
+    "spirit-focus": [
+      {
+        "orb": ["#0e4e72", "#0098b2", "#00cfdf", "#e8ffff"]
+      }
+    ],
+    "oak-buckler": [
+      {
+        "def": "weapons/shields/shield_round",
+        "variant": "brown",
+        "hold": "off"
+      }
+    ],
+    "leather-cap": [
+      {
+        "def": "headwear/coverings/bandana/hat_bandana2",
+        "color": "cloth.leather"
+      }
+    ],
+    "hunters-hood": [
+      {
+        "def": "headwear/helmets/helmets/hat_helmet_mail"
+      },
+      {
+        "def": "headwear/coverings/hoods/hat_hood_cloth",
+        "color": "cloth.forest"
+      }
+    ],
+    "iron-chestplate": [
+      {
+        "def": "torso/armour/torso_armour_plate",
+        "color": "metal.iron"
+      }
+    ],
+    "chainmail-vest": [
+      {
+        "def": "torso/torso_chainmail",
+        "color": "metal.steel"
+      }
+    ],
+    "vale-wraps": [
+      {
+        "def": "arms/arms_gloves",
+        "color": "cloth.leather"
+      }
+    ],
+    "ironknuckle-gauntlets": [
+      {
+        "def": "arms/arms_armour",
+        "color": "metal.iron"
+      },
+      {
+        "def": "arms/arms_gloves",
+        "color": "metal.iron"
+      }
+    ],
+    "padded-breeches": [
+      {
+        "def": "legs/pants/legs_pants",
+        "color": "cloth.bluegray"
+      }
+    ],
+    "wardens-greaves": [
+      {
+        "def": "legs/legs_armour",
+        "color": "metal.steel"
+      }
+    ],
+    "traveller-boots": [
+      {
+        "def": "feet/boots/feet_boots_fold",
+        "color": "cloth.leather"
+      }
+    ],
+    "vale-striders": [
+      {
+        "def": "feet/boots/feet_boots_revised",
+        "color": "cloth.forest"
+      }
+    ],
+    "copper-band": [
+      {
+        "def": "arms/arms_hands_ring_stud",
+        "color": "metal.copper",
+        "pair": "hands"
+      }
+    ],
+    "spiritbound-ring": [
+      {
+        "def": "arms/arms_hands_ring_stud",
+        "pair": "hands"
+      }
+    ],
+    "pine-cord": [
+      {
+        "def": "headwear/neck/neck_necklace_simple",
+        "variant": "bronze"
+      },
+      {
+        "def": "headwear/neck/charms/neck_charm_oval",
+        "variant": "copper"
+      }
+    ],
+    "hollow-pendant": [
+      {
+        "def": "headwear/neck/neck_necklace_simple",
+        "variant": "silver"
+      },
+      {
+        "def": "headwear/neck/charms/neck_charm_ring",
+        "variant": "silver"
+      }
+    ],
+    "chipped-stud": [
+      {
+        "def": "headwear/accessories/earrings/facial_earrings_stud",
+        "variant": "iron",
+        "pair": "ears"
+      }
+    ],
+    "wardens-drop": [
+      {
+        "def": "headwear/accessories/earrings/facial_earrings_pear",
+        "pair": "ears"
+      }
+    ]
+  },
+  "sets": {
+    "starter": [
+      "worn-dagger",
+      "leather-cap",
+      "traveller-boots",
+      "copper-band.0",
+      "chipped-stud.0"
+    ],
+    "plate-warden": [
+      "notched-falchion",
+      "oak-buckler",
+      "iron-chestplate",
+      "ironknuckle-gauntlets",
+      "wardens-greaves",
+      "traveller-boots",
+      "leather-cap"
+    ],
+    "vale-hunter": [
+      "worn-dagger",
+      "hunters-hood",
+      "chainmail-vest",
+      "vale-wraps",
+      "padded-breeches",
+      "vale-striders"
+    ],
+    "apprentice-mage": [
+      "apprentice-staff",
+      "spirit-focus",
+      "pine-cord",
+      "padded-breeches",
+      "vale-striders",
+      "spiritbound-ring.1",
+      "copper-band.0"
+    ],
+    "whisperwood-seer": [
+      "whisperwood-wand",
+      "spirit-focus",
+      "hunters-hood",
+      "hollow-pendant",
+      "wardens-drop.1",
+      "vale-wraps",
+      "wardens-greaves",
+      "traveller-boots",
+      "chipped-stud.0"
+    ]
+  }
+}

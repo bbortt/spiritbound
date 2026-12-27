@@ -2,3 +2,4 @@
 .husky/
 .idea/
 pnpm-lock.yaml
+client/public/paperdoll/manifest.json

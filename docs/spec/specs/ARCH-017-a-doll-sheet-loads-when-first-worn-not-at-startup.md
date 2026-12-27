@@ -3,7 +3,7 @@ A doll sheet is loaded when it is first worn, not at startup
 
 **Lens**: ARCH
 
-**Status**: planned
+**Status**: active
 
 **Description**
 At startup the client loads the manifest and the base sheets of one body.
@@ -30,3 +30,7 @@ With one sheet blocked, the character still appears without it, and a single err
 
 - [SW-077](SW-077-doll-layers-are-the-base-body-plus-worn-items-sorted-by-depth.md) — decides which sheets are needed
 - [ARCH-016](ARCH-016-paper-doll-art-is-committed-build-output-covering-every-item.md) — where they are served from
+
+## Changes
+
+- **2026-12-27** — Set active: implementation of STR-021 began.
