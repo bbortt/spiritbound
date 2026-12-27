@@ -663,9 +663,9 @@ Not yet tuned against playtest data — the step levels are a first pass.
 
 `spacetimedb/src/rules/stats.ts#computeRaceBase` — one hard-coded human
 placeholder, ignores its `raceId` argument.
-When real races land, every one of them gets this same stat budget, so an
-unlock is a new way to play and never an increase in power; `GAME_DESIGN.md`
-records that rule under Account-Level Milestones.
+When real races land, each one spreads the same total budget across those
+primaries its own way, so an unlock is a new way to play and never an increase
+in power; `GAME_DESIGN.md` records the rule under Account-Level Milestones.
 This is the character's stat
 floor before any gear:
 

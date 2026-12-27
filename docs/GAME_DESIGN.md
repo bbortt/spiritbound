@@ -1081,7 +1081,8 @@ Permanent progress that survives every death — _access and cosmetics, never po
 - **Races:** every character is human today.
   Human, dwarf and elf, the first three peoples in `PROLOGUE_TREATMENT.md`, are
   planned to be open from the start.
-  Undecided: which races are unlocked later, and what each unlock takes.
+  Undecided: which races are unlocked later, and how much account XP each one
+  costs.
 - World structure: zone layout, exact level gates, spirit territories as zone gates.
 - Gear trading rules (cards are tradeable; gear TBD).
 - Alliances: transient coalition vs persistent guild; persistent identity at account level.
