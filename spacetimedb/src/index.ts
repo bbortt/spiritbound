@@ -16,7 +16,7 @@
  * Gear, location spirits, groups, dungeons, and sets are deferred to v2.
  */
 
-import { schema, table, t } from 'spacetimedb/server';
+import { schema, table, t, type ReducerExport } from 'spacetimedb/server';
 import { SenderError } from 'spacetimedb/server';
 import { ScheduleAt, Timestamp } from 'spacetimedb';
 
@@ -652,7 +652,10 @@ const cardDropCleanupRow = t.row({
 
 // Fires every 10 s; deletes drops older than 60 s.
 const cardDropCleanupSchedule = table(
-  { name: 'card_drop_cleanup_schedule', scheduled: () => cardDropCleanup },
+  {
+    name: 'card_drop_cleanup_schedule',
+    scheduled: (): ReducerExport<any, any> => cardDropCleanup,
+  },
   cardDropCleanupRow,
 );
 
@@ -666,7 +669,10 @@ const resourceRegenRow = t.row({
 // folded into enemyTick, whose 500 ms cadence belongs to chase/telegraph AI
 // and whose per-enemy walk would stop healing a zone with nothing in it.
 const resourceRegenSchedule = table(
-  { name: 'resource_regen_schedule', scheduled: () => resourceRegen },
+  {
+    name: 'resource_regen_schedule',
+    scheduled: (): ReducerExport<any, any> => resourceRegen,
+  },
   resourceRegenRow,
 );
 
@@ -686,13 +692,19 @@ const enemyRespawnRow = t.row({
 
 // Repeating schedule: fires enemyTick every 500 ms (Interval keeps the row alive).
 const enemyTickSchedule = table(
-  { name: 'enemy_tick_schedule', scheduled: () => enemyTick },
+  {
+    name: 'enemy_tick_schedule',
+    scheduled: (): ReducerExport<any, any> => enemyTick,
+  },
   enemyTickRow,
 );
 
 // One-shot schedule: fires respawnEnemy once 15 s after enemy death (Time deletes row after fire).
 const enemyRespawnSchedule = table(
-  { name: 'enemy_respawn_schedule', scheduled: () => respawnEnemy },
+  {
+    name: 'enemy_respawn_schedule',
+    scheduled: (): ReducerExport<any, any> => respawnEnemy,
+  },
   enemyRespawnRow,
 );
 
@@ -1407,6 +1419,36 @@ const GRADUATE_ZONE_ID = 2;
  */
 const GRADUATE_START_LEVEL = 8;
 
+/**
+ * Row carried by an index accessor, read off its `filter` result type.
+ *
+ * An accessor's row shape is only reachable through `filter`, so this is a
+ * type-level read: nothing below ever calls it.
+ */
+type RowOfIndex<I> = I extends {
+  filter(range: never): IteratorObject<infer R, undefined>;
+}
+  ? R
+  : never;
+
+/**
+ * Point lookup on a column that a table-level unique `constraint` covers.
+ *
+ * The runtime decides whether an index accessor is unique from the table's
+ * constraints, so `slug` really does expose `find`. The SDK's type reads
+ * uniqueness from column metadata alone, so it calls the same accessor a
+ * `RangedIndex`, which has no `find`. Declaring the column `unique()` would
+ * emit a second index beside the explicit one, so the lookup goes through
+ * this narrow instead.
+ */
+function findUnique<
+  I extends { filter(range: never): IteratorObject<unknown, undefined> },
+>(index: I, value: string): RowOfIndex<I> | null {
+  return (index as unknown as { find(v: string): RowOfIndex<I> | null }).find(
+    value,
+  );
+}
+
 export const startLife = realizes(
   [
     SwTraceables.SW_053_STARTLIFE_COMPUTES_THE_START_ZONE_FROM_TUTORIAL_COMPLETION_NOT_CALLER_INPUT,
@@ -1493,8 +1535,9 @@ export const startLife = realizes(
     // The item's own level gate is deliberately not consulted — this is a
     // server-side grant of starter gear, like the tutorial card below, not the
     // player's own equip call.
-    const starterWeapon = ctx.db.itemDefinition.slug.find('worn-dagger');
+    const starterWeapon = findUnique(ctx.db.itemDefinition.slug, 'worn-dagger');
     if (newChar && starterWeapon?.slot) {
+      const weaponSlot = starterWeapon.slot;
       const charId = (newChar as any).characterId;
       ctx.db.itemInstance.insert({
         itemInstanceId: 0n,
@@ -1513,7 +1556,7 @@ export const startLife = realizes(
             equippedItemId: 0n,
             characterId: charId,
             itemInstanceId: (newItem as any).itemInstanceId,
-            slot: starterWeapon.slot,
+            slot: weaponSlot,
             slotOrdinal: 0,
           });
         });
@@ -1524,7 +1567,7 @@ export const startLife = realizes(
     // On subsequent lives the player re-equips surviving attuned cards at a spirit.
     const ownedCards = [...ctx.db.cardInstance.by_owner.filter(ctx.sender)];
     if (ownedCards.length === 0) {
-      const emberDef = ctx.db.cardDefinition.slug.find('ember-strike');
+      const emberDef = findUnique(ctx.db.cardDefinition.slug, 'ember-strike');
       if (emberDef) {
         ctx.db.cardInstance.insert({
           cardInstanceId: 0n,
