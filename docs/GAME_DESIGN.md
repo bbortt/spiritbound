@@ -424,9 +424,16 @@ Armor weight shifts the same figure through ordinary stat modifiers rather than
 a rule of its own — cloth draws less attention, plate more — so holding an enemy
 is paid for in gear the character already wears.
 A taunt is a card effect in that same shape and not a command: it does not force
-the target, it writes the caster's threat above every other challenger standing
-on that enemy, and the taking is left to the normal rule, which turns the enemy
-on the next decision — up to one tick.
+the target, it writes the caster's threat above the most _damage_ any other
+challenger has dealt to that enemy, and the taking is left to the normal rule,
+which turns the enemy on the next decision — up to one tick.
+Measuring from damage is what keeps two taunters from inflating each other
+without end, and it has a consequence worth naming: a taunt cannot take an enemy
+off another character who has just taunted it, because both casts read the same
+damage figures and neither clears the band over the other.
+Taunt peels an enemy off whoever earned it by fighting, which is its job; a
+deliberate swap between two tanks is not something the threat ledger alone can
+express, and would need the forced target this design turns down.
 That is intended difficulty rather than an oversight.
 DPS are expected to manage threat, so a caster who out-damages the tank does take
 the mob, and a tank beaten on its own group's damage has been outplayed rather

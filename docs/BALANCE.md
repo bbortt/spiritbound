@@ -319,7 +319,7 @@ dial to hide; treat them as currently shipped, not as tuned.
 | `TAUNT_THREAT_MULTIPLIER` |   1.2 | A taunt writes 1.2× the greatest damage-earned threat another eligible challenger holds (`SW-075`). |
 | `TICK_SECONDS`            |  0.5s | `enemyTick` cadence — how often the targeting decision is re-made.                                  |
 
-All four are constants in `spacetimedb/src/rules/enemyAi.ts`, not config
+All three are constants in `spacetimedb/src/rules/enemyAi.ts`, not config
 dials: they belong to the targeting decision and to the tick it runs on rather
 than to how hard anything hits.
 

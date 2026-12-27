@@ -19,6 +19,9 @@ The calculation is a pure function in `spacetimedb/src/rules/enemyAi.ts`, beside
 The cast writes threat only.
 It never touches the enemy's target column; the existing re-target decision reads the ledger on the next `enemyTick`, within 500 ms, and takes the taunter if the figure clears the band.
 The figure carries no ceiling, because measuring from damage leaves it nothing to run away from: it can never exceed `1.2 ×` the most damage any one character has dealt to this enemy, and repeated casts with no damage between them write the same number back.
+This has a consequence the rule accepts rather than works around: a taunt cannot take an enemy off a character who has just taunted it.
+Both casts read the same damage halves, so both write the same figure, and neither clears the band over the other.
+A taunt peels an enemy off whoever earned it by fighting — which is the job `STR-020` gives it — but a deliberate swap between two taunters is not something this ledger can express, and would need the forced target this spec's rationale turns down.
 
 **Rationale**
 `1.2` clears the `1.1` re-target band decisively — a taunt that landed inside the band would be a threat write the next tick could decline — while remaining a ratio, so it behaves the same whether the fight has produced fifty threat or five thousand.
