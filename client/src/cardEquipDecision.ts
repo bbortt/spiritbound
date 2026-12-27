@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 import { canSpiritHandle, computeHandSlots, type Rarity } from './handSlots';
+import type { EquippedCard } from './db';
 import { SwTraceables, realizes } from '../../src/clew/traceables/clew';
 
 export type CardEquipDecision =
@@ -12,6 +13,26 @@ export type CardEquipDecision =
       requiredLevel: number | null;
       beyondCeiling: boolean;
     };
+
+/**
+ * The slot indices `type` already has a card in. Other players' equipped rows
+ * arrive on the same subscription and have no instance of ours behind them, so
+ * they are not slots this character can see, let alone fill.
+ */
+export const takenSlots = realizes(
+  SwTraceables.SW_081_EQUIPPING_A_CARD_FILLS_THE_LOWEST_EMPTY_HAND_SLOT,
+  function takenSlots(
+    equipped: Iterable<EquippedCard>,
+    type: string,
+    owns: (cardInstanceId: bigint) => boolean,
+  ): Set<number> {
+    const taken = new Set<number>();
+    for (const eq of equipped)
+      if (eq.slotType.tag === type && owns(eq.cardInstanceId))
+        taken.add(eq.slotIndex);
+    return taken;
+  },
+);
 
 /** What equipping a card that is not in the Hand would do. */
 export const decideCardEquip = realizes(
