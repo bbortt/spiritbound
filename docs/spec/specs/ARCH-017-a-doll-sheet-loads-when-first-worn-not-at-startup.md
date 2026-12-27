@@ -9,8 +9,9 @@ A doll sheet is loaded when it is first worn, not at startup
 At startup the client loads the manifest and the base sheets of one body.
 An item's sheets are requested the first time the item appears in the stack, and stay loaded for the session.
 
-Until a sheet has arrived, the doll is drawn without that layer; it neither waits nor shows a placeholder.
+Until a sheet has arrived, the doll is drawn without that layer; it neither waits nor shows a placeholder for it.
 If a sheet fails to load, the doll stays without it and the failure is logged to the console once.
+If no sheet at all can be drawn — the manifest is missing, or the art arrives as Git LFS pointer text — the circle the doll replaced is drawn instead, so the player is never invisible.
 
 **Rationale**
 The files are small but the textures are not: one body's 39 sheets are about 0.5 MB to download and about 143 MB decoded.
@@ -23,6 +24,7 @@ Revisit it when other players are dressed too.
 **Verification Description**
 A browser check with the network panel open: a fresh life requests the base sheets and the worn dagger's only; equipping another item requests that item's sheets once, and equipping it again requests nothing.
 With one sheet blocked, the character still appears without it, and a single error is logged.
+With the manifest blocked, the scene still starts and the player is drawn as the circle.
 
 ## Relations
 
