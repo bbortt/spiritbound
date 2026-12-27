@@ -12,6 +12,11 @@ the figure a taunt sets — which is chosen as a maximum over the row's current
 value, so it too can only move the row up.
 No timer, no distance check, no out-of-combat window and no elapsed
 tick may subtract from it.
+The row's `damageThreat` half is bound by the same rule and has one
+writer: the resolved hit, which adds the same amount to both.
+A taunt raises `threat` alone and leaves `damageThreat` untouched, which
+is what keeps the taunt figure from reading back figures earlier taunts
+wrote; it is still a write upward, or no write at all.
 The only other permitted write to the row set is the wholesale delete
 when the enemy dies, resets, or acquires a target out of `idle`.
 A row therefore records what a fight has produced so far, exactly, and

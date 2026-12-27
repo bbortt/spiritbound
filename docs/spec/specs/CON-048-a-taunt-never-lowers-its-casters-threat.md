@@ -9,7 +9,7 @@ A taunt never lowers its caster's threat
 The threat written for a taunt is never less than what the caster already holds on that enemy.
 A taunt may create a row where there was none and may raise an existing row, but it may never subtract from one.
 A taunt whose figure equals what the caster already holds writes that same value back instead: a caster that already leads the eligible field is left exactly where it was by its own cast.
-The figure itself is bounded by `TAUNT_THREAT_CEILING`, an overflow guard that sits so far above any standing a fight produces that the bound never binds a figure this constraint compares.
+The standing the figure is measured against is the caster's `threat`, not the `damageThreat` half that sets the figure for everyone else: a taunt may not undo what an earlier taunt earned the caster, even though it earned no damage.
 The only downward write to an `enemy_threat` row remains the wholesale delete when the enemy dies or resets.
 
 **Rationale**
@@ -22,7 +22,7 @@ Making the written figure a maximum rather than an absolute assignment is what b
 The leading-caster case asserts equality rather than a rise, which is the same maximum doing nothing.
 The reducer writes that returned figure over the existing row, and the integration cast reads the row back after the taunt to show it moved upward.
 The function is a maximum by construction, so a regression that inverted it fails the unit assertions first.
-The ceiling is covered from the same block: a ledger already at `TAUNT_THREAT_CEILING` is written back at that same value, so the clamp is shown to stop the figure rather than to move a standing it is measured against.
+The half the maximum reads is covered from the same block: a caster whose standing is entirely taunt-earned, with no damage behind it, is still raised to that standing rather than down to its damage half.
 
 ## Relations
 
@@ -53,3 +53,16 @@ The ceiling is covered from the same block: a ledger already at `TAUNT_THREAT_CE
   still decides the outcome, and the bound exists only to stop the runaway
   that two taunters trading casts would otherwise build.
   The description and the verification description note the bound.
+
+- **2026-12-27** — The bound is gone, and the description now records which
+  half of a row the maximum reads.
+  `TAUNT_THREAT_CEILING` was removed rather than retuned, because the runaway
+  it was added for is now impossible: the figure is measured from a
+  challenger's damage-earned threat, which no taunt writes, so two taunters
+  trading casts settle instead of compounding.
+  See SW-075 for why bounding the result could not have worked.
+  The constraint itself does not move — the written figure is still a maximum
+  over what the caster holds — but the maximum reads the caster's `threat`,
+  not the new `damageThreat` half, and that distinction is what keeps this
+  constraint true for a caster whose whole standing came from an earlier
+  taunt.

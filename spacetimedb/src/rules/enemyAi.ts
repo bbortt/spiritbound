@@ -129,41 +129,34 @@ export const RETARGET_THREAT_BAND = 1.1;
 export const TAUNT_THREAT_MULTIPLIER = 1.2;
 
 /**
- * The greatest figure a taunt will ever write — an overflow guard, not a
- * balance dial. Nothing a real fight can produce comes near it, and it is
- * deliberately not tuned against anything: it exists only so the figure
- * cannot run away.
- *
- * Excluding the caster from the comparison stopped one taunter compounding
- * its own threat, but two taunters still compound each other — A taunts to
- * `1.2 × B`, B taunts to `1.2 × A`, and the server enforces no card cooldown
- * to slow that down. The `enemy_threat` column is `f32`, so a long enough
- * fight drives both rows to `Infinity`, and from then on
- * `pickThreatTarget`'s `best.threat > currentThreat * RETARGET_THREAT_BAND`
- * reads `Infinity > Infinity` — false — so the enemy's target can never
- * change again and damage stops mattering entirely.
- *
- * `1e18` is twelve orders of magnitude past any total a fight can actually
- * produce and twenty below f32's maximum of about 3.4e38, so neither it nor
- * `1e18 × 1.2` can be rounded up to `Infinity` on its way into the column.
- */
-export const TAUNT_THREAT_CEILING = 1e18;
-
-/**
  * The threat a taunt writes for `casterId` against one enemy: the greatest
- * threat any *other* eligible challenger holds on that enemy times
- * `TAUNT_THREAT_MULTIPLIER`, or the caster's own standing on that enemy if
- * that is larger.
+ * *damage-earned* threat any other eligible challenger holds on that enemy
+ * times `TAUNT_THREAT_MULTIPLIER`, or the caster's own standing on that enemy
+ * if that is larger.
+ *
+ * Reading `damageThreat` rather than `threat` is what makes the figure
+ * terminate. A taunt only ever raises `threat`, so measuring the next
+ * challenger by `threat` means every taunt reads a figure some earlier taunt
+ * wrote: two taunters trading casts compound each other — A to `1.2 × B`, B to
+ * `1.2 × A` — and the server enforces no card cooldown to slow that down.
+ * Bounding the product does not help, because the freeze was never about
+ * reaching `Infinity`. `pickThreatTarget` asks
+ * `best.threat > currentThreat * RETARGET_THREAT_BAND`, and two rows holding
+ * the same figure fail that comparison whatever the figure is: `1e18` locks an
+ * enemy's target exactly as `Infinity` does. Measuring from damage instead
+ * removes the feedback entirely — repeated taunts with no damage between them
+ * are idempotent, and the figure can never exceed `1.2 ×` the most damage any
+ * one character has actually dealt to this enemy, which the `f32` column holds
+ * with room to spare.
  *
  * The comparison runs over `eligibleThreatChallengers` — alive, in the
  * enemy's own zone, inside `deaggroRangePx` — so a row held by a character
  * this enemy cannot fight never sets the figure: a dead, departed or
- * unreachable damage dealer holding the top row would otherwise be
- * multiplied into a number no living fighter can beat, and the enemy would
- * be unwinnable for the rest of its life. The caster is excluded from the
- * comparison for the same reason it is capped below: a tank already leading
- * keeps the lead it has instead of multiplying it on every cast, which the
- * server does not cooldown-gate.
+ * unreachable damage dealer holding the top row would otherwise be multiplied
+ * into a number no living fighter can beat, and the enemy would be unwinnable
+ * for the rest of its life. The caster is excluded for the same reason: a tank
+ * already leading keeps the lead it has instead of multiplying it on every
+ * cast.
  *
  * The greatest threat is measured from zero — an empty ledger, and a ledger
  * whose rows are all negative, both count as zero — which is the same zero the
@@ -173,12 +166,8 @@ export const TAUNT_THREAT_CEILING = 1e18;
  *
  * The maximum with the caster's own standing is what makes a taunt incapable
  * of costing the caster anything: it raises a row or leaves it alone, and
- * never lowers one.
- *
- * The whole figure is then held under `TAUNT_THREAT_CEILING`, the overflow
- * guard named above: the ceiling sits so far above what a fight produces
- * that the maximum decides every real write, and it only ever catches the
- * runaway one two taunters trading casts would otherwise build.
+ * never lowers one. That standing is the caster's `threat`, not its
+ * `damageThreat` — a taunt may not undo what an earlier taunt earned it.
  */
 export const computeTauntThreat = realizes(
   SwTraceables.SW_075_A_TAUNT_SETS_THE_CASTERS_THREAT_TWENTY_PERCENT_ABOVE_THE_HIGHEST_THREAT_NEVER_BELOW_ITS_OWN_STANDING,
@@ -198,11 +187,9 @@ export const computeTauntThreat = realizes(
         tuning,
       );
       let highest = 0;
-      for (const row of others) if (row.threat > highest) highest = row.threat;
-      return Math.min(
-        Math.max(highest * TAUNT_THREAT_MULTIPLIER, casterThreat),
-        TAUNT_THREAT_CEILING,
-      );
+      for (const row of others)
+        if (row.damageThreat > highest) highest = row.damageThreat;
+      return Math.max(highest * TAUNT_THREAT_MULTIPLIER, casterThreat);
     },
   ),
 );
@@ -248,6 +235,12 @@ export const pickThreatTarget = realizes(
 
 /** One threat row plus what is known about who is holding it. */
 export interface ThreatChallenger extends ThreatRow {
+  /**
+   * The part of `threat` this holder earned by dealing damage, with nothing a
+   * taunt wrote folded in. The taunt figure measures from this so that taunts
+   * cannot feed each other; the re-target band still compares `threat`.
+   */
+  damageThreat: number;
   posX: number;
   posY: number;
   zoneId: number;

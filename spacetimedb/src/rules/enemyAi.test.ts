@@ -17,7 +17,6 @@ import {
   isWithinThreatReach,
   RETARGET_THREAT_BAND,
   TAUNT_THREAT_MULTIPLIER,
-  TAUNT_THREAT_CEILING,
   RESET_HP_PER_TICK,
   type AggroCandidate,
   type EnemyAiTuning,
@@ -427,9 +426,14 @@ function threatChallenger(
   posY: number,
   overrides: Partial<ThreatChallenger> = {},
 ): ThreatChallenger {
+  const threat = overrides.threat ?? 100;
   return {
     characterId,
-    threat: 100,
+    threat,
+    // Every fixture written before threat and damage threat were separated
+    // meant one standing, so default the damage half to it; a case that cares
+    // about the difference overrides them apart.
+    damageThreat: threat,
     posX,
     posY,
     zoneId: 1,
@@ -629,58 +633,56 @@ verifies(
         );
       });
 
-      it('holds the figure at the ceiling instead of letting it run past', () => {
-        expect(TAUNT_THREAT_CEILING).toBe(1e18);
-        expect(Number.isFinite(TAUNT_THREAT_CEILING)).toBe(true);
-        // A ledger already at the ceiling is written back at the ceiling:
-        // one more 1.2 × would step past it, and the server enforces no
-        // card cooldown to stop the step happening again on the next cast.
-        expect(
-          taunt([
-            row(CASTER, TAUNT_THREAT_CEILING),
-            row(OTHER, TAUNT_THREAT_CEILING),
-          ]),
-        ).toBe(TAUNT_THREAT_CEILING);
-        expect(taunt([row(OTHER, TAUNT_THREAT_CEILING)])).toBe(
-          TAUNT_THREAT_CEILING,
-        );
-        // A figure that would run away lands on the ceiling rather than
-        // carrying a standing above it.
-        expect(taunt([row(OTHER, TAUNT_THREAT_CEILING * 1.5)])).toBe(
-          TAUNT_THREAT_CEILING,
-        );
-        expect(taunt([row(CASTER, TAUNT_THREAT_CEILING * 1.5)])).toBe(
-          TAUNT_THREAT_CEILING,
+      it('measures a challenger by damage, not by what a taunt gave it', () => {
+        // OTHER holds 1000 standing but earned only 100 of it by dealing
+        // damage, so the figure is 1.2 × 100 and not 1.2 × 1000.
+        expect(taunt([row(OTHER, 1000, { damageThreat: 100 })])).toBeCloseTo(
+          120,
+          6,
         );
       });
 
-      it('still compares re-target figures at the ceiling', () => {
-        // At Infinity the band reads Infinity > Infinity, which is false
-        // forever, so the enemy's target could never change again. Two
-        // finite rows at the ceiling are an ordinary tie: the held target
-        // keeps the enemy, and a challenger at the ceiling still takes an
-        // enemy held by someone below it.
+      it('cannot be compounded by two taunters trading casts', () => {
+        // The reason the figure measures damage at all. Each cast reads the
+        // other's damage half, which no taunt ever moves, so the exchange has
+        // a fixed point rather than a growth curve — A settles at 1.2 × B's
+        // damage and B at 1.2 × A's, however many casts they trade.
+        //
+        // Bounding the product instead would not have fixed this. The band
+        // asks for a strict beat past 1.1, and two rows holding the same
+        // figure fail that comparison whatever the figure is, so a clamped
+        // runaway locks an enemy's target exactly as an infinite one does.
+        let a = row(CASTER, 0, { damageThreat: 50 });
+        let b = row(OTHER, 0, { damageThreat: 80 });
+        for (let cast = 0; cast < 100; cast++) {
+          a = {
+            ...a,
+            threat: computeTauntThreat([a, b], CASTER, STANCE, TUNING),
+          };
+          b = {
+            ...b,
+            threat: computeTauntThreat([b, a], OTHER, STANCE, TUNING),
+          };
+        }
+        expect(a.threat).toBeCloseTo(80 * TAUNT_THREAT_MULTIPLIER, 6);
+        expect(b.threat).toBeCloseTo(50 * TAUNT_THREAT_MULTIPLIER, 6);
         expect(
           pickThreatTarget(
             [
-              { characterId: CASTER, threat: TAUNT_THREAT_CEILING },
-              { characterId: OTHER, threat: TAUNT_THREAT_CEILING },
-            ],
-            CASTER,
-          ),
-        ).toBeNull();
-        expect(
-          pickThreatTarget(
-            [
-              { characterId: OTHER, threat: 100 },
-              { characterId: CASTER, threat: TAUNT_THREAT_CEILING },
+              { characterId: CASTER, threat: a.threat },
+              { characterId: OTHER, threat: b.threat },
             ],
             OTHER,
           ),
         ).toBe(CASTER);
+      });
+
+      it('raises the caster to its own standing, taunt-earned or not', () => {
+        // The maximum is against the caster's `threat`, not its damage half,
+        // so a taunt can never undo what an earlier one earned it.
         expect(
-          Number.isFinite(TAUNT_THREAT_CEILING * RETARGET_THREAT_BAND),
-        ).toBe(true);
+          taunt([row(CASTER, 500, { damageThreat: 0 }), row(OTHER, 100)]),
+        ).toBe(500);
       });
     });
   },

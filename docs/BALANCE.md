@@ -313,12 +313,11 @@ character inside `aggroRangePx` (`CON-047`).
 They were living in code comments only, which is the worst place for a balance
 dial to hide; treat them as currently shipped, not as tuned.
 
-| Constant                  |  Value | Meaning                                                                                  |
-| ------------------------- | -----: | ---------------------------------------------------------------------------------------- |
-| `RETARGET_THREAT_BAND`    |    1.1 | A challenger takes the enemy only by beating the held target's threat by 10% (`SW-072`). |
-| `TAUNT_THREAT_MULTIPLIER` |    1.2 | A taunt writes 1.2× the greatest threat another eligible challenger holds (`SW-075`).    |
-| `TAUNT_THREAT_CEILING`    | `1e18` | Overflow guard on what a taunt may write — **not a balance dial**, see below.            |
-| `TICK_SECONDS`            |   0.5s | `enemyTick` cadence — how often the targeting decision is re-made.                       |
+| Constant                  | Value | Meaning                                                                                             |
+| ------------------------- | ----: | --------------------------------------------------------------------------------------------------- |
+| `RETARGET_THREAT_BAND`    |   1.1 | A challenger takes the enemy only by beating the held target's threat by 10% (`SW-072`).            |
+| `TAUNT_THREAT_MULTIPLIER` |   1.2 | A taunt writes 1.2× the greatest damage-earned threat another eligible challenger holds (`SW-075`). |
+| `TICK_SECONDS`            |  0.5s | `enemyTick` cadence — how often the targeting decision is re-made.                                  |
 
 All four are constants in `spacetimedb/src/rules/enemyAi.ts`, not config
 dials: they belong to the targeting decision and to the tick it runs on rather
@@ -383,23 +382,34 @@ multiplied into a figure nobody living can beat.
 The cast writes threat only — the taking is left to the next `enemyTick`,
 within 500ms.
 
-### The ceiling is an overflow guard, not a dial
+### A taunt measures damage, and that is why it has no ceiling
 
-`TAUNT_THREAT_CEILING = 1e18` caps what a taunt may ever write.
-**Do not tune it.**
+The taunt figure reads a challenger's `damageThreat` — the part of its standing
+earned by dealing damage — and not the `threat` the enemy's decisions compare.
+**That is not a dial either; it is what makes the figure terminate.**
+
 Excluding the caster from the comparison stopped one taunter compounding its
-own threat, but two taunters still compound each other — A writes `1.2 × B`,
+own threat, but two taunters still compounded each other — A writes `1.2 × B`,
 B writes `1.2 × A` — and the server enforces no card cooldown to slow that
 down.
-The `enemy_threat` column is `f32`, so a long enough fight drove both rows to
-`Infinity`, after which `pickThreatTarget`'s
-`best.threat > currentThreat * RETARGET_THREAT_BAND` reads `Infinity >
-Infinity` — false — and the enemy's target could never change again.
-`1e18` is twelve orders of magnitude past any total a fight can produce and
-twenty below `f32`'s maximum of about 3.4e38, so neither it nor
-`1e18 × 1.2` can round up to `Infinity` on its way into the column.
-It sits so far above real figures that no playtest can reach it; the only
-thing it is for is the runaway case above.
+That exchange used to be bounded by a `TAUNT_THREAT_CEILING` of `1e18`, which
+did not fix it.
+The frozen target never came from reaching `Infinity`: `pickThreatTarget` asks
+`best.threat > currentThreat * RETARGET_THREAT_BAND`, and two rows holding the
+same figure fail that whatever the figure is, so a pair pinned at the ceiling
+locked an enemy's target exactly as a pair at `Infinity` did.
+Worse, `f32` stops registering damage-sized additions to a row somewhere around
+`1e9` — nine orders of magnitude below that ceiling — so the ledger went inert
+long before the clamp could ever fire, and lowering the ceiling would only have
+brought the lock forward.
+
+Measuring from damage removes the feedback rather than bounding its result.
+No taunt writes `damageThreat`, so no taunt can read back a figure another
+taunt wrote: the exchange settles at `1.2 ×` each other's real damage instead of
+growing, and the figure can never exceed `1.2 ×` the most damage one character
+has dealt to that enemy.
+A fight producing fifty to five thousand threat stays far inside what `f32`
+represents exactly, so there is nothing left to cap.
 
 ## Drop rates
 
