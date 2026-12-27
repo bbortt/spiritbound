@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 import type { CardDefinition, CardInstance, EquippedCard } from '../db';
+import type { EffectKind } from '../generated/types';
 import {
   computeHandSlots,
   computeAttunementSlots,
@@ -56,15 +57,15 @@ function schoolOf(def: CardDefinition): string {
  * though the module declares `damage`/`taunt`, so the tag is read the same
  * way every other card-definition enum here is read and compared in the
  * capitalised form — a lowercase comparison is dead code that still builds.
+ * The return type is the generated tag itself, so a comparison written in the
+ * module's casing stops compiling instead of quietly matching nothing.
  * An unset column is a row written before it existed, and reads as
  * `Damage` — the capitalised tag the bindings would have produced for it.
  */
 const effectKindOf = concerns(
   ConTraceables.CON_050_CLIENT_CODE_COMPARES_ENUM_TAGS_IN_THE_CAPITALISATION_THE_GENERATED_BINDINGS_DELIVER,
-  function effectKindOf(def: CardDefinition): string {
-    return rarityTag(
-      (def.effectKind as any)?.tag ?? String(def.effectKind ?? 'Damage'),
-    );
+  function effectKindOf(def: CardDefinition): EffectKind['tag'] {
+    return (def.effectKind ?? { tag: 'Damage' }).tag;
   },
 );
 
