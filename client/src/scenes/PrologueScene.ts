@@ -17,6 +17,18 @@ const VOICE_COLOR: Record<Beat['voice'], string> = {
   'other-hand': '#9ab0c8',
 };
 
+/**
+ * The manifest as this scene plays it: in index order, with click, the space
+ * key and the hold timer all advancing the same index and a skip leaving
+ * through the same `onDone`, so a sequence played to its end puts the controls
+ * beat in front of the player immediately before the first life.
+ * Anchored here rather than on `_advance`, which is a prototype method.
+ */
+const PROLOGUE_SEQUENCE = concerns(
+  SwTraceables.SW_076_THE_PROLOGUE_TEACHES_THE_CONTROLS_BEFORE_A_CHARACTERS_FIRST_LIFE,
+  PROLOGUE_BEATS,
+);
+
 export class PrologueScene extends Phaser.Scene {
   private onDone!: () => void;
   private index = 0;
@@ -34,7 +46,7 @@ export class PrologueScene extends Phaser.Scene {
 
   preload() {
     // A Set, because consecutive beats can share a plate.
-    for (const id of new Set(PROLOGUE_BEATS.map((b) => b.plate)))
+    for (const id of new Set(PROLOGUE_SEQUENCE.map((b) => b.plate)))
       if (id) this.load.image(`plate:${id}`, `prologue/${id}.png`);
   }
 
@@ -101,7 +113,7 @@ export class PrologueScene extends Phaser.Scene {
       },
     );
 
-    this._show(PROLOGUE_BEATS[0]);
+    this._show(PROLOGUE_SEQUENCE[0]);
   }
 
   /**
@@ -109,19 +121,16 @@ export class PrologueScene extends Phaser.Scene {
    * dispatch already in flight, so a click in the same frame as the timer can
    * still cost one stanza — cheap next to a double-advance on every click.
    */
-  private _advance = concerns(
-    SwTraceables.SW_076_THE_PROLOGUE_TEACHES_THE_CONTROLS_BEFORE_A_CHARACTERS_FIRST_LIFE,
-    () => {
-      if (this.finished) return;
-      this.advanceTimer?.remove();
-      this.index += 1;
-      if (this.index >= PROLOGUE_BEATS.length) {
-        this._finish();
-        return;
-      }
-      this._show(PROLOGUE_BEATS[this.index]);
-    },
-  );
+  private _advance() {
+    if (this.finished) return;
+    this.advanceTimer?.remove();
+    this.index += 1;
+    if (this.index >= PROLOGUE_SEQUENCE.length) {
+      this._finish();
+      return;
+    }
+    this._show(PROLOGUE_SEQUENCE[this.index]);
+  }
 
   private _show(beat: Beat) {
     const W = this.cameras.main.width;
