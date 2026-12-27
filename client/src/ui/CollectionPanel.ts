@@ -472,9 +472,19 @@ export class CollectionPanel {
         if (isEquipped) cls += ' equipped';
         if (isSelected) cls += ' selected';
         if (beyondCeiling || needsLevel !== null) cls += ' beyond-ceiling';
-        const ceilingTitle = beyondCeiling
-          ? ` title="${rarity} needs a stronger spirit — yours can handle up to ${rarityLabel(computeRarityCeiling(this._spiritLevel))}"`
-          : '';
+        // Both reasons, in one hover: a card blocked by both has two
+        // remedies, and the level lock glyph names only one of them.
+        const lockTitle = [
+          needsLevel !== null
+            ? `Needs character level ${needsLevel} (you are ${this._characterLevel})`
+            : '',
+          beyondCeiling
+            ? `${rarity} needs a stronger spirit — yours can handle up to ${rarityLabel(computeRarityCeiling(this._spiritLevel))}`
+            : '',
+        ]
+          .filter(Boolean)
+          .join(' · ');
+        const ceilingTitle = lockTitle ? ` title="${lockTitle}"` : '';
         return `<div class="${cls}" data-iid="${inst.cardInstanceId}"${ceilingTitle} style="border-color:${color}55;background:${color}11">
         ${
           needsLevel !== null
