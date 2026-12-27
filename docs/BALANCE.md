@@ -304,20 +304,22 @@ Damage buys attention.
 Every hit that resolves adds `damage × threatModifier` to that (enemy,
 character) pair's row in `enemy_threat`, the highest row wins an enemy that is
 already fighting, and nothing ever decays a row — the ledger is deleted
-wholesale when the enemy dies, resets, or acquires a target out of `idle`
-(`SW-071`, `SW-073`, `CON-046`).
-Acquisition itself is untouched: an idle enemy still takes the closest living
-character inside `aggroRangePx` (`CON-047`).
+wholesale when the enemy dies, when it enters `resetting`, and when a reset
+lands (`SW-071`, `SW-073`, `CON-046`).
+No fight _start_ clears it.
+Acquisition takes the closest living character inside `aggroRangePx`, except
+while a taunt's forced target is live, in which case it takes that character
+instead (`CON-047`, `SW-010`).
 
 **Every number in this section is a placeholder awaiting playtest.**
 They were living in code comments only, which is the worst place for a balance
 dial to hide; treat them as currently shipped, not as tuned.
 
-| Constant                  | Value | Meaning                                                                                             |
-| ------------------------- | ----: | --------------------------------------------------------------------------------------------------- |
-| `RETARGET_THREAT_BAND`    |   1.1 | A challenger takes the enemy only by beating the held target's threat by 10% (`SW-072`).            |
-| `TAUNT_THREAT_MULTIPLIER` |   1.2 | A taunt writes 1.2× the greatest damage-earned threat another eligible challenger holds (`SW-075`). |
-| `TICK_SECONDS`            |  0.5s | `enemyTick` cadence — how often the targeting decision is re-made.                                  |
+| Constant                      | Value | Meaning                                                                                  |
+| ----------------------------- | ----: | ---------------------------------------------------------------------------------------- |
+| `RETARGET_THREAT_BAND`        |   1.1 | A challenger takes the enemy only by beating the held target's threat by 10% (`SW-072`). |
+| `TAUNT_FORCED_TARGET_SECONDS` |     3 | How long a taunt's forced target keeps attacking the caster whatever the ledger says.    |
+| `TICK_SECONDS`                |  0.5s | `enemyTick` cadence — how often the targeting decision is re-made.                       |
 
 All three are constants in `spacetimedb/src/rules/enemyAi.ts`, not config
 dials: they belong to the targeting decision and to the tick it runs on rather
@@ -369,18 +371,23 @@ a safety rail, not a tuning range to spend.
 
 A cast whose card declares `taunt` writes one figure into the caster's own
 row and deals no damage at all (`SW-074`, `CON-049`).
-The figure is the greatest threat any **other** eligible challenger holds on
-that enemy times `TAUNT_THREAT_MULTIPLIER` (`1.2`), or the caster's own
-standing if that is larger (`CON-048` — a taunt never lowers its caster's
-threat).
-`1.2` clears the `1.1` band with room to spare instead of landing on the
-boundary the comparison reads as "not enough", and it is a ratio for the same
-reason the band is.
+The figure is the greatest _damage-earned_ threat any **other** eligible
+challenger holds on that enemy, or the caster's own standing if that is larger
+(`CON-048` — a taunt never lowers its caster's threat).
+That is parity with whoever leads, never above them: `TAUNT_THREAT_MULTIPLIER`
+is gone, because the extra twenty percent existed only to clear the `1.1`
+band and threat is no longer the mechanism that takes an enemy.
 The comparison runs over the same eligibility rule the re-target decision
-uses, so a dead, departed or unreachable damage dealer's top row cannot be
-multiplied into a figure nobody living can beat.
-The cast writes threat only — the taking is left to the next `enemyTick`,
-within 500ms.
+uses, so a dead, departed or unreachable damage dealer's top row cannot set a
+figure nobody living can answer.
+The cast also stamps a forced target — a character id and an expiry — onto the
+`enemy` row, and that is what takes the enemy: `enemyTick` reads it ahead of
+both the proximity acquisition and the threat band, for
+`TAUNT_FORCED_TARGET_SECONDS`, and only while the named character is one the
+enemy could turn on.
+The figure is what decides whether the taunter still holds the enemy once the
+window closes: level with the damage leader and inside the `1.1` band, the
+taunter keeps it until somebody actually out-damages it.
 
 ### A taunt measures damage, and that is why it has no ceiling
 
@@ -405,11 +412,15 @@ brought the lock forward.
 
 Measuring from damage removes the feedback rather than bounding its result.
 No taunt writes `damageThreat`, so no taunt can read back a figure another
-taunt wrote: the exchange settles at `1.2 ×` each other's real damage instead of
-growing, and the figure can never exceed `1.2 ×` the most damage one character
-has dealt to that enemy.
+taunt wrote, and parity means no taunt can move the highest standing on the
+enemy at all: the exchange settles at each other's real damage instead of
+growing, and the figure can never exceed the most damage one character has
+dealt to that enemy.
 A fight producing fifty to five thousand threat stays far inside what `f32`
 represents exactly, so there is nothing left to cap.
+The forced target does the taking in the meantime, which is why the figure no
+longer has to beat the band on its own — it only has to leave the taunter
+level, and the band does the rest.
 
 ## Drop rates
 

@@ -57,6 +57,16 @@ async function spawnEnemyAt(char: TestCharacter): Promise<number> {
   return enemy.enemy_id;
 }
 
+/**
+ * The SQL endpoint encodes an option as `[tag, value]`: `0` is `some`, `1` is
+ * `none`. Reading it as a plain value would compare the pair against the id
+ * inside it.
+ */
+function optionValue(raw: any): any {
+  if (raw === null || raw === undefined) return null;
+  return Array.isArray(raw) ? (raw[0] === 0 ? raw[1] : null) : raw;
+}
+
 async function enemyHp(char: TestCharacter, enemyId: number): Promise<number> {
   const [row] = await sqlRows(
     char.token,
@@ -408,12 +418,12 @@ async function swingEnemyToDeath(
 
 verifies(
   [
-    SwTraceables.SW_075_A_TAUNT_SETS_THE_CASTERS_THREAT_TWENTY_PERCENT_ABOVE_THE_HIGHEST_THREAT_NEVER_BELOW_ITS_OWN_STANDING,
+    SwTraceables.SW_075_A_TAUNT_SETS_ITS_CASTERS_THREAT_AT_PARITY_WITH_THE_HIGHEST_ELIGIBLE_STANDING_ON_THAT_ENEMY,
     ConTraceables.CON_049_A_TAUNT_DEALS_NO_DAMAGE_TO_THE_ENEMY_IT_PROVOKES,
   ],
   () => {
     describe('a taunt spends the cast on threat, not damage', () => {
-      it('writes twenty percent above the standing a rival the enemy can fight holds, and hurts nobody', async () => {
+      it('writes the standing a rival the enemy can fight holds, and hurts nobody', async () => {
         const char = await createTestCharacter('TauntSpirit');
 
         // The taunt is an ordinary card: it has to be owned and equipped
@@ -429,7 +439,7 @@ verifies(
         // A second character banks threat on the same enemy: the figure a
         // taunt writes is measured over the other characters this enemy could
         // turn on, so an enemy whose only row is the caster's own would be
-        // written back unchanged and assert nothing about the multiplier.
+        // written back unchanged and assert nothing about the parity.
         const rival = await createTestCharacter('TauntRival');
         await callReducer(rival.token, 'move', { x: char.x, y: char.y });
 
@@ -437,9 +447,9 @@ verifies(
 
         // The rival casts from its own starter card — a figure the caster's
         // single bare swing cannot match — so the rival, not the caster, is
-        // what the multiplier applies to. Both stand on the enemy's own tile
-        // so the cast resolves; the rival then steps back, staying inside
-        // deaggroRangePx, which is what keeps it eligible.
+        // what the parity figure is set from. Both stand on the enemy's own
+        // tile so the cast resolves; the rival then steps back, staying
+        // inside deaggroRangePx, which is what keeps it eligible.
         await callReducer(rival.token, 'damage_enemy', {
           handSlot: 0,
           enemyIds: [enemyId],
@@ -463,8 +473,8 @@ verifies(
           'the caster must actually have banked threat',
         ).toBeGreaterThan(0);
         expect(
-          rivalThreat * 1.2,
-          "the rival must hold enough for its figure, not the caster's, to set the multiplier",
+          rivalThreat,
+          "the rival must hold enough for its figure, not the caster's, to set the parity",
         ).toBeGreaterThan(ownThreat);
 
         const hpBeforeTaunt = await enemyHp(char, enemyId);
@@ -486,8 +496,101 @@ verifies(
           rows,
           'one row per character — the taunt updates a standing, it does not duplicate it',
         ).toHaveLength(2);
-        expect(await threatOf(char, enemyId)).toBeCloseTo(rivalThreat * 1.2, 3);
+        expect(await threatOf(char, enemyId)).toBeCloseTo(rivalThreat, 3);
         expect(await threatOf(rival, enemyId)).toBeCloseTo(rivalThreat, 3);
+
+        // Parity never above: the caster ends level with the rival's standing,
+        // not ahead of it — which is what stops two taunters feeding each other
+        // a higher figure on every cast.
+        expect(await threatOf(char, enemyId)).toBeLessThanOrEqual(rivalThreat);
+
+        // And the half of the cast that does the taking: a window, stamped
+        // onto the enemy, naming the caster until it expires.
+        const [window] = await sqlRows(
+          char.token,
+          `SELECT forced_target_character_id, forced_target_until FROM enemy WHERE enemy_id = ${enemyId}`,
+        );
+        expect(
+          optionValue(window?.forced_target_character_id),
+          'the taunt must stamp a forced target',
+        ).toBe(char.characterId);
+        expect(
+          optionValue(window?.forced_target_until),
+          'the forced target must carry an expiry',
+        ).toBeTruthy();
+      }, 300_000);
+    });
+
+    describe('an opening taunt starts the fight', () => {
+      it('acquires an idle enemy onto the caster without the acquisition wiping the window', async () => {
+        const char = await createTestCharacter('TauntPullSpirit');
+        const tauntInstanceId = await farmCardOfSlug(char, 'stand-firm');
+        await callReducer(char.token, 'equip_card', {
+          cardInstanceId: tauntInstanceId,
+          slotType: { active: [] },
+          slotIndex: 1,
+        });
+
+        // Spawned 400px off: outside aggroRangePx (300) so the proximity rule
+        // cannot acquire it on its own, inside deaggroRangePx (500) so the
+        // forced target's own eligibility gate accepts it. The two ranges are
+        // what make this an opening taunt rather than an ordinary pull.
+        const x = char.x + 400;
+        await callReducer(char.token, 'spawn_enemy', {
+          zoneId: 1,
+          x,
+          y: char.y,
+          level: 2,
+        });
+        const spawned = latestBy(
+          await sqlRows(
+            char.token,
+            `SELECT enemy_id, forced_target_character_id FROM enemy WHERE pos_x = ${x} AND pos_y = ${char.y} AND alive = true`,
+          ),
+          'enemy_id',
+        );
+        if (!spawned) throw new Error('spawnEnemyAt: no enemy spawned');
+        const enemyId = spawned.enemy_id;
+        expect(optionValue(spawned.forced_target_character_id)).toBeNull();
+
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 1,
+          enemyIds: [enemyId],
+        });
+
+        const [after] = await sqlRows(
+          char.token,
+          `SELECT target_character_id, forced_target_character_id, forced_target_until FROM enemy WHERE enemy_id = ${enemyId}`,
+        );
+        expect(
+          optionValue(after?.target_character_id),
+          'the taunt must have acquired the idle enemy itself',
+        ).toBe(char.characterId);
+        expect(
+          optionValue(after?.forced_target_character_id),
+          'the acquisition must not have wiped the window the taunt just wrote',
+        ).toBe(char.characterId);
+        expect(optionValue(after?.forced_target_until)).toBeTruthy();
+
+        // The window has to survive the tick that reads it, and that same tick
+        // has to be alive: the enemy only closes the 400px gap if `enemyTick`
+        // keeps running, and a gate that mis-reads the expiry clears the window
+        // on the very first one. Both failures show up here rather than as a
+        // silent server-side error nothing asserts on.
+        await new Promise((resolve) => setTimeout(resolve, 1_200));
+
+        const [later] = await sqlRows(
+          char.token,
+          `SELECT pos_x, forced_target_character_id FROM enemy WHERE enemy_id = ${enemyId}`,
+        );
+        expect(
+          optionValue(later?.forced_target_character_id),
+          'the window must still be live one tick later',
+        ).toBe(char.characterId);
+        expect(
+          Number(later?.pos_x),
+          'enemyTick must still be running for this enemy to close the gap',
+        ).toBeLessThan(x);
       }, 300_000);
     });
   },

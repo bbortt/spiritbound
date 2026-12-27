@@ -26,8 +26,9 @@ The held target is put to that same eligibility rule before any
 challenger is read: if it has left the zone or been kited beyond
 `deaggroRangePx`, the enemy keeps it and no switch is considered, which
 leaves the deaggro that should follow free to happen.
-The `idle` → `chasing` transition is not a caller: acquisition stays
-proximity-based.
+The `idle` → `chasing` transition is not a caller of this decision: it
+acquires by proximity, or onto a taunt's forced target, but never by
+reading this ledger.
 
 **Rationale**
 The `1.1` band is hysteresis, and without it the enemy would re-decide
@@ -106,3 +107,13 @@ the branch is inverted.
   clamped at zero, so a negative held threat can no longer invert the
   comparison, and the verification description records the tests for
   both additions.
+- **2026-12-27** — The description's closing sentence stops claiming
+  acquisition is proximity-only, because a taunt can now name the target
+  directly.
+  Nothing about this decision changed: the idle branch still never calls
+  `pickThreatTarget`, and the forced target is gated on the same
+  `isWithinThreatReach` predicate this filter is built from, so a taunt
+  cannot hand over an enemy this rule would then refuse.
+  The title and the id are unchanged, since the decision they name — a
+  challenger has to beat the held target by ten percent — is still the one
+  the code makes.

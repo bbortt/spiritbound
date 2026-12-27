@@ -16,7 +16,8 @@ import {
   eligibleThreatChallengers,
   isWithinThreatReach,
   RETARGET_THREAT_BAND,
-  TAUNT_THREAT_MULTIPLIER,
+  TAUNT_FORCED_TARGET_SECONDS,
+  decideForcedTarget,
   RESET_HP_PER_TICK,
   type AggroCandidate,
   type EnemyAiTuning,
@@ -535,7 +536,7 @@ verifies(
 
 verifies(
   [
-    SwTraceables.SW_075_A_TAUNT_SETS_THE_CASTERS_THREAT_TWENTY_PERCENT_ABOVE_THE_HIGHEST_THREAT_NEVER_BELOW_ITS_OWN_STANDING,
+    SwTraceables.SW_075_A_TAUNT_SETS_ITS_CASTERS_THREAT_AT_PARITY_WITH_THE_HIGHEST_ELIGIBLE_STANDING_ON_THAT_ENEMY,
     ConTraceables.CON_048_A_TAUNT_NEVER_LOWERS_ITS_CASTERS_THREAT,
   ],
   () => {
@@ -560,8 +561,8 @@ verifies(
         expect(taunt([])).toBe(0);
       });
 
-      it('puts the caster twenty percent above a threat another character holds', () => {
-        expect(taunt([row(CASTER, 40), row(OTHER, 100)])).toBeCloseTo(120, 6);
+      it('puts the caster level with the standing another character holds', () => {
+        expect(taunt([row(CASTER, 40), row(OTHER, 100)])).toBeCloseTo(100, 6);
       });
 
       it('leaves a caster that already leads exactly where it was', () => {
@@ -571,12 +572,12 @@ verifies(
         expect(taunt([row(CASTER, 100), row(OTHER, 10)])).toBeCloseTo(100, 6);
       });
 
-      it('multiplies a tie, which the other holder holds as much as the caster', () => {
-        expect(taunt([row(OTHER, 100), row(CASTER, 100)])).toBeCloseTo(120, 6);
+      it('leaves a tie level, which is what makes the figure idempotent', () => {
+        expect(taunt([row(OTHER, 100), row(CASTER, 100)])).toBeCloseTo(100, 6);
       });
 
       it('counts a caster with no row at all as holding nothing', () => {
-        expect(taunt([row(OTHER, 50)])).toBeCloseTo(60, 6);
+        expect(taunt([row(OTHER, 50)])).toBeCloseTo(50, 6);
       });
 
       it('ignores a dead character holding the highest row', () => {
@@ -622,36 +623,76 @@ verifies(
         }
       });
 
-      it('shares the multiplier with the re-target band and clears it', () => {
-        expect(TAUNT_THREAT_MULTIPLIER).toBe(1.2);
-        expect(TAUNT_THREAT_MULTIPLIER).toBeGreaterThan(RETARGET_THREAT_BAND);
+      it('never writes above the standing it measured', () => {
+        // Parity, not a multiplier: the figure is bounded by what the enemy's
+        // other fighters have already earned, so no taunt can move the highest
+        // standing on the enemy at all — which is what stops two taunters
+        // feeding each other a higher figure on every cast.
+        const cases: ThreatChallenger[][] = [
+          [],
+          [row(OTHER, 7), row(CASTER, 3)],
+          [row(OTHER, 100)],
+          [row(OTHER, 100), row(5n, 40)],
+          [row(CASTER, 40), row(OTHER, 100)],
+        ];
+        for (const challengers of cases) {
+          const highestDamage = Math.max(
+            0,
+            ...challengers
+              .filter((r) => r.characterId !== CASTER)
+              .map((r) => r.damageThreat),
+          );
+          const ceiling = Math.max(
+            highestDamage,
+            ...challengers.map((r) => r.threat),
+          );
+          expect(taunt(challengers)).toBeLessThanOrEqual(ceiling);
+        }
+      });
 
-        const challengers = [row(OTHER, 7), row(CASTER, 3)];
-        const highest = Math.max(...challengers.map((r) => r.threat));
-        expect(taunt(challengers)).toBeGreaterThan(
-          highest * RETARGET_THREAT_BAND,
-        );
+      it('leaves the taunter level with the damage leader, so the taunt sticks', () => {
+        // The forced target takes the enemy; this figure is what decides
+        // whether the taunter still holds it once the window closes. Level
+        // with the damage leader, and the band asks a challenger for a strict
+        // ten percent beat — so nothing moves until damage actually pulls
+        // ahead, and the moment it does the band hands the enemy back.
+        const figure = taunt([
+          row(CASTER, 0, { damageThreat: 100 }),
+          row(OTHER, 100),
+        ]);
+        expect(figure).toBeCloseTo(100, 6);
+
+        const held = [
+          { characterId: CASTER, threat: figure },
+          { characterId: OTHER, threat: 100 },
+        ];
+        expect(pickThreatTarget(held, CASTER)).toBeNull();
+        expect(
+          pickThreatTarget(
+            [
+              { characterId: CASTER, threat: figure },
+              { characterId: OTHER, threat: 100 * RETARGET_THREAT_BAND + 1 },
+            ],
+            CASTER,
+          ),
+        ).toBe(OTHER);
       });
 
       it('measures a challenger by damage, not by what a taunt gave it', () => {
         // OTHER holds 1000 standing but earned only 100 of it by dealing
-        // damage, so the figure is 1.2 × 100 and not 1.2 × 1000.
+        // damage, so the figure is 100 and not 1000.
         expect(taunt([row(OTHER, 1000, { damageThreat: 100 })])).toBeCloseTo(
-          120,
+          100,
           6,
         );
       });
 
       it('cannot be compounded by two taunters trading casts', () => {
-        // The reason the figure measures damage at all. Each cast reads the
-        // other's damage half, which no taunt ever moves, so the exchange has
-        // a fixed point rather than a growth curve — A settles at 1.2 × B's
-        // damage and B at 1.2 × A's, however many casts they trade.
-        //
-        // Bounding the product instead would not have fixed this. The band
-        // asks for a strict beat past 1.1, and two rows holding the same
-        // figure fail that comparison whatever the figure is, so a clamped
-        // runaway locks an enemy's target exactly as an infinite one does.
+        // Parity is the reason. Each cast writes level with the other's
+        // damage half, which no taunt ever moves, so the exchange has a fixed
+        // point from the first cast rather than a growth curve — A settles on
+        // B's damage and B on A's, however many casts they trade, and neither
+        // write can raise the figure the next one reads.
         let a = row(CASTER, 0, { damageThreat: 50 });
         let b = row(OTHER, 0, { damageThreat: 80 });
         for (let cast = 0; cast < 100; cast++) {
@@ -664,8 +705,8 @@ verifies(
             threat: computeTauntThreat([b, a], OTHER, STANCE, TUNING),
           };
         }
-        expect(a.threat).toBeCloseTo(80 * TAUNT_THREAT_MULTIPLIER, 6);
-        expect(b.threat).toBeCloseTo(50 * TAUNT_THREAT_MULTIPLIER, 6);
+        expect(a.threat).toBeCloseTo(80, 6);
+        expect(b.threat).toBeCloseTo(50, 6);
         expect(
           pickThreatTarget(
             [
@@ -687,6 +728,102 @@ verifies(
     });
   },
 );
+
+describe("decideForcedTarget — the gate on a taunt's forced target", () => {
+  const CASTER = 1n;
+  const ENEMY: EnemyStance = { posX: 0, posY: 0, zoneId: 1 };
+  const NOW = 1_000_000n;
+  const WINDOW = BigInt(TAUNT_FORCED_TARGET_SECONDS * 1_000_000);
+
+  const holder = (
+    overrides: Partial<{
+      posX: number;
+      posY: number;
+      zoneId: number;
+      alive: boolean;
+    }> = {},
+  ) => ({ posX: 10, posY: 0, zoneId: 1, alive: true, ...overrides });
+
+  const decide = (
+    id: bigint | undefined,
+    until: bigint | undefined,
+    now: bigint,
+    who: ReturnType<typeof holder> | null,
+  ) => decideForcedTarget(id, until, now, who, ENEMY, TUNING);
+
+  it('has nothing to say about an enemy no taunt has touched', () => {
+    expect(decide(undefined, undefined, NOW, holder())).toEqual({
+      kind: 'absent',
+    });
+  });
+
+  it('clears a window that has run out, at the instant it runs out', () => {
+    expect(decide(CASTER, NOW, NOW, holder())).toEqual({ kind: 'expired' });
+    expect(decide(CASTER, NOW - 1n, NOW, holder())).toEqual({
+      kind: 'expired',
+    });
+    expect(decide(CASTER, NOW + WINDOW, NOW, holder())).not.toEqual({
+      kind: 'expired',
+    });
+  });
+
+  it('clears a window the row never recorded rather than holding forever', () => {
+    expect(decide(CASTER, undefined, NOW, holder())).toEqual({
+      kind: 'expired',
+    });
+  });
+
+  it('names the caster as the target while the window runs', () => {
+    expect(decide(CASTER, NOW + WINDOW, NOW, holder())).toEqual({
+      kind: 'force',
+      characterId: CASTER,
+    });
+  });
+
+  it('keeps the window through a transient ineligibility', () => {
+    // Every way a live character can be momentarily unusable: beyond the
+    // reach the enemy fights at, in another zone, dead, or not read at all.
+    // None of them may spend the window — a taunt would otherwise be worth
+    // whatever the caster was doing at the instant it landed.
+    const unavailable: (ReturnType<typeof holder> | null)[] = [
+      holder({ posX: TUNING.deaggroRangePx + 1 }),
+      holder({ zoneId: 2 }),
+      holder({ alive: false }),
+      null,
+    ];
+    for (const who of unavailable)
+      expect(decide(CASTER, NOW + WINDOW, NOW, who)).toEqual({ kind: 'keep' });
+  });
+
+  it('offers the forced target exactly when the challenger list offers it', () => {
+    // The gate is not a second opinion about reach: it has to agree with
+    // `eligibleThreatChallengers` character by character, or a taunt could
+    // force an enemy onto somebody that same tick's re-target decision would
+    // refuse to consider — the blind write the original rationale for
+    // writing threat only turned down.
+    const positions = [
+      holder(),
+      holder({ posX: TUNING.deaggroRangePx }),
+      holder({ posX: TUNING.deaggroRangePx + 1 }),
+      holder({ zoneId: 2 }),
+      holder({ alive: false }),
+    ];
+    for (const who of positions) {
+      const challenger: ThreatChallenger = {
+        characterId: CASTER,
+        threat: 1,
+        damageThreat: 1,
+        ...who,
+      };
+      const offered =
+        eligibleThreatChallengers([challenger], ENEMY, TUNING).length === 1;
+      expect(
+        decide(CASTER, NOW + WINDOW, NOW, who).kind === 'force',
+        `pos=${who.posX} zone=${who.zoneId} alive=${who.alive}`,
+      ).toBe(offered);
+    }
+  });
+});
 
 describe('distSq / moveToward (pure geometry helpers, no dedicated spec)', () => {
   it('distSq computes squared euclidean distance', () => {

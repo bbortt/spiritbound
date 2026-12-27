@@ -27,5 +27,5 @@ The kill path that follows damage resolution is unreachable from a taunt, and is
 **Related**
 
 - [SW-074](SW-074-the-effectkind-discriminator-decides-what-a-cast-does-and-absent-means-damage.md) — the branch this constrains
-- [SW-075](SW-075-a-taunt-sets-the-casters-threat-twenty-percent-above-the-highest-threat-never-below-its-own-standing.md) — what the cast does instead
+- [SW-075](SW-075-a-taunt-sets-its-casters-threat-at-parity-with-the-highest-eligible-standing-on-that-enemy.md) — what the cast does instead
 - [SYS-008](SYS-008-content-is-authored-as-json-validated-then-idempotently-seeded.md) — where the zero-power rule is enforced

@@ -42,4 +42,8 @@ export default __t.row({
     return ShapeType.name('cast_shape');
   },
   castDamage: __t.i32().name('cast_damage'),
+  forcedTargetCharacterId: __t
+    .option(__t.u64())
+    .name('forced_target_character_id'),
+  forcedTargetUntil: __t.option(__t.timestamp()).name('forced_target_until'),
 });

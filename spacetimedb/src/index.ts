@@ -75,8 +75,11 @@ import {
   computeTauntThreat,
   eligibleThreatChallengers,
   isWithinThreatReach,
+  decideForcedTarget,
+  TAUNT_FORCED_TARGET_SECONDS,
   type AggroCandidate,
   type ThreatChallenger,
+  type ForcedTargetDecision,
 } from './rules/enemyAi';
 import {
   realizes,
@@ -592,6 +595,26 @@ const enemy = realizes(
       castDurationSeconds: t.f32(),
       castShape: TShape,
       castDamage: t.i32(),
+      /**
+       * Who a taunt has told this enemy to attack, and until when. Read ahead
+       * of the re-target decision and of the `idle` acquisition alike, which
+       * is what makes a taunt a way to *start* a fight and not only to move
+       * one — see `decideForcedTarget` for the gate that decides whether the
+       * window may be used at all.
+       *
+       * Optional because both columns are added to a table that already has
+       * rows, the same way `enemy_threat.damageThreat` and
+       * `card_definition.effectKind` were: an existing row reads as no forced
+       * target, which is exactly the behaviour it was written under.
+       */
+      forcedTargetCharacterId: t.option(t.u64()).default(undefined),
+      /**
+       * The instant the forced target stops counting. Optional for the same
+       * reason as the id; the gate reads an unset expiry as already past, so a
+       * row written before either column existed can never hold an enemy
+       * forever.
+       */
+      forcedTargetUntil: t.option(t.timestamp()).default(undefined),
     },
   ),
 );
@@ -599,10 +622,14 @@ const enemy = realizes(
 /**
  * One row per (enemy, character) pair: how much damage that character has
  * dealt to that enemy, scaled by the attacker's threatModifier. Written by
- * damage resolution, read by enemyTick's re-target decision, and deleted
- * wholesale when the enemy dies, resets, or acquires a target out of idle —
- * threat does not decay inside a life, so the row set's only bound is the
- * enemy's own lifespan.
+ * damage resolution and by a taunt, read by enemyTick's re-target decision,
+ * and deleted wholesale when the enemy dies, when it enters `resetting`, and
+ * when a reset finishes — threat does not decay inside a life, so the row
+ * set's only bound is the enemy's own lifespan.
+ * No fight *start* clears it: acquisition out of `idle` deliberately leaves
+ * whatever somebody banked on the enemy where it stands, which is why a
+ * taunt's parity figure has to be written after the initialisation it runs
+ * rather than before it.
  */
 const enemyThreat = table(
   {
@@ -2187,11 +2214,13 @@ function _resolveCastHit(
   const attacker = { ...char, lastCombatAt: ctx.timestamp };
   ctx.db.character.characterId.update(attacker);
 
-  // A taunt spends the cast on attention rather than damage: it writes the
-  // caster's standing in this enemy's ledger and stops, before the weapon,
-  // the stats and the damage roll are even read. Everything above this
-  // branch — the slot walk, the MP charge, the zone check — is shared with
-  // a damage cast; everything below it belongs to damage alone.
+  // A taunt spends the cast on attention rather than damage: it runs combat
+  // initialisation if the enemy is still idle, writes the caster's standing
+  // in this enemy's ledger at parity with whoever leads it, stamps a forced
+  // target onto the enemy, and stops — before the weapon, the stats and the
+  // damage roll are even read. Everything above this branch — the slot walk,
+  // the MP charge, the zone check — is shared with a damage cast; everything
+  // below it belongs to damage alone.
   // An unset effectKind is a row written before the column existed — db.init
   // seeds once per database, so an old card_definition row keeps it unset
   // until seedCards runs again — and it reproduces the behaviour those rows
@@ -2674,41 +2703,89 @@ const _addThreat = realizes(
 );
 
 /**
- * Write what a taunt earns: the caster's own row on this enemy set to the
- * figure the taunt rule returns, inserted on first contact like any other row.
- * The ledger is gathered with what each holder is now — position, zone and
- * liveness — because the figure is measured over the characters this enemy
+ * What a taunt writes, in the order that keeps both writes.
+ *
+ * 1. **Combat initialisation.** A taunt that pulls an idle enemy is a hostile
+ *    action like any other, so it runs the acquisition instead of waiting for
+ *    the proximity rule to notice: while the enemy is still `idle` and the
+ *    caster is one it could turn on, it goes straight to `chasing` with the
+ *    caster as its target. That is what makes an opening taunt an opening, and
+ *    it is also why acquisition is no longer proximity's alone.
+ * 2. **The parity threat write**, measured over the ledger as step 1 left it.
+ * 3. **The forced-target write**, last.
+ *
+ * The order is the contract, not an accident of how the body reads. Step 1 is
+ * the step that rewrites the enemy row wholesale, and the ledger this rule
+ * writes into is the table cleared wholesale at death, at reset and when a
+ * reset lands — so both of the taunt's own writes come *after* the step that
+ * could undo them, never before. Swap step 1 and step 3 and the
+ * acquisition's update, built from the row this cast read before writing,
+ * carries no window at all: the taunt buys a target the enemy never keeps,
+ * and the parity figure is all that is left of it.
+ *
+ * The ledger itself is gathered with what each holder is now — position, zone
+ * and liveness — because the figure is measured over the characters this enemy
  * can actually fight, not over every row ever written against it.
- * Nothing else about the enemy is touched — the target column in particular is
- * left to the re-target decision, which reads the ledger on the next tick and
- * applies its own zone and reach rules to whoever is in it.
  */
 const _tauntEnemy = realizes(
-  SwTraceables.SW_075_A_TAUNT_SETS_THE_CASTERS_THREAT_TWENTY_PERCENT_ABOVE_THE_HIGHEST_THREAT_NEVER_BELOW_ITS_OWN_STANDING,
+  SwTraceables.SW_075_A_TAUNT_SETS_ITS_CASTERS_THREAT_AT_PARITY_WITH_THE_HIGHEST_ELIGIBLE_STANDING_ON_THAT_ENEMY,
   concerns(
     ConTraceables.CON_048_A_TAUNT_NEVER_LOWERS_ITS_CASTERS_THREAT,
     function _tauntEnemy(ctx: any, e: any, characterId: bigint): void {
+      // (1) Combat initialisation, ahead of both of this cast's own writes.
+      let enemy = ctx.db.enemy.enemyId.find(e.enemyId);
+      if (!enemy) return;
+      const caster = ctx.db.character.characterId.find(characterId);
+      if (
+        enemy.aggroState.tag === 'idle' &&
+        caster &&
+        isWithinThreatReach(caster, enemy, CONFIG.enemies)
+      ) {
+        const acquired = {
+          ...enemy,
+          aggroState: { tag: 'chasing' },
+          targetCharacterId: characterId,
+        };
+        ctx.db.enemy.enemyId.update(acquired);
+        enemy = acquired;
+      }
+
+      // (2) Parity threat, over the ledger as (1) left it.
       const rows = _threatRows(ctx, e.enemyId);
       const challengers = _threatChallengers(ctx, e.enemyId);
 
       const threat = computeTauntThreat(
         challengers,
         characterId,
-        e,
+        enemy,
         CONFIG.enemies,
       );
       const existing = rows.find((row) => row.characterId === characterId);
       if (existing) {
         ctx.db.enemyThreat.threatId.update({ ...existing, threat });
-        return;
+      } else {
+        ctx.db.enemyThreat.insert({
+          threatId: 0n,
+          enemyId: e.enemyId,
+          characterId,
+          threat,
+          // A taunt earns standing, not damage: the caster has dealt none here.
+          damageThreat: 0,
+        });
       }
-      ctx.db.enemyThreat.insert({
-        threatId: 0n,
-        enemyId: e.enemyId,
-        characterId,
-        threat,
-        // A taunt earns standing, not damage: the caster has dealt none here.
-        damageThreat: 0,
+
+      // (3) The window, last, re-read so it lands on the row step 1 wrote.
+      // A real `Timestamp`, not a bare `{ microsSinceUnixEpoch }` object: the
+      // column serializer reads the class's own field, and a plain object has
+      // none — it would be converted to `BigInt(undefined)` on the way in.
+      const fresh = ctx.db.enemy.enemyId.find(e.enemyId) ?? enemy;
+      ctx.db.enemy.enemyId.update({
+        ...fresh,
+        forcedTargetCharacterId: characterId,
+        forcedTargetUntil: new Timestamp(
+          ctx.timestamp.microsSinceUnixEpoch +
+            BigInt(TAUNT_FORCED_TARGET_SECONDS * 1_000_000),
+        ),
       });
     },
   ),
@@ -2722,6 +2799,55 @@ const _clearThreat = realizes(
       ctx.db.enemyThreat.threatId.delete(row.threatId);
   },
 );
+
+/**
+ * Ask the forced-target gate what, if anything, this enemy may be forced onto
+ * right now. The row is not written here — the caller that discovers an
+ * expired window is the one that clears it, so the write sits beside the
+ * decision that made it rather than inside a helper nothing can see.
+ *
+ * `null` from `ctx.db.character` means the caster row is gone, which the gate
+ * reads as ineligible rather than as expired: the window then runs out on the
+ * next tick that asks, instead of being cleared early for a character that
+ * might be back.
+ */
+function _forcedTargetDecision(ctx: any, e: any): ForcedTargetDecision {
+  // Read the expiry off the column the way every other timestamp column here
+  // is read: as its micros, not as the `Timestamp` wrapper. The gate compares
+  // micros to micros, and a wrapper has no `valueOf` to coerce it with.
+  const until = e.forcedTargetUntil;
+  return decideForcedTarget(
+    e.forcedTargetCharacterId,
+    until === undefined || until === null
+      ? undefined
+      : until.microsSinceUnixEpoch,
+    ctx.timestamp.microsSinceUnixEpoch,
+    e.forcedTargetCharacterId === undefined
+      ? null
+      : (ctx.db.character.characterId.find(e.forcedTargetCharacterId) ?? null),
+    e,
+    CONFIG.enemies,
+  );
+}
+
+/**
+ * Drop a forced target whose window has closed, and return the row to go on
+ * with. Called once per enemy per tick, ahead of every state branch: expiry is
+ * a fact about the clock rather than about the state the enemy happens to be
+ * in, so a window nobody may use any more is cleared by the tick that finds it
+ * gone — including in `resetting`, whose branch never consults the target.
+ */
+function _expireForcedTarget(ctx: any, e: any): any {
+  if (e.forcedTargetCharacterId === undefined) return e;
+  if (_forcedTargetDecision(ctx, e).kind !== 'expired') return e;
+  const cleared = {
+    ...e,
+    forcedTargetCharacterId: undefined,
+    forcedTargetUntil: undefined,
+  };
+  ctx.db.enemy.enemyId.update(cleared);
+  return cleared;
+}
 
 /**
  * Re-point an engaged enemy at whoever has earned it, and return the row to
@@ -2742,6 +2868,22 @@ const _clearThreat = realizes(
 const _retargetOnThreat = concerns(
   ConTraceables.CON_047_ACQUISITION_STAYS_PROXIMITY_BASED_BECAUSE_THREAT_RETARGETS_A_FIGHT_AND_NEVER_STARTS_ONE,
   function _retargetOnThreat(ctx: any, e: any): any {
+    // Ahead of the ordinary decision, as the issue requires: a forced target
+    // that is still inside its window and still eligible *is* the target, and
+    // nothing below this line gets a vote. One that is set but not eligible
+    // falls through untouched, so a frame of ineligibility does not spend the
+    // window the taunt paid for.
+    // 'expired' cannot be reached from here: `enemyTick` sweeps the window
+    // ahead of every branch, so by the time this runs the target is either
+    // live or already gone.
+    const forced = _forcedTargetDecision(ctx, e);
+    if (forced.kind === 'force') {
+      if (e.targetCharacterId === forced.characterId) return e;
+      const updated = { ...e, targetCharacterId: forced.characterId };
+      ctx.db.enemy.enemyId.update(updated);
+      return updated;
+    }
+
     const current = e.targetCharacterId;
     if (current === undefined) return e;
     const held = ctx.db.character.characterId.find(current);
@@ -2853,16 +2995,35 @@ export const enemyTick = realizes(
         // rather than clobbering it with the one it read.
         let e = seeded;
 
+        // A taunt's window is a fact about the clock, not about the state the
+        // enemy is in, so it is swept here — ahead of every branch, including
+        // the ones that never consult the target — rather than where it is
+        // read. An enemy that sits in `resetting` past its window drops it
+        // all the same.
+        e = _expireForcedTarget(ctx, e);
+
         const state = e.aggroState.tag as
           'idle' | 'chasing' | 'casting' | 'cooldown' | 'resetting';
 
         if (state === 'idle') {
-          const target = findClosestInRange(
-            _aggroCandidates(ctx, e.zoneId),
-            e.posX,
-            e.posY,
-            CONFIG.enemies,
-          );
+          // A live forced target is a second acquisition path, and it comes
+          // first: an opening taunt has already said who this fight is with,
+          // and proximity is the rule that applies when nobody has. The gate
+          // only ever offers a target this enemy could turn on, so an idle
+          // enemy is still never handed to somebody outside its own zone or
+          // beyond `deaggroRangePx` — the two rules agree on reach, which is
+          // what keeps proximity owning every acquisition a taunt does not
+          // make.
+          const forced = _forcedTargetDecision(ctx, e);
+          const target =
+            forced.kind === 'force'
+              ? { characterId: forced.characterId }
+              : findClosestInRange(
+                  _aggroCandidates(ctx, e.zoneId),
+                  e.posX,
+                  e.posY,
+                  CONFIG.enemies,
+                );
           if (target) {
             // No clear here. The ledger was emptied when this enemy arrived
             // home, so anything on it was banked by someone attacking it where
