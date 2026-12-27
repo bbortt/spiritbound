@@ -318,10 +318,11 @@ dial to hide; treat them as currently shipped, not as tuned.
 | `RETARGET_THREAT_BAND`    |    1.1 | A challenger takes the enemy only by beating the held target's threat by 10% (`SW-072`). |
 | `TAUNT_THREAT_MULTIPLIER` |    1.2 | A taunt writes 1.2× the greatest threat another eligible challenger holds (`SW-075`).    |
 | `TAUNT_THREAT_CEILING`    | `1e18` | Overflow guard on what a taunt may write — **not a balance dial**, see below.            |
+| `TICK_SECONDS`            |   0.5s | `enemyTick` cadence — how often the targeting decision is re-made.                       |
 
-All three are constants in `spacetimedb/src/rules/enemyAi.ts`, not config
-dials: they are tied to the targeting decision itself rather than to how hard
-anything hits.
+All four are constants in `spacetimedb/src/rules/enemyAi.ts`, not config
+dials: they belong to the targeting decision and to the tick it runs on rather
+than to how hard anything hits.
 
 ### Why a band is required at all
 
