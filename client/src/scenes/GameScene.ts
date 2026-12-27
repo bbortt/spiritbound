@@ -33,7 +33,7 @@ import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 import { computeHandSlots } from '../handSlots';
 import type { DamageSchool } from '../generated/types';
 import { ownItems } from '../ownItems';
-import { dropKey, nearestDrop, type Drop } from '../pickup';
+import { askOnce, dropKey, nearestDrop, type Drop } from '../pickup';
 import {
   DollOutfit,
   DollSheetCache,
@@ -835,19 +835,22 @@ export class GameScene extends Phaser.Scene {
    * Item rows may have arrived before the character they belong to, when the
    * callbacks could not tell whose they were.
    */
-  private _loadOwnItems(characterId: bigint) {
-    const { instances, equipped } = ownItems(
-      characterId,
-      this.conn.db.itemInstance.iter(),
-      this.conn.db.equippedItem.iter(),
-    );
-    this.localItemInst = new Map(instances.map((r) => [r.itemInstanceId, r]));
-    this.localEquippedItem = new Map(
-      equipped.map((r) => [r.equippedItemId, r]),
-    );
-    this.inventoryPanel?.reset(instances, equipped);
-    this.characterSheet?.reset(instances, equipped);
-  }
+  private _loadOwnItems = realizes(
+    SwTraceables.SW_082_THE_BAG_IS_FILLED_FROM_THE_ROW_CACHE_WHEN_THE_CHARACTER_ARRIVES,
+    (characterId: bigint) => {
+      const { instances, equipped } = ownItems(
+        characterId,
+        this.conn.db.itemInstance.iter(),
+        this.conn.db.equippedItem.iter(),
+      );
+      this.localItemInst = new Map(instances.map((r) => [r.itemInstanceId, r]));
+      this.localEquippedItem = new Map(
+        equipped.map((r) => [r.equippedItemId, r]),
+      );
+      this.inventoryPanel?.reset(instances, equipped);
+      this.characterSheet?.reset(instances, equipped);
+    },
+  );
 
   private _onCharUpdate(old: Character, row: Character) {
     if (this._isLocal(row.accountIdentity)) {
@@ -2424,6 +2427,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private _onDropDelete(row: CardDrop) {
+    // The row is gone, so the key can never be needed again.
+    this.pendingPickups.delete(dropKey({ kind: 'card', id: row.dropId }));
     const entry = this.worldDrops.get(row.dropId);
     if (entry) {
       this.tweens.killTweensOf(entry.gfx);
@@ -2468,6 +2473,8 @@ export class GameScene extends Phaser.Scene {
   }
 
   private _onItemDropDelete(row: ItemDrop) {
+    // The row is gone, so the key can never be needed again.
+    this.pendingPickups.delete(dropKey({ kind: 'item', id: row.itemDropId }));
     const entry = this.worldItemDrops.get(row.itemDropId);
     if (entry) {
       this.tweens.killTweensOf(entry.gfx);
@@ -2525,45 +2532,54 @@ export class GameScene extends Phaser.Scene {
     return nearestDrop(x, y, DROP_PICKUP_R, drops, this.pendingPickups);
   }
 
-  private async _pickUpNearest() {
-    if (!this.localCharacter?.alive) return;
-    const drop = this._nearestDrop();
-    if (!drop) return;
-    const isCard = drop.kind === 'card';
+  private _pickUpNearest = realizes(
+    SwTraceables.SW_083_A_PICKUP_IS_ANNOUNCED_WHEN_THE_SERVER_ANSWERS_ONE_REQUEST_PER_DROP,
+    async () => {
+      if (!this.localCharacter?.alive) return;
+      const drop = this._nearestDrop();
+      if (!drop) return;
+      const isCard = drop.kind === 'card';
 
-    if (!isCard && !hasRoomForOne(this._carriedItemCount(), this._bagSlots())) {
-      this._showToast('Bag is full — equip something, or buy a row');
-      return;
-    }
+      if (
+        !isCard &&
+        !hasRoomForOne(this._carriedItemCount(), this._bagSlots())
+      ) {
+        this._showToast('Bag is full — equip something, or buy a row');
+        return;
+      }
 
-    // Read now: the drop's row is gone by the time the server has answered.
-    const name = isCard
-      ? this._cardDefs.get(this.worldDrops.get(drop.id)!.dropRow.cardDefId)
-          ?.name
-      : this._itemDefs.get(this.worldItemDrops.get(drop.id)!.dropRow.itemDefId)
-          ?.name;
-    const key = dropKey(drop);
-    this.pendingPickups.add(key);
-    try {
-      const { pickupCard, pickupItem } = this.conn.reducers;
-      await (isCard ? pickupCard : pickupItem)({ dropId: drop.id });
-    } catch (e) {
-      this.pendingPickups.delete(key);
-      const why = e instanceof Error ? e.message : String(e);
-      this._showToast(`${name ?? 'Drop'} not picked up: ${why}`);
-      return;
-    }
-    // Stays pending: the id is never reused, and its row may outlive the answer.
-    this._showToast(
-      isCard
-        ? `Picked up: ${name ?? 'card'}`
-        : `${name ?? 'Item'} added to bag`,
-    );
-    // The pickup rather than cardInstance.onInsert: startLife grants Ember
-    // Strike as a card instance, which would teach the collection during the
-    // opening, before a card has ever dropped.
-    if (isCard) this._maybeShowHint('firstCardOwned');
-  }
+      // Read now: the drop's row is gone by the time the server has answered.
+      const name = isCard
+        ? this._cardDefs.get(this.worldDrops.get(drop.id)!.dropRow.cardDefId)
+            ?.name
+        : this._itemDefs.get(
+            this.worldItemDrops.get(drop.id)!.dropRow.itemDefId,
+          )?.name;
+      try {
+        const { pickupCard, pickupItem } = this.conn.reducers;
+        await askOnce(this.pendingPickups, drop, () =>
+          isCard
+            ? pickupCard({ dropId: drop.id })
+            : pickupItem({ dropId: drop.id }),
+        );
+      } catch (e) {
+        const why = e instanceof Error ? e.message : String(e);
+        this._showToast(`${name ?? 'Drop'} not picked up: ${why}`);
+        return;
+      }
+      // Still pending: the row may outlive the answer, and its delete handler
+      // is what finally clears the key.
+      this._showToast(
+        isCard
+          ? `Picked up: ${name ?? 'card'}`
+          : `${name ?? 'Item'} added to bag`,
+      );
+      // The pickup rather than cardInstance.onInsert: startLife grants Ember
+      // Strike as a card instance, which would teach the collection during the
+      // opening, before a card has ever dropped.
+      if (isCard) this._maybeShowHint('firstCardOwned');
+    },
+  );
 
   // ── Collection panel action handler ───────────────────────────────────────────
 

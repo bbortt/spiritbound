@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 import { describe, expect, it } from 'vitest';
-import { dropKey, nearestDrop, type Drop } from './pickup';
+import { askOnce, dropKey, nearestDrop, type Drop } from './pickup';
 import { SwTraceables, verifies } from '../../src/clew/traceables/clew';
 
 const drop = (kind: Drop['kind'], id: bigint, posX: number): Drop => ({
@@ -41,9 +41,27 @@ verifies(
         expect(new Set(asked)).toEqual(new Set(pile));
       });
 
-      it('offers a refused drop again', () => {
-        const pending = new Set([dropKey(near)]);
-        pending.delete(dropKey(near));
+      it('holds a drop out of reach until the server has answered', async () => {
+        const pending = new Set<string>();
+        let answer!: () => void;
+        const outstanding = new Promise<void>((resolve) => {
+          answer = resolve;
+        });
+        const asked = askOnce(pending, near, () => outstanding);
+        expect(pending.has(dropKey(near))).toBe(true);
+        expect(nearestDrop(0, 0, 80, [near], pending)).toBeNull();
+        answer();
+        await asked;
+        expect(pending.has(dropKey(near))).toBe(true);
+      });
+
+      it('offers a refused drop again', async () => {
+        const pending = new Set<string>();
+        const refusal = new Error('drop is gone');
+        await expect(
+          askOnce(pending, near, () => Promise.reject(refusal)),
+        ).rejects.toBe(refusal);
+        expect(pending.has(dropKey(near))).toBe(false);
         expect(nearestDrop(0, 0, 80, [near], pending)).toBe(near);
       });
     });
