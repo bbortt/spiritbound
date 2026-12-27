@@ -17,6 +17,9 @@ from that definition's `shape` per
 [SW-064](SW-064-cast-geometry-is-derived-from-the-cards-shape-not-stored-per-card.md).
 A descriptor that omitted the geometry would leave the shape table
 wired to nothing.
+The descriptor also carries that definition's damage school, which
+[SW-078](SW-078-an-action-animation-outranks-walking-and-faces-the-aim.md)
+turns into the animation the doll plays.
 
 The set is rebuilt whenever an `equipped_card` row for the local
 character is inserted, updated or deleted, **and** whenever a
@@ -57,8 +60,9 @@ source of truth about which card is in which slot.
 **Verification Description**
 A unit test over the pure slot-to-controller-descriptor mapping asserts
 that a set of equipped-card rows yields one descriptor per occupied
-slot, keyed by slot index, carrying the cooldown, MP cost, range and
-half-angle of the right definition, and that an empty slot yields none.
+slot, keyed by slot index, carrying the cooldown, MP cost, range,
+half-angle and damage school of the right definition, and that an empty
+slot yields none.
 A further case asserts that a row set whose `card_definition` has not
 yet arrived yields no descriptor for that slot rather than one holding
 a placeholder cooldown.
@@ -81,6 +85,8 @@ exclusion.
 
 ## Changes
 
+- **2026-12-27** — The descriptor gained the definition's damage school
+  as `school`, which SW-078 reads to pick the doll's animation.
 - **2026-12-24** — Set active: implementation of STR-018 began.
   The spec is authored, reviewed and approved, so it now generates a
   traceable for the code written in this increment to anchor against.
