@@ -15,6 +15,29 @@ The core pillars:
 6. Skill first, grind second: check every feature that rewards repetition against
    the questions in that section of `GAME_DESIGN.md`.
 
+## Claim an Issue First
+
+Several agents work on this repository at the same time.
+Before changing anything, claim the task on GitHub, so no two agents do the same work.
+Questions and read-only analysis need no issue.
+
+1. **Search** the open issues and pull requests for the task (`gh issue list --search "<topic>"`, `gh pr list`).
+2. **No issue exists:** create one, with a `priority:` label.
+3. **It is already labelled `status: in progress`:** do not start.
+   Tell the user who holds it, unless the claim is your own.
+4. **It is free:** claim it before the first edit.
+
+   ```sh
+   gh issue edit <number> --add-assignee @me --add-label "status: in progress"
+   gh issue comment <number> --body "In progress on branch <branch>"
+   ```
+
+   Agents often share one GitHub account, so the assignee alone does not tell them apart; the branch in the comment does.
+   Read the comments again after claiming: if two claims crossed, the earlier one keeps the issue.
+
+5. **Finish:** write `Closes #<number>` in the pull request.
+   If you stop without finishing, remove the label and the assignee, and comment what is left.
+
 ## Requirements & Traceability (clew)
 
 This project uses **[clew](.clewrc.json)** for spec-to-code traceability on

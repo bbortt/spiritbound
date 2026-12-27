@@ -1,3 +1,5 @@
+> **Before you change anything:** claim a GitHub issue for the task, as described in [CLAUDE.md](CLAUDE.md#claim-an-issue-first).
+
 # SpacetimeDB Core Concepts
 
 SpacetimeDB is a relational database that is also a server.
