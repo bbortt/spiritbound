@@ -10,9 +10,8 @@ The prologue's beat manifest (`client/src/prologueBeats.ts`) ends with a
 controls beat: a black card — no plate, no image — carrying four lines that
 say how to move, how to swing, what a red circle is and how to take a drop
 before it fades.
-It is the last entry in the manifest, and every beat after it is a silent
-plate with no lines, so nothing that follows presumes a fight the player has
-not had.
+It is the last entry in the manifest: no beat follows it at all, so nothing
+after it can presume a fight the player has not had.
 The four lines occur verbatim in `docs/PROLOGUE.md` under "Before the First
 Step", which is where the verse lives; the manifest is a copy of the document
 and never a second author of it.
@@ -54,12 +53,15 @@ carries all four topics — the ground you click, the right-click swing, the
 red circles as enemies, and `F` on a drop — and is followed by no beat with
 any lines at all, with a named list of markers a later beat would use if it
 presumed a fight.
+It does not assert that the controls beat is the last entry: a silent beat
+appended after it satisfies every assertion above while leaving beats in the
+manifest after the controls.
 `client/src/scenes/PrologueScene.ts` renders the manifest in index order and
 calls `onDone` once, which is the path the prologue gate (`SW-054`)
 withholds `startLife` behind; Phaser rendering has no harness in this
 repository (`.claude/.ai-project-context/005-testing-contract.md` §0), so the
 ordering the scene performs is held by review of the manifest it walks and by
-the test above pinning what that manifest ends with.
+the test above constraining what may follow the controls beat.
 
 ## Relations
 
