@@ -1054,7 +1054,8 @@ Permanent progress that survives every death — _access and cosmetics, never po
 - **Tutorial skip** — unlocked at level 10 (first life only).
 - **Race unlocks** — additional races become available as you hit account XP
   thresholds (total XP across all lives).
-  Human, dwarf and elf are available from the start; other races are unlocked.
+  Human, dwarf and elf are planned to be available from the start; other
+  races are unlocked.
   A race is a different starting point, never a better one: every race spends the
   same stat budget, so an unlock is a new way to play and not a reward in power.
 - **Cosmetics** — titles, spirit appearances, character skins earned by
