@@ -2786,7 +2786,10 @@ const _tauntEnemy = realizes(
         forcedTargetCharacterId: characterId,
         forcedTargetUntil: new Timestamp(
           ctx.timestamp.microsSinceUnixEpoch +
-            BigInt(TAUNT_FORCED_TARGET_SECONDS * 1_000_000),
+            // Rounded, not truncated: `BigInt` throws on a fraction, so a
+            // tuning value like 1.5s would abort the cast rather than shorten
+            // the window.
+            BigInt(Math.round(TAUNT_FORCED_TARGET_SECONDS * 1_000_000)),
         ),
       });
     },
@@ -2817,16 +2820,17 @@ function _forcedTargetDecision(ctx: any, e: any): ForcedTargetDecision {
   // Read the expiry off the column the way every other timestamp column here
   // is read: as its micros, not as the `Timestamp` wrapper. The gate compares
   // micros to micros, and a wrapper has no `valueOf` to coerce it with.
+  // Both columns are normalised the same way: the rules gate is typed on
+  // `undefined`, and an unset option column has read back as either.
+  const forcedId: bigint | undefined = e.forcedTargetCharacterId ?? undefined;
   const until = e.forcedTargetUntil;
   return decideForcedTarget(
-    e.forcedTargetCharacterId,
-    until === undefined || until === null
-      ? undefined
-      : until.microsSinceUnixEpoch,
+    forcedId,
+    until?.microsSinceUnixEpoch,
     ctx.timestamp.microsSinceUnixEpoch,
-    e.forcedTargetCharacterId === undefined
+    forcedId === undefined
       ? null
-      : (ctx.db.character.characterId.find(e.forcedTargetCharacterId) ?? null),
+      : (ctx.db.character.characterId.find(forcedId) ?? null),
     e,
     CONFIG.enemies,
   );
@@ -3177,13 +3181,22 @@ export const enemyTick = realizes(
             // Also no clear: a re-aggro only happens because somebody came
             // back into range, and the rows banked during the walk home are
             // theirs. The reset already emptied the ledger on the way out.
+            //
+            // The proximity scan decides *that* the walk home breaks off; a
+            // live window still decides who the enemy turns on, the same way
+            // it beats proximity out of `idle`. Without this, the walk home is
+            // the one acquisition a taunt does not win.
+            const forced = _forcedTargetDecision(ctx, e);
             ctx.db.enemy.enemyId.update({
               ...e,
               posX: decision.posX,
               posY: decision.posY,
               currentHp: decision.currentHp,
               aggroState: { tag: 'chasing' },
-              targetCharacterId: decision.target.characterId,
+              targetCharacterId:
+                forced.kind === 'force'
+                  ? forced.characterId
+                  : decision.target.characterId,
             });
           } else if (decision.kind === 'arrived') {
             // Home, whole, and fighting nobody: this is where the ledger goes

@@ -64,3 +64,19 @@ describe('a taunt writes its three steps in the order the issue fixes', () => {
     expect(acquisition).toBeLessThan(reRead);
   });
 });
+
+describe('a live window beats every acquisition rule, not only proximity', () => {
+  it('consults the gate on the walk home that breaks off', () => {
+    const start = SOURCE.indexOf("decision.kind === 'reaggro'");
+    expect(start, 'the reaggro branch must still exist').toBeGreaterThan(-1);
+    const end = SOURCE.indexOf("decision.kind === 'arrived'", start);
+    expect(end, 'the reaggro branch must still close').toBeGreaterThan(start);
+    const branch = SOURCE.slice(start, end);
+
+    // The spec says the forced target beats every other rule; `resetting` is
+    // the only state whose own branch never reads `targetCharacterId`, so this
+    // acquisition is the one that silently fell back to the proximity scan.
+    expect(branch).toContain('_forcedTargetDecision(ctx, e)');
+    expect(branch).toContain('forced.characterId');
+  });
+});
