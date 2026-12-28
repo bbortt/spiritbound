@@ -8,9 +8,9 @@ A taunt forces its target for a window, ahead of every other rule, and only whil
 **Description**
 A cast whose card declares `taunt` stamps two columns onto the `enemy` row: the character id the enemy is to attack, and the instant that claim expires.
 `TAUNT_FORCED_TARGET_SECONDS` sets the length of the window.
-It is shorter than the shipped taunt card's own cooldown — 3 s against `stand-firm`'s 6 s — so a client that honours the cooldown leaves the enemy free for as long as it held it.
-That is a client-side bound, not a server-enforced one: `baseCooldown` is seeded onto the card definition and read only by the client's cast slots, so the cast reducer gates on MP and zone alone.
-The server-side bound on holding an enemy continuously is therefore the MP pool — `stand-firm` costs 15 MP against a 0.3/s base regen — and not the cooldown.
+It is shorter than the shipped taunt card's own cooldown — 3 s against `stand-firm`'s 6 s — so the enemy is left free for at least as long as it was held.
+That bound holds against any client, not only a cooperating one, because [SW-085](SW-085-a-card-cooldown-is-enforced-by-the-server-against-its-own-clock.md) enforces the cooldown in the cast reducer against the server's own clock.
+MP bounds it as well — `stand-firm` costs 15 MP against a 0.3/s base regen — but the cooldown is what makes the window's own arithmetic true.
 `enemyTick` reads the window ahead of every other decision it makes, in this order:
 
 - past its expiry — or with no expiry recorded at all — the window is cleared and the ordinary rules apply;
@@ -63,3 +63,16 @@ The `resetting` clear and the idle acquisition are written inside `enemyTick`, w
 - [SW-072](SW-072-an-engaged-enemy-switches-target-only-when-a-challenger-beats-the-held-targets-threat-by-ten-percent.md) — the decision this runs ahead of, and the predicate its gate shares
 - [SW-010](SW-010-idle-enemy-aggroes-onto-closest-character-in-range.md) — the acquisition this becomes a second path through
 - [CON-047](CON-047-acquisition-stays-proximity-based-because-threat-retargets-a-fight-and-never-starts-one.md) — the constraint that acquisition never reads the ledger, which this keeps true by never reading it either
+- [SW-085](SW-085-a-card-cooldown-is-enforced-by-the-server-against-its-own-clock.md) — the gate that makes this window's own arithmetic true of any client
+
+## Changes
+
+- **2026-12-28** — The window's safety bound is restated.
+  As written, this spec argued the window could never be held continuously
+  because it is shorter than the taunt card's own cooldown — but the server
+  enforced no cooldown at all, so the claim held only of a client that chose
+  to obey its own timer.
+  SW-085 now enforces the cooldown in the cast reducer, so the original
+  arithmetic is sound again; the description says which spec it rests on
+  rather than asserting a bound this one does not establish.
+  Nothing about the window, the gate or the eligibility rule changes.

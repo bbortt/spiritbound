@@ -2,7 +2,13 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 import { describe, it, expect } from 'vitest';
-import { resolveHit, resolveHeal, scalePower, type HitInput } from './combat';
+import {
+  resolveHit,
+  resolveHeal,
+  scalePower,
+  decideCastCooldown,
+  type HitInput,
+} from './combat';
 import { EMPTY_STAT_BLOCK, type StatBlock } from '../types';
 import {
   verifies,
@@ -202,6 +208,109 @@ verifies(
           healerStats: stats({ magicAttack: 0, healingBoost: 0 }),
         });
         expect(healed).toBe(1);
+      });
+    });
+  },
+);
+
+verifies(
+  SwTraceables.SW_085_A_CARD_COOLDOWN_IS_ENFORCED_BY_THE_SERVER_AGAINST_ITS_OWN_CLOCK,
+  () => {
+    describe('decideCastCooldown', () => {
+      const SEC = 1_000_000n;
+      /** The grace the gate allows, as micros — mirrors the rule's own constant. */
+      const GRACE = 100_000n;
+      const now = 10_000n * SEC;
+
+      it('is ready for a card this character has never cast', () => {
+        expect(decideCastCooldown(undefined, 6, now)).toEqual({
+          kind: 'ready',
+        });
+      });
+
+      it('is ready when the cooldown is not positive, whatever the stamp', () => {
+        // Content may ship a card with no cooldown; that must not read as
+        // "cooling for 0s", which would reject every cast of it.
+        expect(decideCastCooldown(now, 0, now)).toEqual({ kind: 'ready' });
+        expect(decideCastCooldown(now, -1, now)).toEqual({ kind: 'ready' });
+      });
+
+      it('is ready once the window has fully elapsed', () => {
+        expect(decideCastCooldown(now - 6n * SEC, 6, now)).toEqual({
+          kind: 'ready',
+        });
+      });
+
+      it('is ready exactly at the boundary the grace brings forward', () => {
+        // readyAt = last + 6s - grace, and the comparison is >=, so the very
+        // first instant that satisfies it must pass.
+        const last = now - 6n * SEC + GRACE;
+        expect(decideCastCooldown(last, 6, now)).toEqual({ kind: 'ready' });
+      });
+
+      it('is ready one microsecond inside the grace', () => {
+        const last = now - 6n * SEC + GRACE - 1n;
+        expect(decideCastCooldown(last, 6, now)).toEqual({ kind: 'ready' });
+      });
+
+      it('is cooling one microsecond before the grace opens', () => {
+        const last = now - 6n * SEC + GRACE + 1n;
+        const d = decideCastCooldown(last, 6, now);
+        expect(d.kind).toBe('cooling');
+      });
+
+      it('is cooling for a cast fired immediately after the last one', () => {
+        const d = decideCastCooldown(now, 6, now);
+        expect(d).toEqual({ kind: 'cooling', remainingSeconds: 5.9 });
+      });
+
+      it('reports the remaining time rounded to a tenth, for the message', () => {
+        const d = decideCastCooldown(now - 3n * SEC, 6, now);
+        // 6s window, 3s elapsed, 0.1s grace -> 2.9s left.
+        expect(d).toEqual({ kind: 'cooling', remainingSeconds: 2.9 });
+      });
+
+      it('survives the fractional cooldown an f32 column actually yields', () => {
+        // 1.6 arrives from SpacetimeDB as 1.600000023841858; an unrounded
+        // BigInt() of that times a million throws RangeError, taking the whole
+        // cast down rather than gating it.
+        const f32 = 1.600000023841858;
+        expect(() => decideCastCooldown(now, f32, now)).not.toThrow();
+        expect(decideCastCooldown(now - 2n * SEC, f32, now)).toEqual({
+          kind: 'ready',
+        });
+      });
+
+      it('still gates a cooldown shorter than the grace itself', () => {
+        // Nothing validates a minimum cooldown in content. Subtracting a flat
+        // 100ms grace from a 50ms window would put readyAt at or before the
+        // last cast and leave the card ungated altogether.
+        const d = decideCastCooldown(now, 0.05, now);
+        expect(d.kind).toBe('cooling');
+        // Clamped to half the window: ready 25ms on, not immediately.
+        expect(decideCastCooldown(now, 0.05, now + 25_000n).kind).toBe('ready');
+        expect(decideCastCooldown(now, 0.05, now + 24_000n).kind).toBe(
+          'cooling',
+        );
+      });
+
+      it('holds a spamming client to one cast per window, never two', () => {
+        // The grace must not compound: casting as early as it allows, twice,
+        // still cannot fit inside a single cooldown.
+        const cooldown = 1.2;
+        const first = 0n;
+        const secondEarliest =
+          first + BigInt(Math.round(cooldown * 1_000_000)) - GRACE;
+        expect(decideCastCooldown(first, cooldown, secondEarliest).kind).toBe(
+          'ready',
+        );
+        const thirdEarliest =
+          secondEarliest + BigInt(Math.round(cooldown * 1_000_000)) - GRACE;
+        // Two full windows minus two graces still exceeds one window, so the
+        // third cast cannot land inside the first card's own cooldown.
+        expect(thirdEarliest - first).toBeGreaterThan(
+          BigInt(Math.round(cooldown * 1_000_000)),
+        );
       });
     });
   },
