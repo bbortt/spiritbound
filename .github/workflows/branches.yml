@@ -98,3 +98,40 @@ jobs:
       - name: Stop SpacetimeDB
         if: always()
         run: docker rm -f spiritbound-ci || true
+  prettier-post-release:
+    name: Run Prettier on Release PR
+    runs-on: ubuntu-slim
+    environment: release
+    if: ${{ startsWith(github.head_ref, 'release-please-') || startsWith(github.ref, 'refs/heads/release-please-') }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.head_ref }}
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+          persist-credentials: false
+      - name: Install pnpm
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115
+        with:
+          run_install: false
+      - name: Install Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          cache: 'pnpm'
+          node-version: 24
+      - name: Install Dependencies
+        run: pnpm install
+      - name: Run prettier:format
+        run: pnpm run prettier:format
+      - name: Git Configuration
+        run: |
+          git config user.name "Timon Borter"
+          git config user.email "timon.borter@gmx.ch"
+      - name: Commit and Push Changes (if any)
+        env:
+          GH_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git commit -a -m "chore(release-please): release changes cleanup"
+            git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)" push
+          fi
