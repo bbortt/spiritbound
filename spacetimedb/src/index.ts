@@ -2816,25 +2816,28 @@ const _clearThreat = realizes(
  * next tick that asks, instead of being cleared early for a character that
  * might be back.
  */
-function _forcedTargetDecision(ctx: any, e: any): ForcedTargetDecision {
-  // Read the expiry off the column the way every other timestamp column here
-  // is read: as its micros, not as the `Timestamp` wrapper. The gate compares
-  // micros to micros, and a wrapper has no `valueOf` to coerce it with.
-  // Both columns are normalised the same way: the rules gate is typed on
-  // `undefined`, and an unset option column has read back as either.
-  const forcedId: bigint | undefined = e.forcedTargetCharacterId ?? undefined;
-  const until = e.forcedTargetUntil;
-  return decideForcedTarget(
-    forcedId,
-    until?.microsSinceUnixEpoch,
-    ctx.timestamp.microsSinceUnixEpoch,
-    forcedId === undefined
-      ? null
-      : (ctx.db.character.characterId.find(forcedId) ?? null),
-    e,
-    CONFIG.enemies,
-  );
-}
+const _forcedTargetDecision = realizes(
+  SwTraceables.SW_084_A_TAUNT_FORCES_ITS_TARGET_FOR_A_WINDOW_AHEAD_OF_EVERY_OTHER_RULE_AND_ONLY_WHILE_THAT_TARGET_IS_ELIGIBLE,
+  function _forcedTargetDecision(ctx: any, e: any): ForcedTargetDecision {
+    // Both columns are normalised to `undefined`: the rules gate is typed on
+    // it, and an unset option column has read back as either.
+    const forcedId: bigint | undefined = e.forcedTargetCharacterId ?? undefined;
+    // Read the expiry off the column the way every other timestamp column here
+    // is read: as its micros, not as the `Timestamp` wrapper. The gate compares
+    // micros to micros, and a wrapper has no `valueOf` to coerce it with.
+    const until = e.forcedTargetUntil;
+    return decideForcedTarget(
+      forcedId,
+      until?.microsSinceUnixEpoch,
+      ctx.timestamp.microsSinceUnixEpoch,
+      forcedId === undefined
+        ? null
+        : (ctx.db.character.characterId.find(forcedId) ?? null),
+      e,
+      CONFIG.enemies,
+    );
+  },
+);
 
 /**
  * Drop a forced target whose window has closed, and return the row to go on
