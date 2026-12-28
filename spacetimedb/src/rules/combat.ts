@@ -40,6 +40,23 @@ const MAX_GLANCING_REDUCTION = 0.2; // 20% max damage reduction
 /** Minimum damage after all mitigations (always deal at least 1). */
 const MIN_DAMAGE = 1;
 
+const MICROS_PER_SECOND = 1_000_000;
+
+/**
+ * How early a re-cast may arrive and still be honoured.
+ *
+ * The client starts its own timer when it fires, so the server sees each cast
+ * one network hop later; across two casts those hops differ by the jitter
+ * between them, and the second can land marginally inside the window. Without
+ * slack a player on a jittery link would see honest inputs dropped by a
+ * cooldown their own bar showed as finished.
+ *
+ * 100 ms is well under the shortest shipped cooldown (1.2 s), so the slack can
+ * never compound into an extra cast: a client spamming at the limit is still
+ * held to one cast per `cooldownSeconds` minus this, never to two.
+ */
+const CAST_COOLDOWN_GRACE_MICROS = BigInt(100_000);
+
 // ─── Input / Output types ─────────────────────────────────────────────────────
 
 export interface HitInput {
@@ -228,5 +245,57 @@ export const resolveHeal = realizes(
     const healed =
       (scaledPower + healerStats.magicAttack) * healerStats.healingBoost;
     return Math.round(Math.max(1, healed));
+  },
+);
+
+// ─── Cast cooldown ───────────────────────────────────────────────────────────
+
+export type CastCooldownDecision =
+  /** Nothing bars the cast; stamp `lastCastAt` and go on. */
+  | { kind: 'ready' }
+  /** Still cooling. `remainingSeconds` is for the rejection message only. */
+  | { kind: 'cooling'; remainingSeconds: number };
+
+/**
+ * Whether a character may fire a card again yet.
+ *
+ * `lastCastMicros` is `undefined` for a card this character has never cast,
+ * which is ready rather than an error — the row is written by the first cast,
+ * so an absent row is the ordinary first-use case and not a lost one.
+ *
+ * A non-positive `cooldownSeconds` is always ready: content is free to ship a
+ * card with no cooldown, and that must not read as "cooling for 0 s".
+ */
+export const decideCastCooldown = realizes(
+  SwTraceables.SW_085_A_CARD_COOLDOWN_IS_ENFORCED_BY_THE_SERVER_AGAINST_ITS_OWN_CLOCK,
+  function decideCastCooldown(
+    lastCastMicros: bigint | undefined,
+    cooldownSeconds: number,
+    nowMicros: bigint,
+  ): CastCooldownDecision {
+    if (lastCastMicros === undefined || !(cooldownSeconds > 0))
+      return { kind: 'ready' };
+    // Rounded, not truncated: cooldownSeconds is an f32 column, so 1.6 arrives
+    // as 1.600000023841858 and BigInt() would throw on the fraction.
+    const window = BigInt(Math.round(cooldownSeconds * MICROS_PER_SECOND));
+    // Never let the grace reach the window itself. Content is not validated for
+    // a minimum cooldown, and a card at or under 100 ms would otherwise get a
+    // readyAt at or before its own last cast — ungated entirely, which is the
+    // one outcome this function exists to prevent. Half the window keeps a
+    // short cooldown gated in proportion rather than exempting it.
+    const grace =
+      window / 2n < CAST_COOLDOWN_GRACE_MICROS
+        ? window / 2n
+        : CAST_COOLDOWN_GRACE_MICROS;
+    const readyAt = lastCastMicros + window - grace;
+    if (nowMicros >= readyAt) return { kind: 'ready' };
+    return {
+      kind: 'cooling',
+      // Rounded *up* to a tenth: a rejection 20 ms from ready would otherwise
+      // read "still cooling for 0s", which is the same nonsense the
+      // non-positive-cooldown guard above exists to avoid. Never reports 0.
+      remainingSeconds:
+        Math.ceil(Number(readyAt - nowMicros) / (MICROS_PER_SECOND / 10)) / 10,
+    };
   },
 );

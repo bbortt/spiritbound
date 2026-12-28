@@ -37,6 +37,14 @@ export const ArmorWeight = __t.enum('ArmorWeight', {
 });
 export type ArmorWeight = __Infer<typeof ArmorWeight>;
 
+export const CardCooldown = __t.object('CardCooldown', {
+  cardCooldownId: __t.u64(),
+  characterId: __t.u64(),
+  cardInstanceId: __t.u64(),
+  lastCastAt: __t.timestamp(),
+});
+export type CardCooldown = __Infer<typeof CardCooldown>;
+
 export const CardDefinition = __t.object('CardDefinition', {
   cardDefId: __t.u32(),
   slug: __t.string(),

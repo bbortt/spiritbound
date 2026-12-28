@@ -64,6 +64,7 @@ import UnequipItemReducer from './unequip_item_reducer';
 
 // Import all table schema definitions
 import AccountProgressRow from './account_progress_table';
+import CardCooldownRow from './card_cooldown_table';
 import CardDefinitionRow from './card_definition_table';
 import CardDropRow from './card_drop_table';
 import CardDropCleanupScheduleRow from './card_drop_cleanup_schedule_table';
@@ -106,6 +107,33 @@ const tablesSchema = __schema({
       ],
     },
     AccountProgressRow,
+  ),
+  cardCooldown: __table(
+    {
+      name: 'card_cooldown',
+      indexes: [
+        {
+          accessor: 'cardCooldownId',
+          name: 'card_cooldown_card_cooldown_id_idx_btree',
+          algorithm: 'btree',
+          columns: ['cardCooldownId'],
+        },
+        {
+          accessor: 'by_character',
+          name: 'card_cooldown_character_id_idx_btree',
+          algorithm: 'btree',
+          columns: ['characterId'],
+        },
+      ],
+      constraints: [
+        {
+          name: 'card_cooldown_card_cooldown_id_key',
+          constraint: 'unique',
+          columns: ['cardCooldownId'],
+        },
+      ],
+    },
+    CardCooldownRow,
   ),
   cardDefinition: __table(
     {

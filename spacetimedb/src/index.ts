@@ -53,7 +53,7 @@ import { computeKillXpReward } from './rules/leveling';
 import { computeKillMarks } from './rules/currency';
 import { decideExpand, hasRoomForOne, startingSlots } from './rules/inventory';
 
-import { resolveHit, resolveHeal } from './rules/combat';
+import { resolveHit, resolveHeal, decideCastCooldown } from './rules/combat';
 import { resolveWeaponAffinities } from './rules/weaponAffinity';
 import { EMPTY_STAT_BLOCK, type StatBlock } from './types';
 import { computeEffectiveStats, computeRaceBase } from './rules/stats';
@@ -449,6 +449,59 @@ const equippedCard = table(
   },
 );
 
+/**
+ * When a character last fired each card it holds — the server's own clock for
+ * the cooldown the client has always drawn but never had to obey.
+ *
+ * Keyed by the card *instance*, not the equipped row and not the definition.
+ * An `equipped_card` key would be reset by unequipping and re-equipping, which
+ * is an ordinary reducer call and would leave the gate as advisory as the
+ * client's own timer. A definition key would instead cool every copy of a card
+ * at once, which no client draws: `castSlots` runs one timer per hand slot, so
+ * a player holding two copies would watch a ready bar be refused. The instance
+ * survives unequipping, so it closes the reset at the lowest cost to the
+ * display.
+ *
+ * It does not match the display exactly, and the remaining gap is the client's
+ * to close: `GameScene` rebuilds a slot's controller whenever the loadout
+ * changes, so rearranging the hand inside a live cooldown shows a ready bar
+ * that the server still refuses — and the refusal is currently swallowed,
+ * because no failed-reducer handler exists. Keying the controller by instance
+ * rather than by slot is the fix, and it is not in this change.
+ *
+ * Only `lastCastAt` is stored, not a ready-at instant: the cooldown then comes
+ * off the definition every time it is read, so a content change to
+ * `cooldownSeconds` applies to cards already in flight rather than only to the
+ * next cast after it.
+ *
+ * Private. Nothing on the client reads it — the client runs its own timer off
+ * `card_definition.baseCooldown`, and this table exists to be the authority
+ * behind that display, not a second copy of it.
+ */
+const cardCooldown = table(
+  {
+    name: 'card_cooldown',
+    indexes: [
+      {
+        accessor: 'by_character',
+        algorithm: 'btree',
+        columns: ['characterId'],
+      },
+    ],
+  },
+  {
+    cardCooldownId: t.u64().primaryKey().autoInc(),
+    characterId: t.u64(),
+    // u64 to match `card_instance.cardInstanceId`. Column widths here are not
+    // cosmetic: a mismatch takes the foreign key's own value — `card_definition`
+    // ids are u32, so plain JS numbers — and the u64 serializer rejects it with
+    // "Cannot convert 1 to a BigInt", which the reducer reports as a fatal
+    // error rather than a type error, with nothing naming the column.
+    cardInstanceId: t.u64(),
+    lastCastAt: t.timestamp(),
+  },
+);
+
 /** Physical item owned by a CHARACTER (not account) — destroyed on death, the body. */
 const itemInstance = realizes(
   ArchTraceables.ARCH_001_ITEM_TABLES_PUBLIC_WITH_CLIENT_SIDE_OWNERSHIP_FILTER,
@@ -748,6 +801,7 @@ const db = schema({
   cardInstance,
   character,
   equippedCard,
+  cardCooldown,
   itemInstance,
   equippedItem,
   cardDrop,
@@ -1680,6 +1734,15 @@ const _handleDeath = concerns(
         ctx.db.equippedCard.equippedCardId.delete(slot.equippedCardId);
       }
 
+      // The cooldown ledger dies with the character that earned it. Nothing
+      // else deletes these rows and a character id is never reused, so leaving
+      // them would grow the table by a row per card per dead life, forever.
+      for (const cd of [
+        ...ctx.db.cardCooldown.by_character.filter(char.characterId),
+      ]) {
+        ctx.db.cardCooldown.cardCooldownId.delete(cd.cardCooldownId);
+      }
+
       // "Gear is your body" — no exceptions. Equipped items and the underlying
       // ItemInstances (character-owned, unlike account-owned CardInstances) are
       // destroyed outright, not retained like attuned cards.
@@ -2120,7 +2183,57 @@ function _castCard(ctx: any, char: any, handSlot: number) {
     row && ctx.db.cardInstance.cardInstanceId.find(row.cardInstanceId);
   const def = card && ctx.db.cardDefinition.cardDefId.find(card.cardDefId);
   if (!def) throw new SenderError(`Nothing equipped in hand slot ${handSlot}`);
-  return def;
+  // The instance comes back with the definition because the cooldown is the
+  // instance's, not the definition's — and this walk is the only place that
+  // knows which copy the slot holds.
+  return { def, cardInstanceId: card.cardInstanceId as bigint };
+}
+
+/**
+ * Reject a cast the card is still cooling from, and stamp the one that gets
+ * through. The two belong together: a gate that only read would let a client
+ * spam the whole cooldown away, and a stamp without the read is what the
+ * client already does.
+ *
+ * Rejection is a `SenderError` rather than a quiet return, for the same reason
+ * a cast from an empty hand slot is rejected rather than ignored: a cast
+ * arriving early is a desynchronised client, and swallowing it would hide that
+ * from both sides.
+ */
+function _gateCardCooldown(
+  ctx: any,
+  characterId: bigint,
+  cardInstanceId: bigint,
+  def: any,
+): void {
+  const row = [...ctx.db.cardCooldown.by_character.filter(characterId)].find(
+    (r: any) => r.cardInstanceId === cardInstanceId,
+  );
+
+  const decision = decideCastCooldown(
+    row?.lastCastAt?.microsSinceUnixEpoch,
+    // The column is `baseCooldown`; `cooldownSeconds` is what cards.json calls
+    // it, and seeding maps one to the other.
+    def.baseCooldown,
+    ctx.timestamp.microsSinceUnixEpoch,
+  );
+  if (decision.kind === 'cooling')
+    throw new SenderError(
+      `${def.name} is still cooling for ${decision.remainingSeconds}s`,
+    );
+
+  if (row)
+    ctx.db.cardCooldown.cardCooldownId.update({
+      ...row,
+      lastCastAt: ctx.timestamp,
+    });
+  else
+    ctx.db.cardCooldown.insert({
+      cardCooldownId: 0n,
+      characterId,
+      cardInstanceId,
+      lastCastAt: ctx.timestamp,
+    });
 }
 
 /**
@@ -2155,10 +2268,22 @@ export const damageEnemy = realizes(
           // Resolved before the enemy lookup: a cast from an empty slot is a
           // desynchronised client, and must not hide behind the quiet return a
           // dead or absent enemy gets.
-          const def =
+          const cast =
             handSlot === BARE_SWING_SLOT
               ? null
               : _castCard(ctx, char, handSlot);
+          const def = cast && cast.def;
+
+          // Ahead of the MP check: a cast the cooldown refuses must not be
+          // charged for, and an early re-cast is the more common desync of the
+          // two, so it gets the more specific error.
+          if (cast)
+            _gateCardCooldown(
+              ctx,
+              char.characterId,
+              cast.cardInstanceId,
+              cast.def,
+            );
 
           // Charged before any enemy is touched, so an unpayable cast changes
           // nothing. Restamping lastMpRegenAt is part of spending: a character

@@ -257,16 +257,43 @@ async function slotZeroCost(char: TestCharacter): Promise<number> {
   return row.mp_cost;
 }
 
+/** The starter card's cooldown in seconds, read from the card's own row. */
+async function slotZeroCooldown(char: TestCharacter): Promise<number> {
+  const [row] = await sqlRows(
+    char.token,
+    `SELECT base_cooldown FROM card_definition WHERE slug = 'ember-strike'`,
+  );
+  return row.base_cooldown;
+}
+
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
 /**
  * Casts at nothing until the pool cannot pay for another cast. An empty list
  * is still a paid cast, so this drains MP without touching any enemy.
+ *
+ * Waits out the cooldown between casts, because the server enforces it: a
+ * tight loop here would be rejected on its second iteration rather than
+ * draining anything. Six casts at the starter card's 1.2 s is well inside the
+ * calling test's own timeout.
+ *
+ * Waits once more after the final cast, so the character is left out of MP and
+ * *not* mid-cooldown. The cooldown is gated ahead of the MP check, so without
+ * that trailing wait the next cast reports the cooldown and a caller testing
+ * the MP rule never reaches it.
  */
 async function drainBelowCost(char: TestCharacter, cost: number) {
-  while ((await characterMp(char)) >= cost)
+  const cooldownMs = (await slotZeroCooldown(char)) * 1000;
+  let first = true;
+  while ((await characterMp(char)) >= cost) {
+    if (!first) await sleep(cooldownMs);
+    first = false;
     await callReducer(char.token, 'damage_enemy', {
       handSlot: 0,
       enemyIds: [],
     });
+  }
+  if (!first) await sleep(cooldownMs);
 }
 
 verifies(
@@ -637,6 +664,83 @@ verifies(
           `SELECT threat FROM enemy_threat WHERE enemy_id = ${enemyId}`,
         );
         expect(afterDeath, 'the ledger dies with the enemy').toHaveLength(0);
+      }, 60_000);
+    });
+  },
+);
+
+verifies(
+  SwTraceables.SW_085_A_CARD_COOLDOWN_IS_ENFORCED_BY_THE_SERVER_AGAINST_ITS_OWN_CLOCK,
+  () => {
+    describe('the server holds a card to its own cooldown', () => {
+      it('rejects an immediate re-cast and stamps the one it let through', async () => {
+        const char = await createTestCharacter('CooldownSpirit');
+        const enemyId = await spawnEnemyAt(char);
+
+        // A client running its own timer never sends this; one that does not
+        // is exactly what the gate exists for, so the test calls the reducer
+        // the way a crafted client would.
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 0,
+          enemyIds: [enemyId],
+        });
+        const hpAfterFirst = await enemyHp(char, enemyId);
+        const mpAfterFirst = await characterMp(char);
+
+        await expect(
+          callReducer(char.token, 'damage_enemy', {
+            handSlot: 0,
+            enemyIds: [enemyId],
+          }),
+        ).rejects.toThrow(/still cooling/);
+
+        // Rejected whole: the second cast neither hurt the enemy nor charged
+        // MP. `card_cooldown` itself is private, so the stamp it wrote is
+        // asserted through the behaviour it produces rather than read back.
+        expect(await enemyHp(char, enemyId)).toBe(hpAfterFirst);
+        expect(await characterMp(char)).toBe(mpAfterFirst);
+      }, 60_000);
+
+      it('allows the re-cast once the cooldown has elapsed', async () => {
+        const char = await createTestCharacter('PatientSpirit');
+        const enemyId = await spawnEnemyAt(char);
+        const cooldownMs = (await slotZeroCooldown(char)) * 1000;
+
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 0,
+          enemyIds: [enemyId],
+        });
+        const hpAfterFirst = await enemyHp(char, enemyId);
+
+        await sleep(cooldownMs);
+        await callReducer(char.token, 'damage_enemy', {
+          handSlot: 0,
+          enemyIds: [enemyId],
+        });
+
+        expect(
+          await enemyHp(char, enemyId),
+          'the second cast must have connected',
+        ).toBeLessThan(hpAfterFirst);
+      }, 60_000);
+
+      it('does not gate the bare swing, which names no card', async () => {
+        const char = await createTestCharacter('SwingerSpirit');
+        const enemyId = await spawnEnemyAt(char);
+
+        const hpBefore = await enemyHp(char, enemyId);
+        // Back to back, with no wait: the swing carries no cooldown to gate
+        // against, so neither call may be refused.
+        for (let i = 0; i < 2; i++)
+          await callReducer(char.token, 'damage_enemy', {
+            handSlot: -1,
+            enemyIds: [enemyId],
+          });
+
+        expect(
+          await enemyHp(char, enemyId),
+          'both swings must have landed',
+        ).toBeLessThan(hpBefore);
       }, 60_000);
     });
   },
