@@ -10,7 +10,7 @@
     "db:restart": "pnpm run db:stop && pnpm run db:start",
     "db:start": "docker run -d --name spiritbound-local -p 3000:3000 clockworklabs/spacetime:v2.19.0 start --in-memory",
     "db:stop": "docker rm -f spiritbound-local || true",
-    "db:wait": "i=0; until curl -sf -X POST http://localhost:3000/v1/identity >/dev/null 2>&1; do i=$((i+1)); if [ \"$i\" -ge 30 ]; then echo \"SpacetimeDB did not become ready in time\" >&2; exit 1; fi; sleep 1; done",
+    "db:wait": "node scripts/wait-for-db.mjs",
     "lint:markdown": "markdownlint --rules markdownlint-sentences-per-line -d -- **/*.md",
     "prepare": "husky",
     "prettier": "prettier \"{,**/}*.{cjs,js,json,md,mjs,ts,tsx,xml,yaml,yml}\"",
