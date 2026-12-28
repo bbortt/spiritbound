@@ -28,6 +28,20 @@ A new database fills itself with cards, items, the first zone and its enemies.
 `spacetime:publish:local` always starts with an **empty** database.
 It removes the previous local one, including every character in it.
 
+## Previewing the Docs Site
+
+The documentation site lives in `pages/` and is built with [Jekyll](https://jekyllrb.com) using the [just-the-docs](https://just-the-docs.com) theme.
+
+**Prerequisites:** Ruby (with Devkit) and Bundler - on Windows use [RubyInstaller](https://rubyinstaller.org) (`Ruby+Devkit` variant), then run `gem install bundler`.
+
+```shell
+cd site
+bundle install
+bundle exec jekyll serve --livereload
+```
+
+The site is served at <http://localhost:4000> and reloads automatically on file changes.
+
 ## Where things are
 
 | Path               | What it holds                                                                     |
