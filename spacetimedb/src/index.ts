@@ -2091,6 +2091,8 @@ export const spawnEnemy = db.reducer(
       castDurationSeconds: 1.8,
       castShape: { tag: 'circle' },
       castDamage: 15,
+      forcedTargetCharacterId: undefined,
+      forcedTargetUntil: undefined,
     });
   },
 );
