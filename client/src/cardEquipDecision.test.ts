@@ -2,7 +2,11 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 import { describe, expect, it } from 'vitest';
-import { decideCardEquip, takenSlots } from './cardEquipDecision';
+import {
+  decideCardEquip,
+  takenSlots,
+  heldDefinitions,
+} from './cardEquipDecision';
 import type { EquippedCard } from './db';
 import { SwTraceables, verifies } from '../../src/clew/traceables/clew';
 
@@ -35,6 +39,7 @@ verifies(
           kind: 'blocked',
           requiredLevel: 4,
           beyondCeiling: false,
+          alreadyInHand: false,
         });
       });
 
@@ -51,6 +56,7 @@ verifies(
           kind: 'blocked',
           requiredLevel: 4,
           beyondCeiling: true,
+          alreadyInHand: false,
         });
       });
     });
@@ -100,6 +106,70 @@ verifies(
           kind: 'equip',
           slotIndex: 0,
         });
+      });
+    });
+  },
+);
+
+verifies(
+  SwTraceables.SW_028_EQUIP_CARD_ENFORCES_LEVEL_GATE_AND_HAND_SLOT_CAP_REPLACING_ONLY_THE_EXACT_SLOT,
+  () => {
+    describe('a definition already in the hand blocks a second copy', () => {
+      const emberStrike = {
+        type: 'active' as const,
+        rarity: 'common' as const,
+        minLevel: 1,
+        defId: 1,
+      };
+
+      it('blocks a card whose definition is already held', () => {
+        const d = decideCardEquip(
+          emberStrike,
+          10,
+          10,
+          new Set([0]),
+          new Set([1]),
+        );
+        expect(d).toEqual({
+          kind: 'blocked',
+          requiredLevel: null,
+          beyondCeiling: false,
+          alreadyInHand: true,
+        });
+      });
+
+      it('allows a different definition into a free slot', () => {
+        const d = decideCardEquip(
+          { ...emberStrike, defId: 2 },
+          10,
+          10,
+          new Set([0]),
+          new Set([1]),
+        );
+        expect(d).toEqual({ kind: 'equip', slotIndex: 1 });
+      });
+
+      it('treats an absent defId as not a duplicate, never as one', () => {
+        // The field is optional, so a caller that does not pass it must keep
+        // the old behaviour rather than silently block every card.
+        const { defId: _omitted, ...noId } = emberStrike;
+        const d = decideCardEquip(noId, 10, 10, new Set(), new Set([1]));
+        expect(d).toEqual({ kind: 'equip', slotIndex: 0 });
+      });
+
+      it('collects held definitions only for the asked-for slot type and owned instances', () => {
+        const rows = [
+          equipped(10n, 'Active', 0),
+          equipped(11n, 'Passive', 0),
+          equipped(12n, 'Active', 1),
+        ];
+        const defs = new Map<bigint, number>([
+          [10n, 1],
+          [11n, 2],
+          // 12n is another player's row: no definition of ours behind it.
+        ]);
+        const held = heldDefinitions(rows, 'Active', (id) => defs.get(id));
+        expect([...held]).toEqual([1]);
       });
     });
   },

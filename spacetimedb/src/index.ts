@@ -53,7 +53,7 @@ import { computeKillXpReward } from './rules/leveling';
 import { computeKillMarks } from './rules/currency';
 import { decideExpand, hasRoomForOne, startingSlots } from './rules/inventory';
 
-import { resolveHit, resolveHeal, decideCastCooldown } from './rules/combat';
+import { resolveHit, decideCastCooldown } from './rules/combat';
 import { resolveWeaponAffinities } from './rules/weaponAffinity';
 import { EMPTY_STAT_BLOCK, type StatBlock } from './types';
 import { computeEffectiveStats, computeRaceBase } from './rules/stats';
@@ -450,24 +450,26 @@ const equippedCard = table(
 );
 
 /**
- * When a character last fired each card it holds — the server's own clock for
+ * When a character last fired each card definition — the server's own clock for
  * the cooldown the client has always drawn but never had to obey.
  *
- * Keyed by the card *instance*, not the equipped row and not the definition.
- * An `equipped_card` key would be reset by unequipping and re-equipping, which
- * is an ordinary reducer call and would leave the gate as advisory as the
- * client's own timer. A definition key would instead cool every copy of a card
- * at once, which no client draws: `castSlots` runs one timer per hand slot, so
- * a player holding two copies would watch a ready bar be refused. The instance
- * survives unequipping, so it closes the reset at the lowest cost to the
- * display.
+ * Keyed by the card *definition*, not the equipped row and not the instance. An
+ * `equipped_card` key would be reset by unequipping and re-equipping, and an
+ * instance key by swapping in a second copy of the same card; both are ordinary
+ * reducer calls, so either would leave the gate as advisory as the client's own
+ * timer.
  *
- * It does not match the display exactly, and the remaining gap is the client's
- * to close: `GameScene` rebuilds a slot's controller whenever the loadout
- * changes, so rearranging the hand inside a live cooldown shows a ready bar
- * that the server still refuses — and the refusal is currently swallowed,
- * because no failed-reducer handler exists. Keying the controller by instance
- * rather than by slot is the fix, and it is not in this change.
+ * This key can only agree with the client's one-timer-per-slot display because
+ * a definition occupies at most one slot: `equipCard` rejects a card already in
+ * the hand. The two rules hold each other up — let a card into two slots again
+ * and this key starts refusing a bar the client draws as ready.
+ *
+ * One gap is still open and is the client's to close: `GameScene` keys a cast
+ * controller by slot index, with a signature that does not include the card,
+ * so unequipping a card and equipping it again inside its own cooldown hands
+ * back a ready bar while this row still refuses — and the refusal is swallowed,
+ * since a failed reducer only reaches `console.error`. The hand can only be
+ * changed at a spirit, which is what keeps it narrow.
  *
  * Only `lastCastAt` is stored, not a ready-at instant: the cooldown then comes
  * off the definition every time it is read, so a content change to
@@ -492,12 +494,11 @@ const cardCooldown = table(
   {
     cardCooldownId: t.u64().primaryKey().autoInc(),
     characterId: t.u64(),
-    // u64 to match `card_instance.cardInstanceId`. Column widths here are not
-    // cosmetic: a mismatch takes the foreign key's own value — `card_definition`
-    // ids are u32, so plain JS numbers — and the u64 serializer rejects it with
-    // "Cannot convert 1 to a BigInt", which the reducer reports as a fatal
-    // error rather than a type error, with nothing naming the column.
-    cardInstanceId: t.u64(),
+    // u32 to match `card_definition.cardDefId`. Column widths here are not
+    // cosmetic: a u64 column takes that id — a plain JS number, not a bigint —
+    // and the serializer rejects it with "Cannot convert 1 to a BigInt", which
+    // the reducer reports as a fatal error naming no column at all.
+    cardDefId: t.u32(),
     lastCastAt: t.timestamp(),
   },
 );
@@ -1900,6 +1901,18 @@ export const toggleAttune = concerns(
 // REDUCERS — hand management
 // ═══════════════════════════════════════════════════════════════════════════════
 
+/**
+ * The card definition behind an `equipped_card` row, or `undefined` when the
+ * instance it points at is gone — a slot whose card was sacrificed keeps its
+ * row, so the lookup has to survive that rather than assume it resolves.
+ */
+function _definitionOf(ctx: any, equipped: any): number | undefined {
+  const instance = ctx.db.cardInstance.cardInstanceId.find(
+    equipped.cardInstanceId,
+  );
+  return instance ? (instance.cardDefId as number) : undefined;
+}
+
 export const equipCard = concerns(
   [
     SysTraceables.SYS_007_THE_HAND_IS_A_SPIRIT_LEVEL_GATED_CARD_LOADOUT,
@@ -1953,6 +1966,23 @@ export const equipCard = concerns(
         if (!existingInSlot && count >= cap)
           throw new SenderError(
             `${tag} hand is full (${count}/${cap} — spirit level ${spirit.level})`,
+          );
+
+        // A card is never in the hand twice — neither the same physical card in
+        // two slots, nor two copies of the one card. Both are rejected by the
+        // same check, because the cooldown is the definition's: a second copy
+        // would otherwise share one cooldown row with the first while the
+        // client drew it its own ready timer. Checked against every slot but
+        // the one being replaced, so re-equipping a card where it already sits
+        // stays an ordinary no-op replacement rather than a rejection.
+        const elsewhereInHand = hand.find(
+          (e: any) =>
+            e.equippedCardId !== existingInSlot?.equippedCardId &&
+            _definitionOf(ctx, e) === card.cardDefId,
+        );
+        if (elsewhereInHand)
+          throw new SenderError(
+            `${def.name} is already equipped in ${elsewhereInHand.slotType.tag} slot ${elsewhereInHand.slotIndex}`,
           );
 
         if (existingInSlot) {
@@ -2183,10 +2213,7 @@ function _castCard(ctx: any, char: any, handSlot: number) {
     row && ctx.db.cardInstance.cardInstanceId.find(row.cardInstanceId);
   const def = card && ctx.db.cardDefinition.cardDefId.find(card.cardDefId);
   if (!def) throw new SenderError(`Nothing equipped in hand slot ${handSlot}`);
-  // The instance comes back with the definition because the cooldown is the
-  // instance's, not the definition's — and this walk is the only place that
-  // knows which copy the slot holds.
-  return { def, cardInstanceId: card.cardInstanceId as bigint };
+  return def;
 }
 
 /**
@@ -2200,14 +2227,9 @@ function _castCard(ctx: any, char: any, handSlot: number) {
  * arriving early is a desynchronised client, and swallowing it would hide that
  * from both sides.
  */
-function _gateCardCooldown(
-  ctx: any,
-  characterId: bigint,
-  cardInstanceId: bigint,
-  def: any,
-): void {
+function _gateCardCooldown(ctx: any, characterId: bigint, def: any): void {
   const row = [...ctx.db.cardCooldown.by_character.filter(characterId)].find(
-    (r: any) => r.cardInstanceId === cardInstanceId,
+    (r: any) => r.cardDefId === def.cardDefId,
   );
 
   const decision = decideCastCooldown(
@@ -2231,7 +2253,7 @@ function _gateCardCooldown(
     ctx.db.cardCooldown.insert({
       cardCooldownId: 0n,
       characterId,
-      cardInstanceId,
+      cardDefId: def.cardDefId,
       lastCastAt: ctx.timestamp,
     });
 }
@@ -2268,22 +2290,15 @@ export const damageEnemy = realizes(
           // Resolved before the enemy lookup: a cast from an empty slot is a
           // desynchronised client, and must not hide behind the quiet return a
           // dead or absent enemy gets.
-          const cast =
+          const def =
             handSlot === BARE_SWING_SLOT
               ? null
               : _castCard(ctx, char, handSlot);
-          const def = cast && cast.def;
 
           // Ahead of the MP check: a cast the cooldown refuses must not be
           // charged for, and an early re-cast is the more common desync of the
           // two, so it gets the more specific error.
-          if (cast)
-            _gateCardCooldown(
-              ctx,
-              char.characterId,
-              cast.cardInstanceId,
-              cast.def,
-            );
+          if (def) _gateCardCooldown(ctx, char.characterId, def);
 
           // Charged before any enemy is touched, so an unpayable cast changes
           // nothing. Restamping lastMpRegenAt is part of spending: a character

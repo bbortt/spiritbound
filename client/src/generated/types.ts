@@ -40,7 +40,7 @@ export type ArmorWeight = __Infer<typeof ArmorWeight>;
 export const CardCooldown = __t.object('CardCooldown', {
   cardCooldownId: __t.u64(),
   characterId: __t.u64(),
-  cardInstanceId: __t.u64(),
+  cardDefId: __t.u32(),
   lastCastAt: __t.timestamp(),
 });
 export type CardCooldown = __Infer<typeof CardCooldown>;
