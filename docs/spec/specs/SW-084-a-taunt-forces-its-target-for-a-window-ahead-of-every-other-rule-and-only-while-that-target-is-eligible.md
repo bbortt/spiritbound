@@ -7,7 +7,10 @@ A taunt forces its target for a window, ahead of every other rule, and only whil
 
 **Description**
 A cast whose card declares `taunt` stamps two columns onto the `enemy` row: the character id the enemy is to attack, and the instant that claim expires.
-`TAUNT_FORCED_TARGET_SECONDS` sets the length of the window; it is shorter than the shipped taunt card's own cooldown, so one character can never keep an enemy forced continuously by re-casting.
+`TAUNT_FORCED_TARGET_SECONDS` sets the length of the window.
+It is shorter than the shipped taunt card's own cooldown — 3 s against `stand-firm`'s 6 s — so a client that honours the cooldown leaves the enemy free for as long as it held it.
+That is a client-side bound, not a server-enforced one: `baseCooldown` is seeded onto the card definition and read only by the client's cast slots, so the cast reducer gates on MP and zone alone.
+The server-side bound on holding an enemy continuously is therefore the MP pool — `stand-firm` costs 15 MP against a 0.3/s base regen — and not the cooldown.
 `enemyTick` reads the window ahead of every other decision it makes, in this order:
 
 - past its expiry — or with no expiry recorded at all — the window is cleared and the ordinary rules apply;
@@ -16,6 +19,7 @@ A cast whose card declares `taunt` stamps two columns onto the `enemy` row: the 
 
 Eligibility is `isWithinThreatReach`, the predicate `eligibleThreatChallengers` is already built from, so the gate is not a second opinion about reach: a forced target and a challenger are offered under exactly the same rule.
 A window is cleared once, by the tick that finds it expired, ahead of every state branch — including `resetting`, whose branch never consults the target — so it cannot outlive the tick that discovered it gone.
+A respawn clears it too, because `enemyTick` skips dead enemies and so cannot sweep a window that outlived the death which ended the fight; the respawn interval being longer than the window is configuration, not a guarantee.
 The forced target is written by the taunt after the acquisition that same cast may have run, so an opening taunt cannot be undone by the very initialisation it performed.
 
 **Rationale**
@@ -35,7 +39,8 @@ Keeping the window rather than clearing it on a transient ineligibility is delib
 Ineligibility is often a frame rather than a refusal — a character stepping out of reach, a spawn not yet visible — and spending the window on the first one would make a taunt worth whatever the caster happened to be doing at the instant it landed.
 
 The window is bounded by `deaggroRangePx` rather than by `aggroRangePx` because that is the range the state machine deaggros on.
-A target acquired at `aggroRangePx` and one forced at `deaggroRangePx` are both ones the enemy can chase without immediately losing, so the two acquisition paths agree on reach instead of one of them being undone by the tick that follows.
+The two acquisition paths therefore do not agree on reach, and are not meant to: a taunt pulls from further out than walking up does.
+What they agree on is the property that matters — a target acquired at `aggroRangePx` and one forced at `deaggroRangePx` are both ones the enemy can chase without the next tick undoing the acquisition.
 
 **Verification Description**
 `spacetimedb/src/rules/enemyAi.test.ts` unit-tests the gate as a pure function: no window, a window that has expired at and before now, a window with no expiry recorded, a live window over an eligible character, and each way a live character can be momentarily unusable — beyond reach, in another zone, dead, and not read at all — which must all return "keep" rather than "clear".

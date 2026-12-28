@@ -3020,9 +3020,13 @@ export const enemyTick = realizes(
           // and proximity is the rule that applies when nobody has. The gate
           // only ever offers a target this enemy could turn on, so an idle
           // enemy is still never handed to somebody outside its own zone or
-          // beyond `deaggroRangePx` — the two rules agree on reach, which is
-          // what keeps proximity owning every acquisition a taunt does not
-          // make.
+          // beyond `deaggroRangePx`.
+          //
+          // That bound is `deaggroRangePx`, not the `aggroRangePx` proximity
+          // acquires at, so a taunt does reach further than walking up would.
+          // The two rules do not agree on reach, and are not meant to: what
+          // they agree on is that a forced target is one the enemy can chase
+          // without the very next tick deaggroing from it.
           const forced = _forcedTargetDecision(ctx, e);
           const target =
             forced.kind === 'force'
@@ -3253,6 +3257,14 @@ export const respawnEnemy = db.reducer(
       targetCharacterId: undefined,
       lastSeenTargetAt: undefined,
       castStartedAt: undefined,
+      // A respawn is a fresh enemy, so it owes nobody a window. `enemyTick`
+      // skips the dead, so its expiry sweep never reaches these two columns
+      // while the enemy is down — clearing them here is what keeps a window
+      // from surviving the death that ended the fight. Today the 15 s respawn
+      // already outlasts the 3 s window, but those are two unrelated config
+      // knobs, not a guarantee.
+      forcedTargetCharacterId: undefined,
+      forcedTargetUntil: undefined,
     });
   },
 );

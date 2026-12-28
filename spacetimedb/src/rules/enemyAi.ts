@@ -124,8 +124,11 @@ export const RETARGET_THREAT_BAND = 1.1;
  * re-target decision — over a figure a taunt has now written at parity with
  * whoever leads — decide whether the taunter keeps the enemy.
  *
- * It is shorter than the shipped taunt card's own cooldown, so one character
- * can never keep an enemy forced continuously by re-casting.
+ * It is shorter than the shipped taunt card's own cooldown — 3 s against
+ * `stand-firm`'s 6 s — so a client that honours the cooldown leaves the enemy
+ * free for as long as it held it. The server enforces no card cooldown:
+ * `baseCooldown` is read only by the client, so what actually bounds
+ * re-casting here is the MP cost against regen, not the cooldown.
  */
 export const TAUNT_FORCED_TARGET_SECONDS = 3;
 
