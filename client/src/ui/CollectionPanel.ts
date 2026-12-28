@@ -6,6 +6,7 @@ import type { EffectKind } from '../generated/types';
 import {
   decideCardEquip,
   takenSlots,
+  heldDefinitions,
   type CardEquipDecision,
 } from '../cardEquipDecision';
 import {
@@ -275,15 +276,22 @@ export class CollectionPanel {
     const taken = takenSlots(this._equipped.values(), type, (cardInstanceId) =>
       this._instances.has(cardInstanceId),
     );
+    const held = heldDefinitions(
+      this._equipped.values(),
+      type,
+      (cardInstanceId) => this._instances.get(cardInstanceId)?.cardDefId,
+    );
     return decideCardEquip(
       {
         type: type === 'Active' ? 'active' : 'passive',
         rarity: rarityKeyOf(def),
         minLevel: def.minCharacterLevel,
+        defId: def.cardDefId,
       },
       this._characterLevel,
       this._spiritLevel,
       taken,
+      held,
     );
   }
 
@@ -470,18 +478,27 @@ export class CollectionPanel {
         const decision = def && !isEquipped ? this._decideEquip(def) : null;
         const needsLevel =
           decision?.kind === 'blocked' ? decision.requiredLevel : null;
+        // A copy of this card is already in the hand, so the server would
+        // reject this one. Dimmed like the other blocks rather than left with
+        // a live button whose click does nothing visible.
+        const duplicate =
+          decision?.kind === 'blocked' && decision.alreadyInHand;
         let cls = 'sb-card';
         if (isEquipped) cls += ' equipped';
         if (isSelected) cls += ' selected';
-        if (beyondCeiling || needsLevel !== null) cls += ' beyond-ceiling';
-        // Both reasons, in one hover: a card blocked by both has two
-        // remedies, and the level lock glyph names only one of them.
+        if (beyondCeiling || needsLevel !== null || duplicate)
+          cls += ' beyond-ceiling';
+        // Every reason, in one hover: a card blocked by more than one has a
+        // remedy for each, and the level lock glyph names only one of them.
         const lockTitle = [
           needsLevel !== null
             ? `Needs character level ${needsLevel} (you are ${this._characterLevel})`
             : '',
           beyondCeiling
             ? `${rarity} needs a stronger spirit — yours can handle up to ${rarityLabel(computeRarityCeiling(this._spiritLevel))}`
+            : '',
+          duplicate
+            ? 'Already in your Hand — a card is only ever held once'
             : '',
         ]
           .filter(Boolean)
@@ -539,13 +556,20 @@ export class CollectionPanel {
         ? `<div class="sb-ceiling-note">🔒 Needs character level ${decision.requiredLevel} (you are ${this._characterLevel})</div>`
         : '';
 
+    // Says why Equip is dead. Without it the button is simply greyed and the
+    // player has no way to learn that the duplicate is the reason.
+    const duplicateNote =
+      decision?.kind === 'blocked' && decision.alreadyInHand
+        ? `<div class="sb-ceiling-note">🔒 Already in your Hand — a card is only ever held once.</div>`
+        : '';
+
     return `<div class="sb-actions">
       <button class="sb-btn" data-action="equip" ${canEquip ? '' : 'disabled'}>Equip</button>
       <button class="sb-btn" data-action="unequip" ${canUnequip ? '' : 'disabled'}>Unequip</button>
       <button class="sb-btn" data-action="attune" ${canAttune ? '' : 'disabled'}>${inst.attuned ? 'Attuned 🔒' : 'Attune'}</button>
       <button class="sb-btn" data-action="unattune" ${canUnattune ? '' : 'disabled'}>Unattune</button>
       <button class="sb-btn danger" data-action="sacrifice">Sacrifice to Spirit</button>
-    </div>${levelNote}${ceilingNote}`;
+    </div>${levelNote}${duplicateNote}${ceilingNote}`;
   }
 
   private _renderTooltip(inst: CardInstance, def: CardDefinition) {

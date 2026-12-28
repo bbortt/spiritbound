@@ -7,16 +7,17 @@ A card cooldown is enforced by the server against its own clock
 
 **Description**
 `damageEnemy` rejects a cast whose card is still cooling, and stamps the one it lets through.
-The clock is the server's: a `card_cooldown` row per character per card instance carries `lastCastAt`, and the window is the card definition's `baseCooldown` read at the moment the gate runs.
+The clock is the server's: a `card_cooldown` row per character per card definition carries `lastCastAt`, and the window is the card definition's `baseCooldown` read at the moment the gate runs.
 
-The gate is keyed by the card _instance_, not by the equipped row and not by the definition.
-An `equipped_card` key would be reset by unequipping and re-equipping, which is an ordinary reducer call and would leave the gate as advisory as the client's own timer.
-A definition key would instead cool every copy of a card at once, which no client draws — `castSlots` runs one timer per hand slot — so a player holding two copies of a card would watch a ready bar be refused.
-The instance survives unequipping, so it closes the reset at the lowest cost to the display, and two copies cool independently.
+The gate is keyed by the card _definition_, not by the equipped row and not by the instance.
+An `equipped_card` key would be reset by unequipping and re-equipping, and an instance key by swapping in a second copy of the same card; both are ordinary reducer calls, so either would leave the gate as advisory as the client's own timer.
 
-The match with the display is not exact, and the remaining gap is the client's to close.
-`GameScene` rebuilds a slot's cast controller whenever the loadout changes, so rearranging the hand inside a live cooldown shows a ready bar the server still refuses, and the refusal is currently swallowed because no failed-reducer handler exists.
-Keying the controller by instance rather than by slot is the fix; until then the server is right and the bar is occasionally optimistic.
+The definition key can only agree with the client's one-timer-per-slot display because a definition occupies at most one slot: [SW-028](SW-028-equip-card-enforces-level-gate-and-hand-slot-cap-replacing-only-the-exact-slot.md) rejects a card already in the hand.
+The two rules hold each other up — allow a card into two slots and this key begins refusing a bar the client draws as ready.
+
+One gap remains, and it is the client's to close.
+`GameScene` keys a cast controller by slot index, with a signature that does not include the card, so unequipping a card and equipping it again inside its own cooldown hands back a ready bar while the row still refuses — and the refusal is swallowed, because a failed reducer only reaches `console.error`.
+The hand can only be changed at a spirit, which is what keeps the gap narrow rather than routine.
 
 Only `lastCastAt` is stored, never a ready-at instant, so a content change to the cooldown applies to a card already in flight rather than only to the cast after next.
 A card this character has never cast has no row, which is ready rather than an error: the first cast writes the row.
@@ -60,3 +61,4 @@ The `card_cooldown` row is not read back, because the table is private; the stam
 - [CON-040](CON-040-a-cast-the-caller-cannot-pay-for-is-rejected-whole-and-its-mp-is-deducted-with-its-damage.md) — the other cost gate on the same reducer, which this one is resolved ahead of
 - [SW-063](SW-063-one-cast-controller-per-active-hand-slot-built-from-the-equipped-rows.md) — the client-side timer this becomes the authority behind
 - [SW-084](SW-084-a-taunt-forces-its-target-for-a-window-ahead-of-every-other-rule-and-only-while-that-target-is-eligible.md) — the window whose bound this makes true of any client, not only a cooperating one
+- [SW-028](SW-028-equip-card-enforces-level-gate-and-hand-slot-cap-replacing-only-the-exact-slot.md) — the one-slot-per-definition rule this key depends on

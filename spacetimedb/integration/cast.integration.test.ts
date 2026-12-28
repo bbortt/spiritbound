@@ -745,3 +745,58 @@ verifies(
     });
   },
 );
+
+verifies(
+  SwTraceables.SW_028_EQUIP_CARD_ENFORCES_LEVEL_GATE_AND_HAND_SLOT_CAP_REPLACING_ONLY_THE_EXACT_SLOT,
+  () => {
+    describe('a card is never in the hand twice', () => {
+      it('rejects the equipped card into a second slot, naming the slot that holds it', async () => {
+        const char = await createTestCharacter('DoubleSpirit');
+        // A level-1 spirit has two active slots, so slot 1 is free and the
+        // rejection cannot be the hand-full gate wearing this one's clothes.
+        const cardInstanceId = await findEquippedCardInstanceId(
+          char.token,
+          char.characterId,
+        );
+
+        await expect(
+          callReducer(char.token, 'equip_card', {
+            cardInstanceId,
+            slotType: { active: [] },
+            slotIndex: 1,
+          }),
+        ).rejects.toThrow(/already equipped in active slot 0/);
+
+        const rows = await sqlRows(
+          char.token,
+          `SELECT slot_index FROM equipped_card WHERE character_id = ${char.characterId}`,
+        );
+        expect(rows, 'the card is still in exactly one slot').toHaveLength(1);
+        expect(rows[0].slot_index).toBe(0);
+      }, 60_000);
+
+      it('still replaces a card in the slot it already occupies', async () => {
+        const char = await createTestCharacter('ReseatSpirit');
+        const cardInstanceId = await findEquippedCardInstanceId(
+          char.token,
+          char.characterId,
+        );
+
+        // The slot being replaced is excluded from the duplicate check, so
+        // re-seating a card where it already sits is not a rejection.
+        await callReducer(char.token, 'equip_card', {
+          cardInstanceId,
+          slotType: { active: [] },
+          slotIndex: 0,
+        });
+
+        const rows = await sqlRows(
+          char.token,
+          `SELECT slot_index FROM equipped_card WHERE character_id = ${char.characterId}`,
+        );
+        expect(rows).toHaveLength(1);
+        expect(rows[0].slot_index).toBe(0);
+      }, 60_000);
+    });
+  },
+);

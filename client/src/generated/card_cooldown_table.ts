@@ -13,6 +13,6 @@ import {
 export default __t.row({
   cardCooldownId: __t.u64().primaryKey().name('card_cooldown_id'),
   characterId: __t.u64().name('character_id'),
-  cardInstanceId: __t.u64().name('card_instance_id'),
+  cardDefId: __t.u32().name('card_def_id'),
   lastCastAt: __t.timestamp().name('last_cast_at'),
 });
