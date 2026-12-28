@@ -3,7 +3,7 @@ A taunt forces its target for a window, ahead of every other rule, and only whil
 
 **Lens**: SW
 
-**Status**: planned
+**Status**: active
 
 **Description**
 A cast whose card declares `taunt` stamps two columns onto the `enemy` row: the character id the enemy is to attack, and the instant that claim expires.
