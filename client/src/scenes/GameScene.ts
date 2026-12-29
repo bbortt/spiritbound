@@ -41,6 +41,8 @@ import {
   dollPose,
   dollStack,
   facingOf,
+  stepToward,
+  wornItems,
   type DollAction,
   type DollManifest,
   type DollSheet,
@@ -130,6 +132,33 @@ const DOLL_FIRST_FACING = facingOf(0, 1);
 const DOLL_Y = PLAYER_R - 30 * TILE_SCALE;
 /** The cell's top edge; float text clears this instead of the circle's rim. */
 const DOLL_TOP = DOLL_Y - 32 * TILE_SCALE;
+
+// ── One dressed character ───────────────────────────────────────────────────
+
+/** What a figure keeps between frames: the local player owns one of these. */
+interface DollFigure {
+  container: Phaser.GameObjects.Container;
+  /** The circle drawn in its place while no body sheet can be. */
+  fallback: Phaser.GameObjects.Graphics;
+  outfit: DollOutfit;
+  worn: WornItem[];
+  stack: DollSheet[];
+  /** The stack changed, or a sheet arrived: rebuild the sprites. */
+  stale: boolean;
+  bodyDrawn: boolean;
+  facing: Facing;
+  /** When the character died, or null while it lives. */
+  diedAt: number | null;
+}
+
+interface OtherPlayer extends DollFigure {
+  characterId: bigint;
+  x: number;
+  y: number;
+  /** Where the server's move row says the character is going. */
+  targetX: number;
+  targetY: number;
+}
 
 // ── Enemy graphics data (client side, mirrors DB row) ─────────────────────────
 
@@ -291,7 +320,7 @@ export class GameScene extends Phaser.Scene {
   private conn!: DbConnection;
   private localCharacter: Character | null = null;
   private localSpirit: PersonalSpirit | null = null;
-  private otherCircles = new Map<bigint, Phaser.GameObjects.Graphics>();
+  private otherPlayers = new Map<bigint, OtherPlayer>();
 
   private targetX = 0;
   private targetY = 0;
@@ -300,17 +329,9 @@ export class GameScene extends Phaser.Scene {
   /** Both stay undefined while the manifest is missing; the doll is skipped. */
   private dollManifest?: DollManifest;
   private dollSheets?: DollSheetCache;
-  /** The circle the doll replaced, shown only while the doll draws nothing. */
-  private dollFallback!: Phaser.GameObjects.Graphics;
-  private readonly dollOutfit = new DollOutfit();
-  private dollWorn: WornItem[] = [];
-  private dollStack: DollSheet[] = [];
-  private dollStale = false;
-  private dollFacing: Facing = DOLL_FIRST_FACING;
+  /** The local player's figure; every other player keeps one of the same shape. */
+  private localDoll!: DollFigure;
   private dollAction: DollAction | null = null;
-  private diedAt: number | null = null;
-  /** Whether the container currently holds the base body sheet. */
-  private dollBodyDrawn = false;
   private moveLine!: Phaser.GameObjects.Graphics;
   private facingLine!: Phaser.GameObjects.Graphics;
 
@@ -553,30 +574,28 @@ export class GameScene extends Phaser.Scene {
       this._onPanelAction(action, payload);
 
     this.conn.db.itemInstance.onInsert((_ctx, row) => {
+      this._invalidateDoll(row.ownerCharacterId);
       if (row.ownerCharacterId !== this.localCharacter?.characterId) return;
-      this.dollOutfit.invalidate();
       this.localItemInst.set(row.itemInstanceId, row);
       this.inventoryPanel.onInstanceInsert(row);
       this.characterSheet.onInstanceInsert(row);
     });
     this.conn.db.itemInstance.onDelete((_ctx, row) => {
-      if (row.ownerCharacterId === this.localCharacter?.characterId)
-        this.dollOutfit.invalidate();
+      this._invalidateDoll(row.ownerCharacterId);
       this.localItemInst.delete(row.itemInstanceId);
       this.inventoryPanel.onInstanceDelete(row);
       this.characterSheet.onInstanceDelete(row);
     });
 
     this.conn.db.equippedItem.onInsert((_ctx, row) => {
+      this._invalidateDoll(row.characterId);
       if (row.characterId !== this.localCharacter?.characterId) return;
-      this.dollOutfit.invalidate();
       this.localEquippedItem.set(row.equippedItemId, row);
       this.inventoryPanel.onEquippedInsert(row);
       this.characterSheet.onEquippedInsert(row);
     });
     this.conn.db.equippedItem.onDelete((_ctx, row) => {
-      if (row.characterId === this.localCharacter?.characterId)
-        this.dollOutfit.invalidate();
+      this._invalidateDoll(row.characterId);
       this.localEquippedItem.delete(row.equippedItemId);
       this.inventoryPanel.onEquippedDelete(row);
       this.characterSheet.onEquippedDelete(row);
@@ -614,9 +633,20 @@ export class GameScene extends Phaser.Scene {
     // The circle the doll replaced, kept for the case where no doll can be
     // drawn: a missing manifest, or art that never arrives, must not leave
     // the local player invisible.
-    this.dollFallback = this.add.graphics().setDepth(1);
-    this.dollFallback.fillStyle(0x4fc3f7, 1);
-    this.dollFallback.fillCircle(0, 0, PLAYER_R);
+    const fallback = this.add.graphics().setDepth(1);
+    fallback.fillStyle(0x4fc3f7, 1);
+    fallback.fillCircle(0, 0, PLAYER_R);
+    this.localDoll = {
+      container: this.player,
+      fallback,
+      outfit: new DollOutfit(),
+      worn: [],
+      stack: [],
+      stale: false,
+      bodyDrawn: false,
+      facing: DOLL_FIRST_FACING,
+      diedAt: null,
+    };
 
     const manifest = this.cache.json.get(DOLL_MANIFEST) as
       DollManifest | undefined;
@@ -640,7 +670,8 @@ export class GameScene extends Phaser.Scene {
     this.load.on('filecomplete', (key: string) => {
       if (!key.startsWith(DOLL_DIR)) return;
       sheets.markLoaded(key.slice(DOLL_DIR.length));
-      this.dollStale = true;
+      this.localDoll.stale = true;
+      for (const other of this.otherPlayers.values()) other.stale = true;
     });
     this.load.on('loaderror', ({ key }: { key: string }) => {
       if (key.startsWith(DOLL_DIR))
@@ -652,79 +683,109 @@ export class GameScene extends Phaser.Scene {
 
   private _wornItems(characterId: bigint): WornItem[] {
     const { equippedItem, itemInstance, itemDefinition } = this.conn.db;
-    const worn: WornItem[] = [];
-    for (const row of equippedItem.iter()) {
-      if (row.characterId !== characterId) continue;
-      const inst = itemInstance.itemInstanceId.find(row.itemInstanceId);
-      const def = inst && itemDefinition.itemDefId.find(inst.itemDefId);
-      if (def)
-        worn.push({
-          slug: def.slug,
-          slot: row.slot.tag,
-          ordinal: row.slotOrdinal,
-        });
+    return wornItems(characterId, equippedItem.iter(), (itemInstanceId) => {
+      const inst = itemInstance.itemInstanceId.find(itemInstanceId);
+      return inst
+        ? itemDefinition.itemDefId.find(inst.itemDefId)?.slug
+        : undefined;
+    });
+  }
+
+  /** The rows changed for one character; its figure redraws from them. */
+  private _invalidateDoll(characterId: bigint) {
+    if (characterId === this.localCharacter?.characterId) {
+      this.localDoll.outfit.invalidate();
+      return;
     }
-    return worn;
+    this.otherPlayers.get(characterId)?.outfit.invalidate();
+  }
+
+  /** Item definitions are shared, so any of them can change any outfit. */
+  private _invalidateAllDolls() {
+    this.localDoll.outfit.invalidate();
+    for (const other of this.otherPlayers.values()) other.outfit.invalidate();
   }
 
   private _updateDoll(moving: DollState['moving']) {
-    this._poseDoll(moving);
-    // No body drawn: the circle keeps the player findable, even when a
-    // stray item sheet did load without it.
-    this.dollFallback.setPosition(this.player.x, this.player.y);
-    this.dollFallback.setVisible(!this.dollBodyDrawn);
+    const { characterId, alive } = this.localCharacter!;
+    this._paintDoll(this.localDoll, {
+      characterId,
+      alive,
+      moving,
+      action: this.dollAction,
+    });
   }
 
-  private _poseDoll(moving: DollState['moving']) {
+  /**
+   * One figure's frame: rebuild its layers when the outfit or a sheet moved,
+   * then pose every layer from the same row and frame. The local player and
+   * every other player are drawn here, so there is one dressing path.
+   */
+  private _paintDoll(
+    fig: DollFigure,
+    state: {
+      characterId: bigint;
+      alive: boolean;
+      moving: DollState['moving'];
+      action: DollAction | null;
+    },
+  ) {
     const { dollManifest, dollSheets } = this;
-    if (!dollManifest || !dollSheets) return;
+    if (dollManifest && dollSheets) {
+      const { characterId, alive, moving, action } = state;
+      const worn = fig.outfit.refresh(alive, () =>
+        this._wornItems(characterId),
+      );
+      if (worn) {
+        fig.worn = worn;
+        const stack = dollStack(worn, DOLL_BODY, dollManifest);
+        // Sheets are shared manifest objects, so identity is enough to tell a
+        // rebuild that would change nothing from one that would.
+        const changed =
+          stack.length !== fig.stack.length ||
+          stack.some((sheet, i) => sheet !== fig.stack[i]);
+        if (changed) fig.stale = true;
+        fig.stack = stack;
+      }
+      if (fig.stale) {
+        fig.stale = false;
+        fig.container.removeAll(true);
+        const drawn = dollSheets.ready(fig.stack);
+        fig.bodyDrawn = drawn.some(({ file }) => file.includes('/body.'));
+        for (const { file } of drawn)
+          fig.container.add(
+            this.add.sprite(0, DOLL_Y, DOLL_DIR + file).setScale(TILE_SCALE),
+          );
+      }
 
-    const { characterId, alive } = this.localCharacter!;
-    const worn = this.dollOutfit.refresh(alive, () =>
-      this._wornItems(characterId),
-    );
-    if (worn) {
-      this.dollWorn = worn;
-      const stack = dollStack(worn, DOLL_BODY, dollManifest);
-      // Sheets are shared manifest objects, so identity is enough to tell a
-      // rebuild that would change nothing from one that would.
-      const changed =
-        stack.length !== this.dollStack.length ||
-        stack.some((sheet, i) => sheet !== this.dollStack[i]);
-      if (changed) this.dollStale = true;
-      this.dollStack = stack;
-    }
-    if (this.dollStale) {
-      this.dollStale = false;
-      this.player.removeAll(true);
-      const drawn = dollSheets.ready(this.dollStack);
-      this.dollBodyDrawn = drawn.some(({ file }) => file.includes('/body.'));
-      for (const { file } of drawn)
-        this.player.add(
-          this.add.sprite(0, DOLL_Y, DOLL_DIR + file).setScale(TILE_SCALE),
-        );
+      const { facing, row, col } = dollPose(
+        {
+          now: this.time.now,
+          diedAt: fig.diedAt,
+          action,
+          moving,
+          lastFacing: fig.facing,
+        },
+        dollManifest.anims,
+      );
+      fig.facing = facing;
+      const frame = row * dollManifest.cols + col;
+      for (const layer of fig.container.list)
+        (layer as Phaser.GameObjects.Sprite).setFrame(frame);
     }
 
-    const { facing, row, col } = dollPose(
-      {
-        now: this.time.now,
-        diedAt: this.diedAt,
-        action: this.dollAction,
-        moving,
-        lastFacing: this.dollFacing,
-      },
-      dollManifest.anims,
-    );
-    this.dollFacing = facing;
-    const frame = row * dollManifest.cols + col;
-    for (const layer of this.player.list)
-      (layer as Phaser.GameObjects.Sprite).setFrame(frame);
+    // No body drawn: the circle keeps the player findable, even when a
+    // stray item sheet did load without it.
+    fig.fallback.setPosition(fig.container.x, fig.container.y);
+    fig.fallback.setVisible(!fig.bodyDrawn);
   }
 
   private _playDollAction(school: DamageSchool['tag'], nx: number, ny: number) {
     const manifest = this.dollManifest;
     if (!manifest) return;
-    const mainHand = this.dollWorn.find((item) => item.slot === 'MainHand');
+    const mainHand = this.localDoll.worn.find(
+      (item) => item.slot === 'MainHand',
+    );
     this.dollAction = {
       anim: actionAnim(school, mainHand?.slug, DOLL_BODY, manifest),
       facing: facingOf(nx, ny),
@@ -757,20 +818,14 @@ export class GameScene extends Phaser.Scene {
     if (this.localCharacter.alive) {
       // ── Move ────────────────────────────────────────────────────────────────
       {
-        const dx = this.targetX - this.player.x;
-        const dy = this.targetY - this.player.y;
-        const dist = Math.sqrt(dx * dx + dy * dy);
-        if (dist > 4) {
-          moving = { dx, dy };
-          const step = MOVE_SPEED * (delta / 1000);
-          if (step >= dist) {
-            this.player.x = this.targetX;
-            this.player.y = this.targetY;
-          } else {
-            this.player.x += (dx / dist) * step;
-            this.player.y += (dy / dist) * step;
-          }
-        }
+        const step = stepToward(
+          this.player,
+          { x: this.targetX, y: this.targetY },
+          MOVE_SPEED,
+          delta,
+        );
+        this.player.setPosition(step.x, step.y);
+        moving = step.moving;
       }
 
       const mdx = this.targetX - this.player.x;
@@ -803,6 +858,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this._updateDoll(moving);
+    this._updateOtherPlayers(delta);
     this._updateHud();
     for (const { ctrl } of this.casts.values()) ctrl.update();
     this._updateEnemyMovement(delta);
@@ -868,10 +924,10 @@ export class GameScene extends Phaser.Scene {
       this.targetY = row.posY;
       this.player.setPosition(row.posX, row.posY);
       this._loadOwnItems(row.characterId);
-      this.dollOutfit.invalidate();
+      this.localDoll.outfit.invalidate();
       this.dollAction = null;
-      this.dollFacing = DOLL_FIRST_FACING;
-      this.diedAt = null;
+      this.localDoll.facing = DOLL_FIRST_FACING;
+      this.localDoll.diedAt = null;
       if (this.isDead) this._hideDeathOverlay();
       this._updateHud();
       this.characterSheet?.setCharacter(row);
@@ -933,7 +989,7 @@ export class GameScene extends Phaser.Scene {
       if (row.level !== old.level) this._refreshAllEnemyLevelLabels();
 
       if (!row.alive && wasAlive) {
-        this.diedAt = this.time.now;
+        this.localDoll.diedAt = this.time.now;
         const survived = [...this.localCardInst.values()]
           .filter((ci) => ci.attuned)
           .map((ci) => this._cardDefs.get(ci.cardDefId)?.name ?? '?');
@@ -960,7 +1016,11 @@ export class GameScene extends Phaser.Scene {
       this.inventoryPanel?.setBagSlots(row.bagSlots);
       this.inventoryPanel?.setMarks(row.marks);
     } else {
-      this.otherCircles.get(row.characterId)?.setPosition(row.posX, row.posY);
+      const other = this.otherPlayers.get(row.characterId);
+      if (!other) return;
+      other.targetX = row.posX;
+      other.targetY = row.posY;
+      if (!row.alive && old.alive) other.diedAt = this.time.now;
     }
   }
 
@@ -970,22 +1030,63 @@ export class GameScene extends Phaser.Scene {
       this._updateHud();
       this._rebuildCasts();
     } else {
-      const g = this.otherCircles.get(row.characterId);
-      if (g) {
-        g.destroy();
-        this.otherCircles.delete(row.characterId);
-      }
+      const other = this.otherPlayers.get(row.characterId);
+      if (!other) return;
+      other.container.destroy();
+      other.fallback.destroy();
+      this.otherPlayers.delete(row.characterId);
     }
   }
 
   private _addOtherPlayer(row: Character) {
-    if (this.otherCircles.has(row.characterId)) return;
-    const g = this.add.graphics();
-    g.fillStyle(0x888888, 1);
-    g.fillCircle(0, 0, OTHER_R);
-    g.setPosition(row.posX, row.posY);
-    g.setDepth(1);
-    this.otherCircles.set(row.characterId, g);
+    if (this.otherPlayers.has(row.characterId)) return;
+    const container = this.add.container();
+    container.setDepth(1).setPosition(row.posX, row.posY);
+    // The grey circle stays, drawn only while no body sheet can be.
+    const fallback = this.add.graphics().setDepth(1);
+    fallback.fillStyle(0x888888, 1);
+    fallback.fillCircle(0, 0, OTHER_R);
+    fallback.setPosition(row.posX, row.posY);
+    this.otherPlayers.set(row.characterId, {
+      characterId: row.characterId,
+      container,
+      fallback,
+      outfit: new DollOutfit(),
+      worn: [],
+      stack: [],
+      stale: false,
+      bodyDrawn: false,
+      facing: DOLL_FIRST_FACING,
+      x: row.posX,
+      y: row.posY,
+      targetX: row.posX,
+      targetY: row.posY,
+      diedAt: null,
+    });
+  }
+
+  /**
+   * Everyone else walks to the destination their move row stores, at the local
+   * player's own speed, and is posed by the same code that poses the local one.
+   */
+  private _updateOtherPlayers(delta: number) {
+    for (const other of this.otherPlayers.values()) {
+      const step = stepToward(
+        { x: other.x, y: other.y },
+        { x: other.targetX, y: other.targetY },
+        MOVE_SPEED,
+        delta,
+      );
+      other.x = step.x;
+      other.y = step.y;
+      other.container.setPosition(other.x, other.y);
+      this._paintDoll(other, {
+        characterId: other.characterId,
+        alive: other.diedAt === null,
+        moving: step.moving,
+        action: null,
+      });
+    }
   }
 
   // ── Spirit table callbacks ─────────────────────────────────────────────────────
@@ -1296,7 +1397,7 @@ export class GameScene extends Phaser.Scene {
 
   private _onItemDefRow(row: ItemDefinition) {
     this._itemDefs.set(row.itemDefId, row);
-    this.dollOutfit.invalidate();
+    this._invalidateAllDolls();
     this.inventoryPanel?.onItemDefRow(row);
     this.characterSheet?.onItemDefRow(row);
   }

@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 import type { DamageSchool, EquipSlot } from './generated/types';
+import type { EquippedItem } from './db';
 import {
   ArchTraceables,
   SwTraceables,
@@ -46,6 +47,29 @@ function pieceName(item: WornItem): string {
     ? `${item.slug}.${item.ordinal}`
     : item.slug;
 }
+
+/**
+ * What this one character wears, read out of the subscribed row cache.
+ * `slugOf` resolves an equipped row's instance to its definition slug, which
+ * is undefined while the definition that instance points at has not arrived.
+ */
+export const wornItems = realizes(
+  SwTraceables.SW_077_DOLL_LAYERS_ARE_THE_BASE_BODY_PLUS_WORN_ITEMS_SORTED_BY_DEPTH,
+  function wornItems(
+    characterId: bigint,
+    equipped: Iterable<EquippedItem>,
+    slugOf: (itemInstanceId: bigint) => string | undefined,
+  ): WornItem[] {
+    const worn: WornItem[] = [];
+    for (const row of equipped) {
+      if (row.characterId !== characterId) continue;
+      const slug = slugOf(row.itemInstanceId);
+      if (slug)
+        worn.push({ slug, slot: row.slot.tag, ordinal: row.slotOrdinal });
+    }
+    return worn;
+  },
+);
 
 /** The sheets to draw, back to front. */
 export const dollStack = realizes(
@@ -99,6 +123,8 @@ export const DollOutfit = realizes(
   },
 );
 
+export type DollOutfit = InstanceType<typeof DollOutfit>;
+
 // ── What it is doing ──────────────────────────────────────────────────────────
 
 const UP = 0;
@@ -131,6 +157,41 @@ export interface DollState {
 export function facingOf(dx: number, dy: number): Facing {
   if (Math.abs(dx) >= Math.abs(dy)) return dx < 0 ? LEFT : RIGHT;
   return dy < 0 ? UP : DOWN;
+}
+
+/** How far from the destination still counts as arrived. */
+const ARRIVE_RADIUS = 4;
+
+export interface WalkStep {
+  x: number;
+  y: number;
+  /** The remaining way to the destination, or null while standing. */
+  moving: { dx: number; dy: number } | null;
+}
+
+/**
+ * One frame of walking: advance toward `to` at `speed` px per second over
+ * `deltaMs`, and hand back the remaining way the pose reads — so a character
+ * walks to a stored destination instead of landing on it.
+ */
+export function stepToward(
+  from: { x: number; y: number },
+  to: { x: number; y: number },
+  speed: number,
+  deltaMs: number,
+): WalkStep {
+  const dx = to.x - from.x;
+  const dy = to.y - from.y;
+  const dist = Math.sqrt(dx * dx + dy * dy);
+  if (dist <= ARRIVE_RADIUS) return { x: from.x, y: from.y, moving: null };
+  const moving = { dx, dy };
+  const step = speed * (deltaMs / 1000);
+  if (step >= dist) return { x: to.x, y: to.y, moving };
+  return {
+    x: from.x + (dx / dist) * step,
+    y: from.y + (dy / dist) * step,
+    moving,
+  };
 }
 
 const SW_078 =
