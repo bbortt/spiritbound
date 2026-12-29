@@ -11,11 +11,14 @@ import {
   dollPose,
   dollStack,
   facingOf,
+  stepToward,
+  wornItems,
   type DollManifest,
   type DollSheet,
   type DollState,
   type WornItem,
 } from './playerDoll';
+import type { EquippedItem } from './db';
 import {
   ArchTraceables,
   SwTraceables,
@@ -88,6 +91,46 @@ verifies(
 
       it('ignores an item it has no art for', () => {
         expect(files(item('from-a-newer-server', 'Boots'))).toEqual(naked);
+      });
+    });
+
+    describe('wornItems', () => {
+      const wornRow = (
+        characterId: bigint,
+        slotTag: string,
+        slotOrdinal: number,
+        itemInstanceId: bigint,
+      ): EquippedItem =>
+        ({
+          characterId,
+          itemInstanceId,
+          slot: { tag: slotTag } as any,
+          slotOrdinal,
+        }) as EquippedItem;
+      const slugs = new Map<bigint, string>([
+        [1n, 'iron-chestplate'],
+        [2n, 'worn-dagger'],
+      ]);
+      const slugOf = (itemInstanceId: bigint) => slugs.get(itemInstanceId);
+
+      it('reads one character own rows into slug, slot and ordinal', () => {
+        const rows = [
+          wornRow(7n, 'Chest', 0, 1n),
+          wornRow(7n, 'MainHand', 0, 2n),
+          wornRow(8n, 'Legs', 0, 1n),
+        ];
+        expect(wornItems(7n, rows, slugOf)).toEqual([
+          { slug: 'iron-chestplate', slot: 'Chest', ordinal: 0 },
+          { slug: 'worn-dagger', slot: 'MainHand', ordinal: 0 },
+        ]);
+      });
+
+      it('leaves out a row whose instance or definition has not arrived', () => {
+        const rows = [wornRow(7n, 'Chest', 0, 1n), wornRow(7n, 'Legs', 0, 9n)];
+        expect(wornItems(7n, rows, () => undefined)).toEqual([]);
+        expect(wornItems(7n, rows, slugOf)).toEqual([
+          { slug: 'iron-chestplate', slot: 'Chest', ordinal: 0 },
+        ]);
       });
     });
   },
@@ -244,6 +287,54 @@ verifies(
     });
   },
 );
+
+describe('stepToward', () => {
+  const SPEED = 180;
+  const EAST = { x: 100, y: 0 };
+
+  it('covers speed × seconds of the way and reports the rest of it', () => {
+    const step = stepToward({ x: 0, y: 0 }, EAST, SPEED, 500);
+    expect(step.x).toBeCloseTo(90);
+    expect(step.y).toBe(0);
+    expect(step.moving).toEqual({ dx: 100, dy: 0 });
+  });
+
+  it('lands on the destination when one step would overshoot it', () => {
+    expect(stepToward({ x: 0, y: 0 }, { x: 10, y: 0 }, SPEED, 1000)).toEqual({
+      x: 10,
+      y: 0,
+      moving: { dx: 10, dy: 0 },
+    });
+  });
+
+  it('stands still once it is within the arrival radius', () => {
+    expect(stepToward({ x: 97, y: 0 }, EAST, SPEED, 16)).toEqual({
+      x: 97,
+      y: 0,
+      moving: null,
+    });
+  });
+
+  it('moves along the line to a destination on both axes', () => {
+    const step = stepToward({ x: 0, y: 0 }, { x: 30, y: 40 }, SPEED, 100);
+    expect(step.x).toBeCloseTo(10.8);
+    expect(step.y).toBeCloseTo(14.4);
+    expect(step.moving).toEqual({ dx: 30, dy: 40 });
+  });
+
+  it('reaches a far destination over many frames and then stops', () => {
+    const to = { x: 0, y: 300 };
+    let pos = { x: 0, y: 0 };
+    let moving: { dx: number; dy: number } | null = { dx: 0, dy: 300 };
+    for (let frame = 0; frame < 500 && moving; frame++) {
+      const step = stepToward(pos, to, SPEED, 16);
+      pos = { x: step.x, y: step.y };
+      moving = step.moving;
+    }
+    expect(moving).toBeNull();
+    expect(Math.hypot(to.x - pos.x, to.y - pos.y)).toBeLessThanOrEqual(4);
+  });
+});
 
 verifies(
   ArchTraceables.ARCH_017_A_DOLL_SHEET_LOADS_WHEN_FIRST_WORN_NOT_AT_STARTUP,

@@ -45,8 +45,6 @@ Python with Pillow is an approved offline art tool in `004-technology-contract.m
 
 **Out of scope**
 
-- Other players, who stay grey circles.
-  Their gear is already readable by every client, so dressing them is a follow-up that reuses both functions (issue #149).
 - Choosing a body, hair or skin.
   That belongs to character creation, which is issue #148.
 - The character in the character sheet's equipment panel.
