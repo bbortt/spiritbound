@@ -258,21 +258,23 @@ Current seeded enemy stats (`_seedZone1Enemies` / `spawnEnemy`, zone 1):
 | `castShape`             | circle |
 | `castDamage`            |     15 |
 
-`attackRangePx` is the one field here the spawn path no longer writes as a
-literal: both seed sites write `ENEMY_CAST_RADIUS_PX`, derived from the config
-as described above, because an undeclared relationship to the AI's own stopping
-distance was how it came to be 220 on the row while `decideChasing` used 180.
+`attackRangePx` is derived from the config rather than written as a literal:
+both seed sites write `ENEMY_CAST_RADIUS_PX`, as described above, because an
+undeclared relationship to the AI's own stopping distance was how it came to
+be 220 on the row while `decideChasing` used 180.
 `damagePerHit` is the swing's damage, landed on the enemy's own target every
 `basicAttackSeconds` while the cast is cooling (`SW-070`).
 At the shipped 1.2s against a 3s cast cooldown a held character takes roughly
 two swings per cast, which is what makes the swing the baseline and the cast the
 event — `CON-034` keeps the cast the bigger single number.
 
-`level` drives both the XP reward and the drop-pool gate (see below).
-It is
-the only per-enemy difficulty signal live in the world so far: `spawnEnemy`
-still writes the flat numbers above, and the level/rarity scaling in
-`rules/enemyScaling.ts` is not wired into the spawn path yet (`STR-013`).
+`level` drives both the XP reward and the drop-pool gate (see below), and it
+is the difficulty signal the spawn path scales by: both insert sites run
+`rules/enemyScaling.ts`'s `computeEnemyStats`, so the table above is the
+level-2, common-rarity case of a stat line that moves with the level
+`spawn_enemy` is given.
+Nothing rolls a rarity yet — every spawn is `common` at whatever level it is
+given, which is what the spawn director (`STR-013`) still owes the world.
 
 **The archetype the table above is derived from lives in
 `content/config.json`** under `enemies`, not here — same treatment as the

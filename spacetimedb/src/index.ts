@@ -58,6 +58,7 @@ import { resolveWeaponAffinities } from './rules/weaponAffinity';
 import { EMPTY_STAT_BLOCK, type StatBlock } from './types';
 import { computeEffectiveStats, computeRaceBase } from './rules/stats';
 import { pickLevelAndRarityGated } from './rules/drops';
+import { computeEnemyStats } from './rules/enemyScaling';
 import {
   computeRegenTick,
   hpWindowStartMicros,
@@ -1376,6 +1377,13 @@ function _seedZone1Enemies(ctx: any): void {
     { x: 30 * TILE + half, y: 8 * TILE + half },
     { x: 50 * TILE + half, y: 8 * TILE + half },
   ];
+  const stats = computeEnemyStats(
+    CONFIG.enemies.baseHp,
+    CONFIG.enemies.baseDamage,
+    ZONE_1_ENEMY_LEVEL,
+    SEEDED_ENEMY_RARITY.tag,
+    CONFIG.enemies,
+  );
   for (const pos of spawns) {
     ctx.db.enemy.insert({
       enemyId: 0n,
@@ -1387,10 +1395,10 @@ function _seedZone1Enemies(ctx: any): void {
       posY: pos.y,
       spawnX: pos.x,
       spawnY: pos.y,
-      currentHp: 100,
-      maxHp: 100,
+      currentHp: stats.maxHp,
+      maxHp: stats.maxHp,
       alive: true,
-      damagePerHit: 8,
+      damagePerHit: stats.damagePerHit,
       attackRangePx: ENEMY_CAST_RADIUS_PX,
       attackCooldownSeconds: 3.0,
       lastAttackAt: undefined,
@@ -1401,7 +1409,7 @@ function _seedZone1Enemies(ctx: any): void {
       castStartedAt: undefined,
       castDurationSeconds: 1.8,
       castShape: { tag: 'circle' },
-      castDamage: 15,
+      castDamage: stats.castDamage,
     });
   }
 }
@@ -2159,20 +2167,28 @@ export const expandBag = realizes(
 export const spawnEnemy = db.reducer(
   { zoneId: t.u32(), x: t.f32(), y: t.f32(), level: t.u32() },
   (ctx, { zoneId, x, y, level }) => {
+    const enemyLevel = level > 0 ? level : ZONE_1_ENEMY_LEVEL;
+    const stats = computeEnemyStats(
+      CONFIG.enemies.baseHp,
+      CONFIG.enemies.baseDamage,
+      enemyLevel,
+      SEEDED_ENEMY_RARITY.tag,
+      CONFIG.enemies,
+    );
     ctx.db.enemy.insert({
       enemyId: 0n,
       zoneId,
-      level: level > 0 ? level : ZONE_1_ENEMY_LEVEL,
+      level: enemyLevel,
       rarity: SEEDED_ENEMY_RARITY,
       isBoss: false,
       posX: x,
       posY: y,
       spawnX: x,
       spawnY: y,
-      currentHp: 100,
-      maxHp: 100,
+      currentHp: stats.maxHp,
+      maxHp: stats.maxHp,
       alive: true,
-      damagePerHit: 8,
+      damagePerHit: stats.damagePerHit,
       attackRangePx: ENEMY_CAST_RADIUS_PX,
       attackCooldownSeconds: 3.0,
       lastAttackAt: undefined,
@@ -2183,7 +2199,7 @@ export const spawnEnemy = db.reducer(
       castStartedAt: undefined,
       castDurationSeconds: 1.8,
       castShape: { tag: 'circle' },
-      castDamage: 15,
+      castDamage: stats.castDamage,
       forcedTargetCharacterId: undefined,
       forcedTargetUntil: undefined,
     });
