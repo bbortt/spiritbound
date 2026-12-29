@@ -37,8 +37,8 @@ visibly wrong differential.
 
 **Verification Description**
 A unit test asserts: the shipped config's archetype base, scaled to the
-seeded zone-1 level and common rarity, reproduces the enemy the reducer
-spawns by hand today (100 HP / 8 per swing / 15 per cast); common rarity at
+seeded zone-1 level and common rarity, is exactly the stat line the spawn
+path writes (100 HP / 8 per swing / 15 per cast); common rarity at
 multiplier 1.0/1.0 returns the level-scaled base unchanged; a higher
 rarity's multiplier scales both HP and damage by the expected factor;
 scaling is linear in level (doubling level doubles the base component);
@@ -46,6 +46,11 @@ scaling is linear in level (doubling level doubles the base component);
 rarity and stays strictly above `damagePerHit`; and passing a flat table
 with a ratio of 1 proves the function reads its dials from the parameter
 rather than from config.
+An integration test spawns enemies into a live instance at two different
+levels and asserts that each row carries its own band's config-scaled HP,
+that a fresh spawn is at full HP, and that the seeded zone-1 row sits on the
+same stat line a level-2 spawn gets — the reducer wiring a pure-function
+test cannot see.
 
 ## Relations
 
@@ -59,6 +64,11 @@ rather than from config.
 
 ## Changes
 
+- **2026-12-29** — Reworded the verification description's first clause and
+  added the integration case. Both spawn sites now call `computeEnemyStats`
+  instead of writing 100/8/15 literally, so "the enemy the reducer spawns by
+  hand today" described something that no longer exists; the unit assertions
+  themselves are unchanged.
 - **2026-09-10** — Replaced the `multipliers` parameter with a `scaling`
   object carrying both `rarityMultipliers` and a new `castDamageRatio`, and
   corrected "castDamage scales identically to damagePerHit".
