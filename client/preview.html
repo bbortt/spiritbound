@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>spiritbound: card effects</title>
+    <style>
+      body {
+        margin: 0;
+        background: #14141f;
+        color: #ddd;
+        font: 14px monospace;
+      }
+      nav {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 8px;
+        align-items: center;
+      }
+      button {
+        font: inherit;
+        color: inherit;
+        background: #26263a;
+        border: 1px solid #555;
+        border-bottom-width: 4px;
+        padding: 6px 10px;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'] {
+        background: #48486a;
+      }
+    </style>
+  </head>
+  <body>
+    <nav id="cards"></nav>
+    <nav>
+      <label><input type="checkbox" id="warning" /> enemy warning</label>
+      <span>Pick a card to play it. Click the ground to play it again.</span>
+    </nav>
+    <div id="stage"></div>
+    <script type="module" src="/src/preview.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,46 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
+
+import { realizes, SwTraceables } from '../../src/clew/traceables/clew';
+
+/**
+ * Holds what the server says about one enemy until the attack that caused it
+ * is seen to arrive. Nothing links an answer to its cast, so whatever arrives
+ * during a wait is shown together at the next impact.
+ */
+export const HeldHits = realizes(
+  SwTraceables.SW_089_A_HIT_IS_SHOWN_WHEN_THE_EFFECT_REACHES_THE_ENEMY_WITHIN_200_MILLISECONDS,
+  class HeldHits {
+    private impacts: { at: number; land: () => void }[] = [];
+    private results: (() => void)[] = [];
+
+    /** An attack was sent; `land` runs when its effect arrives at `at`. */
+    expect(at: number, land: () => void) {
+      this.impacts.push({ at, land });
+    }
+
+    /** Shows a result now, or at the next impact if one is on its way. */
+    show(result: () => void) {
+      if (this.impacts.length > 0) this.results.push(result);
+      else result();
+    }
+
+    /** Call every frame. */
+    update(now: number) {
+      const landed = this.impacts.filter((impact) => impact.at <= now);
+      if (landed.length === 0) return;
+      this.impacts = this.impacts.filter((impact) => impact.at > now);
+      const results = this.results;
+      this.results = [];
+      for (const { land } of landed) land();
+      for (const result of results) result();
+    }
+
+    /** The enemy respawned: nothing pending is about it any more. */
+    drop() {
+      this.impacts = [];
+      this.results = [];
+    }
+  },
+);
+export type HeldHits = InstanceType<typeof HeldHits>;

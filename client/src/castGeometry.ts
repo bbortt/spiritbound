@@ -24,18 +24,16 @@ export const CAST_SHAPE_OF: Record<ShapeType['tag'], CastShape> = {
 
 /**
  * Reach and width per card shape, anchored on Ember Strike's shipped cone.
- * `halfAngle` is null for `circle`, which has no angle test. Cosmetic `color`
- * lives here too so the telegraph and the HUD slot agree without a per-card
- * column.
+ * `halfAngle` is null for `circle`, which has no angle test.
  */
 export const SHAPE_GEOMETRY: Record<
   CastShape,
-  { range: number; halfAngle: number | null; color: number }
+  { range: number; halfAngle: number | null }
 > = {
-  line: { range: 460, halfAngle: (10 * Math.PI) / 180, color: 0x66ccff },
-  cone: { range: 320, halfAngle: (30 * Math.PI) / 180, color: 0xff7700 },
-  arc: { range: 260, halfAngle: (75 * Math.PI) / 180, color: 0xcc66ff },
-  circle: { range: 220, halfAngle: null, color: 0x66ff99 },
+  line: { range: 460, halfAngle: (10 * Math.PI) / 180 },
+  cone: { range: 320, halfAngle: (30 * Math.PI) / 180 },
+  arc: { range: 260, halfAngle: (75 * Math.PI) / 180 },
+  circle: { range: 220, halfAngle: null },
 };
 
 /**

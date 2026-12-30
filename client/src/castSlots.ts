@@ -8,6 +8,7 @@ import {
   ConTraceables,
 } from '../../src/clew/traceables/clew';
 import { CAST_SHAPE_OF, SHAPE_GEOMETRY, type CastShape } from './castGeometry';
+import { cardColor } from './castEffects';
 import type { CardType, DamageSchool, ShapeType } from './generated/types';
 
 /** Phaser key names for active slots 0..9: the number row as it reads, 0 last. */
@@ -27,6 +28,8 @@ export const SLOT_KEYS = [
 export interface CastDescriptor {
   slotIndex: number;
   key: string;
+  /** Finds the card's effect. */
+  slug: string;
   name: string;
   shape: CastShape;
   range: number;
@@ -52,6 +55,7 @@ export interface EquippedRow {
   slotIndex: number;
 }
 export interface CardDefRow {
+  slug: string;
   name: string;
   baseShape: ShapeType;
   baseCooldown: number;
@@ -86,15 +90,16 @@ export const buildCastDescriptors = realizes(
         const def = defId === undefined ? undefined : defs(defId);
         if (!def) continue;
         const shape = CAST_SHAPE_OF[def.baseShape.tag];
-        const { range, halfAngle, color } = SHAPE_GEOMETRY[shape];
+        const { range, halfAngle } = SHAPE_GEOMETRY[shape];
         out.push({
           slotIndex: row.slotIndex,
           key: SLOT_KEYS[row.slotIndex],
+          slug: def.slug,
           name: def.name,
           shape,
           range,
           halfAngle: halfAngle ?? Math.PI,
-          color,
+          color: cardColor(def.slug),
           cooldownMs: def.baseCooldown * 1000,
           mpCost: def.mpCost,
           school: def.scalingSchool.tag,

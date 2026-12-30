@@ -228,7 +228,12 @@ reference site (`site/`) generated from `content/cards.json`.
     a unit test fails until it has art.
     Still needed: other players are grey circles (#149), and everyone has the
     same body until character creation exists (#148).
-11. Expand content: more cards/enemies/zones/items now that gear is fully wired.
+11. **Card effects** — done, first pass.
+    Every active card declares a `theme` (`fire`, `earth`, `blade`, `spirit`, `sound`) that decides how its cast looks (`STR-024`, `client/src/castEffects.ts`).
+    A hit is shown when the effect reaches the enemy, and a held card can be called off with a click (`STR-025`).
+    `/preview.html` on the dev server plays every card's effect.
+    Still needed: individual effects per card (`CARD_EFFECTS` is empty), and other players' casts are invisible (#170).
+12. Expand content: more cards/enemies/zones/items now that gear is fully wired.
 
 ## Open Questions (for later)
 
