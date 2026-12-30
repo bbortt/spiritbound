@@ -478,3 +478,126 @@ Damage to the player and enemy warnings are never held.
 
 **Consequences:** Aim still decides at the moment of the cast.
 Loot, marks and the XP bar are not held, so they can change a moment before the enemy is seen to die.
+
+## Non-player clients are probes, never authority — 2026
+
+**Context:** A recurring proposal is to move automatic gameplay out of the
+module and into connected clients "with a purpose" — one client per enemy,
+or one process driving many — on the reasoning that SpacetimeDB handles
+concurrent connections very well, and that an NPC is conceptually just
+another participant.
+The same shape would cover neutral NPCs (#105) and
+anything else that acts without a human behind it.
+
+#122 already answered half of this, from the design side only.
+Its Purpose A
+(bots as inhabitants, so a thin world reads as populated) was dropped by
+owner decision: a crowd of imitations makes Pillar 5's "game for friends"
+harder to trust, not easier, so bots are "for probes, not for filling the
+world."
+What survived is Purpose B — a headless client over the real
+generated bindings, as the first automated coverage the client has ever had.
+That decision settled those particular bots on design grounds and left the
+_structural_ rule unstated, which is the thing a future proposal would
+actually be measured against.
+
+**Decision:** The boundary is **authority, not computation.**
+The module is
+the only thing that decides; a connected process may compute, observe, and
+ask.
+This generalises a rule the project already holds for the browser —
+`docs/spec/architecture.md` has the client "render and request", never
+deciding an outcome that matters for permadeath — to a process with no human
+behind it, which is the case neither document covered.
+
+- **Inside the module:** anything that writes gameplay state, anything that
+  must be atomic with the read it was decided from, and anything a cheater
+  would want to control.
+  Enemy aggro/chase/telegraph/cast damage
+  (`ARCH-004`'s `enemyTick`), drops, respawn, the spawn director and boss
+  cycle (`STR-013`, not yet wired — #97).
+- **Outside, advisory only:** work that is expensive, slow,
+  non-deterministic, or needs libraries the module's JS runtime does not
+  have — navmesh pathfinding, LLM-driven dialogue, long-horizon planning,
+  analytics.
+  Such a process subscribes like any client, writes an _intent_
+  through a reducer, and the module validates and executes or refuses it.
+  It never writes a row.
+- **No non-player client gets a capability a player's client does not have**
+  — #122's own "Out of scope" already says this for probes; it is hereby the
+  rule for every such client.
+
+The test for which side something belongs on: **if this process crashes,
+lies, or is replaced by a hostile one, does the world become _wrong_, or do
+NPCs merely become _dumber_?**
+Wrong means it belongs in the module.
+
+Three reasons, in the order they bind:
+
+1. **There is no credential layer to hold a privileged identity.**
+   Per the
+   "Login server deferred" decision above, anyone who can open a connection
+   is "logged in" as that identity.
+   An authoritative agent therefore needs
+   either a privileged key that must never leak, or an ordinary identity —
+   in which case any player can impersonate an enemy.
+   This is not
+   hypothetical: `spawn_enemy` is a public reducer whose caller-supplied
+   `level` set HP and damage until #193 bounded it by the zone's ceiling —
+   and it is still public afterwards, bounded rather than restricted, beside
+   three sibling seed reducers (`seedCards`, `seedItems`, `seedZones`) whose
+   own `TODO`s park the same owner restriction "before shipping to
+   production".
+   Every authoritative external agent multiplies that surface
+   in a permadeath game.
+2. **Connections are not parallel writes.**
+   Every reducer call is a
+   serialized transaction against the module.
+   Two hundred enemy clients
+   each calling in every 500 ms is four hundred tiny transactions per second
+   competing for one log, versus a single `enemyTick` doing the same work in
+   one transaction with an atomic read-decide-write.
+   The external shape is
+   strictly more total work, and it adds subscription lag: the agent decides
+   against state a round-trip old and commits against newer state.
+   `ARCH-004` already accepted 500 ms coarseness to buy correctness; this
+   would trade that back.
+3. **If the module is the bottleneck, the answer is a Rust module, not Rust
+   clients.**
+   That is the hedge the very first decision in this file bought
+   ("keep reducers thin so the module could be ported to Rust/C# later"),
+   and sharding the tick per zone — which `STR-013` already specifies for
+   the director — comes before that.
+   A Rust client buys the same language and
+   opens the trust hole; a Rust module buys the language and keeps it shut.
+
+**Consequences:** The decision costs nothing to hold, because the escape
+hatch is already built: `rules/*.ts` is pure, config-parameterised and
+SpacetimeDB-free, so relocating enemy AI later is an adapter rather than a
+rewrite.
+That is the option "thin reducers, pure rules functions" paid for,
+and this entry is a decision to keep holding it rather than to spend it.
+
+Recorded rather than resolved:
+
+- **Reason 2 is argued, not measured.**
+  No benchmark compares one
+  `enemyTick` against N agent connections on this workload; the claim rests
+  on the transaction model, not on numbers.
+  If enemy population ever makes
+  the tick the bottleneck, that is the point to measure rather than to
+  assume this entry already settled it.
+- **The probe stays on ordinary player identities**, which the deferred
+  login server forces anyway — and which is also what makes it a faithful
+  probe, since it then exercises exactly the path a browser does.
+- **#122's one surviving open question is an instance of this rule:**
+  whether probe characters count toward the zone director's `perPlayer`
+  population scaling.
+  They must not — a probe is a tool, not a resident, so
+  it must not make the zone harder for the humans it was sent to observe.
+  That needs settling before #97 wires the director in, not after.
+- **This entry does not re-litigate where enemy AI lives.**
+  `ARCH-004`
+  placed it in a scheduled tick and it stays there; what is new is the
+  general rule that decides the next such question, and the test to apply
+  to it.
