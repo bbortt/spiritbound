@@ -48,6 +48,7 @@ import {
   type DollSheet,
   type DollState,
   type Facing,
+  type WalkStep,
   type WornItem,
 } from '../playerDoll';
 import { nextTutorialHint, type HintTrigger } from '../tutorialHints';
@@ -78,12 +79,6 @@ const ENEMY_R = 24;
 
 const MOVE_SPEED = 180; // px/second
 
-/**
- * A gap between two frames longer than this is not a frame: the tab was
- * hidden, or the machine stalled, and the walk those frames owed was never
- * drawn. See `_updateOtherPlayers`.
- */
-const FRAME_STALL_MS = 250;
 const STOP_RADIUS = 60;
 
 // Enemy position smoothing: server ticks every 500ms, so this interpolation
@@ -170,6 +165,10 @@ interface OtherPlayer extends DollFigure {
   /** Where the server's move row says the character is going. */
   targetX: number;
   targetY: number;
+  /** Wall-clock ms when that destination was set. */
+  targetAt: number;
+  /** Wall-clock ms when this figure was last advanced. */
+  frameAt: number;
 }
 
 // ── Enemy graphics data (client side, mirrors DB row) ─────────────────────────
@@ -745,7 +744,12 @@ export class GameScene extends Phaser.Scene {
     const { dollManifest, dollSheets } = this;
     if (dollManifest && dollSheets) {
       const { characterId, alive, moving, action } = state;
-      const worn = fig.outfit.refresh(alive, () =>
+      // A figure whose first paint happens after death would otherwise never
+      // get a body at all: `refresh` refuses to dress a corpse, an empty stack
+      // draws nothing, and the grey circle stands in for the rest of the
+      // session. Building the base body once, corpse or not, lets the pose
+      // below fall back to the fallen frame.
+      const worn = fig.outfit.refresh(alive || fig.stack.length === 0, () =>
         this._wornItems(characterId),
       );
       if (worn) {
@@ -870,7 +874,7 @@ export class GameScene extends Phaser.Scene {
     }
 
     this._updateDoll(moving);
-    this._updateOtherPlayers(delta);
+    this._updateOtherPlayers();
     this._updateHud();
     for (const { ctrl } of this.casts.values()) ctrl.update();
     this._updateEnemyMovement(delta);
@@ -1031,9 +1035,24 @@ export class GameScene extends Phaser.Scene {
     } else {
       const other = this.otherPlayers.get(row.characterId);
       if (!other) return;
+      const now = performance.now();
+      // Pay back what the frames that did not run owed toward the destination
+      // being replaced, so several moves that arrived while no frames ran do
+      // not collapse into one straight line to the last of them.
+      this._advanceFigure(other, now);
+      if (!row.alive && old.alive) {
+        other.diedAt = this.time.now;
+        // The corpse holds where this drew it: the destination is pinned to
+        // the position it reached, so no later hitch walks a fallen body.
+        other.targetX = other.x;
+        other.targetY = other.y;
+        other.targetAt = now;
+        return;
+      }
+      if (other.diedAt !== null) return;
       other.targetX = row.posX;
       other.targetY = row.posY;
-      if (!row.alive && old.alive) other.diedAt = this.time.now;
+      other.targetAt = now;
     }
   }
 
@@ -1053,6 +1072,7 @@ export class GameScene extends Phaser.Scene {
 
   private _addOtherPlayer(row: Character) {
     if (this.otherPlayers.has(row.characterId)) return;
+    const now = performance.now();
     const container = this.add.container();
     container.setDepth(1).setPosition(row.posX, row.posY);
     // The grey circle stays, drawn only while no body sheet can be.
@@ -1075,6 +1095,8 @@ export class GameScene extends Phaser.Scene {
       y: row.posY,
       targetX: row.posX,
       targetY: row.posY,
+      targetAt: now,
+      frameAt: now,
       diedAt: null,
     });
   }
@@ -1083,9 +1105,6 @@ export class GameScene extends Phaser.Scene {
    * Everyone else walks to the destination their move row stores, at the local
    * player's own speed, and is posed by the same code that poses the local one.
    */
-  /** Wall-clock ms of the previous frame, for the stall check below. */
-  private _lastFrameAt = 0;
-
   /**
    * Drop the figure a previous life of the same account left behind.
    *
@@ -1111,46 +1130,44 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  private _updateOtherPlayers(delta: number) {
-    // Frames stop while the tab is hidden and the wall clock does not, so the
-    // first frame back sees a gap no real frame interval ever produces. Put the
-    // figure where the server says it is at that moment: walked back at
-    // walking speed it would take a minute of hidden frames to cross the map,
-    // and it stays behind for as long as the character keeps moving.
-    const now = performance.now();
-    const elapsed = now - this._lastFrameAt;
-    this._lastFrameAt = now;
-    // A gap longer than any frame interval means frames were not running — the
-    // tab was hidden — and the walk those frames owed has to be paid back.
-    // The row stores the destination, not the position, so putting the figure
-    // there outright would teleport it to the end of a walk it has not
-    // finished; stepping it forward by the real elapsed time reproduces the
-    // walk that was missed, and reaches the destination only when the
-    // character would have.
-    const stalled = elapsed > FRAME_STALL_MS;
-    const stepMs = stalled ? elapsed : delta;
+  /**
+   * Everything a figure owes since it was last drawn, bounded at both ends: by
+   * the frames that did not run, and by the age of the destination it walks
+   * toward — before that destination existed there was nothing to walk toward,
+   * so a move landing just before the viewer returns is walked from the moment
+   * it arrived rather than paid for all at once.
+   *
+   * The wall clock rather than the frame delta: Phaser smooths `delta` down to
+   * about 16.7 ms while the window is unfocused, which would walk every other
+   * player at half speed for as long as it stayed that way.
+   */
+  private _advanceFigure(other: OtherPlayer, now: number): WalkStep {
+    const owed = Math.max(
+      0,
+      Math.min(now - other.frameAt, now - other.targetAt),
+    );
+    other.frameAt = now;
+    if (owed <= 0) return { x: other.x, y: other.y, moving: null };
+    const step = stepToward(
+      { x: other.x, y: other.y },
+      { x: other.targetX, y: other.targetY },
+      MOVE_SPEED,
+      owed,
+    );
+    other.x = step.x;
+    other.y = step.y;
+    return step;
+  }
 
+  private _updateOtherPlayers() {
+    const now = performance.now();
     for (const other of this.otherPlayers.values()) {
-      // A corpse holds where it fell — it is only carried over the frames that
-      // did not run, so a body that died behind a hidden tab is not left
-      // standing where the tab hid it.
-      const dead = other.diedAt !== null;
-      const step =
-        dead && !stalled
-          ? { x: other.x, y: other.y, moving: null }
-          : stepToward(
-              { x: other.x, y: other.y },
-              { x: other.targetX, y: other.targetY },
-              MOVE_SPEED,
-              stepMs,
-            );
-      other.x = step.x;
-      other.y = step.y;
+      const step = this._advanceFigure(other, now);
       other.container.setPosition(other.x, other.y);
       this._paintDoll(other, {
         characterId: other.characterId,
-        alive: !dead,
-        moving: dead ? null : step.moving,
+        alive: other.diedAt === null,
+        moving: step.moving,
         action: null,
       });
     }
