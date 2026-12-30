@@ -120,10 +120,31 @@ function _subscribeItems(conn: DbConnection): void {
     ]);
 }
 
-export function callReducer(name: string, fn: () => void): void {
+/**
+ * Calls a reducer and reports a refusal in one place.
+ *
+ * The generated accessors return `Promise<void>` and reject when the reducer
+ * throws a `SenderError`, so the bare `try`/`catch` this used to be caught only
+ * a synchronous failure — which a promise-returning call never has. Every
+ * server-side rejection became an unhandled rejection instead of the log line
+ * below.
+ *
+ * `onError` lets a caller undo what it optimistically did for a cast the server
+ * then refused; it runs after the log, for rejections and synchronous throws
+ * alike.
+ */
+export function callReducer(
+  name: string,
+  fn: () => void | Promise<void>,
+  onError?: (error: unknown) => void,
+): void {
+  const fail = (error: unknown) => {
+    console.error(`[spacetime:reducer:${name}]`, error);
+    onError?.(error);
+  };
   try {
-    fn();
-  } catch (e) {
-    console.error(`[spacetime:reducer:${name}]`, e);
+    void Promise.resolve(fn()).catch(fail);
+  } catch (error) {
+    fail(error);
   }
 }

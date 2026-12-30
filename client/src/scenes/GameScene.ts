@@ -1328,6 +1328,7 @@ export class GameScene extends Phaser.Scene {
 
     const dmg = old.currentHp - row.currentHp;
     if (dmg !== 0) {
+      // Same clock as `hits.expect` — see the note there.
       data.hits.show(this.time.now, () => {
         data.hp = row.currentHp;
         this._drawEnemyHpBar(data);
@@ -1408,6 +1409,7 @@ export class GameScene extends Phaser.Scene {
       data.aggroIndicatorGfx.clear().setVisible(false);
       data.aggroState = 'Idle';
 
+      // Same clock as `hits.expect` — see the note there.
       data.hits.show(this.time.now, () => {
         this._showFloatingXp(data.x, data.y - ENEMY_R - 20, xp);
         data.hpBarGfx.setVisible(false);
@@ -1653,12 +1655,17 @@ export class GameScene extends Phaser.Scene {
     // Without this, an aim held across an alt-tab comes back still armed —
     // drawing its indicator with no key down, and swallowing the next
     // right-click as a cancel instead of the swing the player meant.
+    // BLUR is the window losing focus; HIDDEN is the document becoming
+    // hidden, which a same-window tab switch may raise without a blur. Both
+    // are cases where a held key's release goes nowhere, and cancelling costs
+    // the player nothing — it clears a flag and an indicator, never a cast.
     const cancelOnBlur = () => {
       this._cancelCasts();
     };
-    this.game.events.on(Phaser.Core.Events.BLUR, cancelOnBlur);
+    const lostFocus = [Phaser.Core.Events.BLUR, Phaser.Core.Events.HIDDEN];
+    for (const event of lostFocus) this.game.events.on(event, cancelOnBlur);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      this.game.events.off(Phaser.Core.Events.BLUR, cancelOnBlur);
+      for (const event of lostFocus) this.game.events.off(event, cancelOnBlur);
     });
   }
 
@@ -2121,19 +2128,26 @@ export class GameScene extends Phaser.Scene {
   }
 
   /** One reducer call per cast — see damageEnemy: the server bills it once. */
-  private _sendCast(handSlot: number, hit: EnemyGfx[]) {
-    callReducer('damageEnemy', () =>
-      this.conn.reducers.damageEnemy({
-        handSlot,
-        enemyIds: hit.map((data) => data.enemyId),
-      }),
+  private _sendCast(handSlot: number, hit: EnemyGfx[], onRefused?: () => void) {
+    callReducer(
+      'damageEnemy',
+      () =>
+        this.conn.reducers.damageEnemy({
+          handSlot,
+          enemyIds: hit.map((data) => data.enemyId),
+        }),
+      onRefused,
     );
   }
 
   private _executeCast(d: CastDescriptor, nx: number, ny: number) {
     // Booked before anything is drawn, so a second cast in the same round trip
-    // is gated on MP this one has already committed.
+    // is gated on MP this one has already committed. A refused cast is rolled
+    // back whole and writes no row, so the booking has to be undone by hand or
+    // the gate would withhold MP the player still has — indefinitely, once HP
+    // and MP are both full and nothing else writes the character row.
     this.mpSpentPending += d.mpCost;
+    this._updateHud();
     this._playDollAction(d.school, nx, ny);
     const ox = this.player.x;
     const oy = this.player.y;
@@ -2157,7 +2171,14 @@ export class GameScene extends Phaser.Scene {
     }
     // One call per cast, empty list included: the server charges the card's MP
     // for casting, not for connecting, and the client never names a card.
-    this._sendCast(d.slotIndex, hit);
+    this._sendCast(d.slotIndex, hit, () => {
+      // Never below zero: a `move` or regen row committed before this cast can
+      // arrive after it and clear the note already, and a negative note would
+      // make the gate more permissive than the server — the phantom cast this
+      // whole mechanism exists to stop.
+      this.mpSpentPending = Math.max(0, this.mpSpentPending - d.mpCost);
+      this._updateHud();
+    });
     this._landHits(hit, ox, oy, d.range, (data) => {
       showHitFlash(this, data.x, data.y, ENEMY_R + 6, d.color);
       this.cameras.main.shake(120, 0.003);
@@ -2174,6 +2195,10 @@ export class GameScene extends Phaser.Scene {
   ) {
     for (const data of hit) {
       const distance = Math.hypot(data.x - ox, data.y - oy);
+      // `this.time.now` here and in both `hits.show` calls must stay the same
+      // clock: the due time a held answer waits for is only guaranteed to be at
+      // or after its own impact because the two are stamped from one monotonic
+      // sequence. A different clock on either side breaks that silently.
       data.hits.expect(this.time.now + impactDelayMs(distance, range), () =>
         land(data),
       );
@@ -2612,7 +2637,10 @@ export class GameScene extends Phaser.Scene {
 
       if (c) {
         const hp = Math.max(0, c.currentHp);
-        const mp = Math.max(0, c.currentMp);
+        // Less what the casts in flight have committed, so the bar and the
+        // cast gate never name different numbers: a bar reading full while
+        // every slot flashes red reads as a broken game.
+        const mp = Math.max(0, c.currentMp - this.mpSpentPending);
         const { maxHp: mhp, maxMp: mmp } = this._localMaxResources();
 
         if (hp > 0)
