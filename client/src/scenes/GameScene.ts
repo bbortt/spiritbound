@@ -77,6 +77,13 @@ const OTHER_R = 18;
 const ENEMY_R = 24;
 
 const MOVE_SPEED = 180; // px/second
+
+/**
+ * A gap between two frames longer than this is not a frame: the tab was
+ * hidden, or the machine stalled, and everything that happened in between
+ * never got drawn. See `_updateOtherPlayers`.
+ */
+const FRAME_STALL_MS = 250;
 const STOP_RADIUS = 60;
 
 // Enemy position smoothing: server ticks every 500ms, so this interpolation
@@ -153,6 +160,11 @@ interface DollFigure {
 
 interface OtherPlayer extends DollFigure {
   characterId: bigint;
+  /**
+   * Whose life this figure draws. A respawn is a brand-new `characterId`, so
+   * the previous life's corpse is only reachable through this.
+   */
+  accountIdentity: Character['accountIdentity'];
   x: number;
   y: number;
   /** Where the server's move row says the character is going. */
@@ -938,6 +950,7 @@ export class GameScene extends Phaser.Scene {
       this.inventoryPanel?.setMarks(row.marks);
       this._rebuildCasts();
     } else if (row.zoneId === (this.localCharacter?.zoneId ?? 1)) {
+      this._dropDeadFigure(row.accountIdentity);
       this._addOtherPlayer(row);
     }
   }
@@ -1049,6 +1062,7 @@ export class GameScene extends Phaser.Scene {
     fallback.setPosition(row.posX, row.posY);
     this.otherPlayers.set(row.characterId, {
       characterId: row.characterId,
+      accountIdentity: row.accountIdentity,
       container,
       fallback,
       outfit: new DollOutfit(),
@@ -1069,20 +1083,63 @@ export class GameScene extends Phaser.Scene {
    * Everyone else walks to the destination their move row stores, at the local
    * player's own speed, and is posed by the same code that poses the local one.
    */
-  private _updateOtherPlayers(delta: number) {
+  /** Wall-clock ms of the previous frame, for the stall check below. */
+  private _lastFrameAt = 0;
+
+  /**
+   * Drop the figure a previous life of the same account left behind.
+   *
+   * Death only sets `alive: false`; `startLife` inserts a new row with a new
+   * `characterId`, so nothing ever deletes the old one and `_onCharDelete`
+   * never fires for a corpse. Without this the body stays on screen for the
+   * rest of the session — one stack of sprites per death, re-posed every
+   * frame — while a client that joins later sees none of them, because
+   * `_onCharInsert` skips dead rows.
+   */
+  private _dropDeadFigure(accountIdentity: Character['accountIdentity']) {
     for (const other of this.otherPlayers.values()) {
-      const step = stepToward(
-        { x: other.x, y: other.y },
-        { x: other.targetX, y: other.targetY },
-        MOVE_SPEED,
-        delta,
-      );
+      if (other.diedAt === null || other.accountIdentity !== accountIdentity)
+        continue;
+      other.container.destroy();
+      other.fallback.destroy();
+      this.otherPlayers.delete(other.characterId);
+    }
+  }
+
+  private _updateOtherPlayers(delta: number) {
+    // Frames stop while the tab is hidden and the wall clock does not, so the
+    // first frame back sees a gap no real frame interval ever produces. Put the
+    // figure where the server says it is at that moment: walked back at
+    // walking speed it would take a minute of hidden frames to cross the map,
+    // and it stays behind for as long as the character keeps moving.
+    const now = performance.now();
+    const resync = now - this._lastFrameAt > FRAME_STALL_MS;
+    this._lastFrameAt = now;
+
+    for (const other of this.otherPlayers.values()) {
+      // A corpse holds where it fell. The row still carries the destination the
+      // character was walking to when it died, so stepping toward it would
+      // glide the body the rest of the way in the lying pose.
+      const dead = other.diedAt !== null;
+      if (resync && !dead) {
+        other.x = other.targetX;
+        other.y = other.targetY;
+        other.container.setPosition(other.x, other.y);
+      }
+      const step = dead
+        ? { x: other.x, y: other.y, moving: null }
+        : stepToward(
+            { x: other.x, y: other.y },
+            { x: other.targetX, y: other.targetY },
+            MOVE_SPEED,
+            delta,
+          );
       other.x = step.x;
       other.y = step.y;
       other.container.setPosition(other.x, other.y);
       this._paintDoll(other, {
         characterId: other.characterId,
-        alive: other.diedAt === null,
+        alive: !dead,
         moving: step.moving,
         action: null,
       });
