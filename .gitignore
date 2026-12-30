@@ -31,3 +31,6 @@ dist.partial
 # Paper-doll build output and downloaded source art
 tools/paperdoll/cache/
 tools/paperdoll/out/
+
+# Private deploy script, holds a LAN host
+scripts/deploy.local.sh
