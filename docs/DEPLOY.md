@@ -92,6 +92,34 @@ Only rsync after a build that succeeded.
 The script stages into `dist.partial` and moves it into place at the end, so a
 failed build leaves the previous `dist/` alone rather than a half-written one.
 
+### Without rsync (Windows)
+
+Windows has no `rsync`, but it ships OpenSSH, whose `scp` transfers over SFTP.
+These commands replace the two `rsync` calls above, one for one.
+They use Bash syntax, so run them in Git Bash.
+
+The binaries, on the first deploy and then on SDK bumps:
+
+```sh
+host=pi@raspberrypi.local
+ssh "$host" 'mkdir -p /srv/spiritbound/bin.partial' &&
+  scp dist/bin/spacetimedb-standalone dist/bin/spacetimedb-cli "$host":/srv/spiritbound/bin.partial/ &&
+  ssh "$host" 'cd /srv/spiritbound && chmod 755 bin.partial/* && mv -f bin.partial/* bin/ && rmdir bin.partial'
+```
+
+The client and the module, on every deploy:
+
+```sh
+host=pi@raspberrypi.local
+ssh "$host" 'rm -rf /srv/spiritbound/app.partial && mkdir /srv/spiritbound/app.partial' &&
+  scp -r dist/client dist/module dist/README.md "$host":/srv/spiritbound/app.partial/ &&
+  ssh "$host" 'cd /srv/spiritbound && chmod -R u=rwX,go=rX app.partial && rm -rf app && mv app.partial app'
+```
+
+Do not copy straight into `bin/` or `app/`.
+`scp` cannot overwrite a binary that is running (`Text file busy`), and it never deletes, so old client bundles would pile up.
+The `chmod` is there because Windows has no Unix permissions to send along.
+
 ## Generate the identity keys, once
 
 `spacetimedb-standalone` refuses to start without an ES256 keypair — it exits
@@ -270,6 +298,8 @@ rsync -a --delete --exclude bin/ dist/ pi@raspberrypi.local:/srv/spiritbound/app
 /srv/spiritbound/bin/spacetimedb-cli publish \
   --server http://127.0.0.1:3000 -j /srv/spiritbound/app/module/bundle.js spiritbound
 ```
+
+On Windows, replace the `rsync` line with the client and module upload from _Without rsync (Windows)_ above.
 
 The server itself does not need restarting for a module update.
 Players do need to reload the page, because their bundle is the old one.

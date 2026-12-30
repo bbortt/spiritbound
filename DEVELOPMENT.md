@@ -30,7 +30,7 @@ It removes the previous local one, including every character in it.
 
 ## Previewing the Docs Site
 
-The documentation site lives in `pages/` and is built with [Jekyll](https://jekyllrb.com) using the [just-the-docs](https://just-the-docs.com) theme.
+The documentation site lives in `site/` and is built with [Jekyll](https://jekyllrb.com) using the [just-the-docs](https://just-the-docs.com) theme.
 
 **Prerequisites:** Ruby (with Devkit) and Bundler - on Windows use [RubyInstaller](https://rubyinstaller.org) (`Ruby+Devkit` variant), then run `gem install bundler`.
 
