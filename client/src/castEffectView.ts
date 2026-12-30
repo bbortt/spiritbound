@@ -12,25 +12,11 @@ import {
   type Mark,
 } from './castEffects';
 
-/** Traces the exact area a cast hits. */
-export function strokeArea(
-  g: Phaser.GameObjects.Graphics,
-  x: number,
-  y: number,
-  aim: number,
-  range: number,
-  halfAngle: number,
-) {
-  if (halfAngle >= Math.PI) {
-    g.strokeCircle(x, y, range);
-    return;
-  }
-  g.beginPath();
-  g.moveTo(x, y);
-  g.arc(x, y, range, aim - halfAngle, aim + halfAngle, false);
-  g.closePath();
-  g.strokePath();
-}
+// `strokeArea` moved to castGeometry.ts, beside the hit test it has to agree
+// with, so a unit test can reach it without loading Phaser. Re-exported here
+// because GameScene and the preview page import it from this module.
+import { strokeArea } from './castGeometry';
+export { strokeArea };
 
 function drawMark(g: Phaser.GameObjects.Graphics, mark: Mark) {
   const { color, alpha } = mark;

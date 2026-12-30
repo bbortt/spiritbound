@@ -37,6 +37,54 @@ export const SHAPE_GEOMETRY: Record<
 };
 
 /**
+ * The drawing commands `strokeArea` issues. Phaser's `Graphics` satisfies this
+ * structurally, and naming it here rather than importing Phaser is what keeps
+ * this module loadable — and so the outline testable — outside a browser.
+ */
+export interface AreaStroke {
+  beginPath(): unknown;
+  moveTo(x: number, y: number): unknown;
+  arc(
+    x: number,
+    y: number,
+    radius: number,
+    startAngle: number,
+    endAngle: number,
+    anticlockwise?: boolean,
+  ): unknown;
+  closePath(): unknown;
+  strokePath(): unknown;
+  strokeCircle(x: number, y: number, radius: number): unknown;
+}
+
+/**
+ * Traces the exact area a cast hits: the boundary the player aims against,
+ * drawn from the same `range` and `halfAngle` `shapeHitsCircle` tests.
+ *
+ * It lives beside the hit test rather than with the other drawing code because
+ * those two numbers agreeing is the whole of the spec it anchors, and because a
+ * module that imports Phaser cannot be loaded by a unit test at all.
+ */
+export function strokeArea(
+  g: AreaStroke,
+  x: number,
+  y: number,
+  aim: number,
+  range: number,
+  halfAngle: number,
+) {
+  if (halfAngle >= Math.PI) {
+    g.strokeCircle(x, y, range);
+    return;
+  }
+  g.beginPath();
+  g.moveTo(x, y);
+  g.arc(x, y, range, aim - halfAngle, aim + halfAngle, false);
+  g.closePath();
+  g.strokePath();
+}
+
+/**
  * Does a cast of `shape` from (ox, oy) along the unit vector (nx, ny) connect
  * with a target circle?
  *
