@@ -21,6 +21,7 @@ function validActiveCard(overrides: Partial<CardDef> = {}): CardDef {
     type: 'active',
     school: 'physical',
     shape: 'cone',
+    theme: 'blade',
     basePower: 10,
     cooldownSeconds: 1,
     mpCost: 5,
@@ -295,6 +296,42 @@ verifies(
         expect(errors.join('\n')).toMatch(
           /basePower must be greater than 0 unless effectKind is taunt/,
         );
+      });
+    });
+  },
+);
+
+verifies(
+  SwTraceables.SW_086_AN_ACTIVE_CARD_DECLARES_ONE_OF_FIVE_EFFECT_THEMES_AND_A_PASSIVE_DECLARES_NONE,
+  () => {
+    describe('card effect theme', () => {
+      it.each(['fire', 'earth', 'blade', 'spirit', 'sound'] as const)(
+        'accepts an active card themed %s',
+        (theme) => {
+          const { valid, errors } = validateCards([validActiveCard({ theme })]);
+          expect(valid, errors.join('\n')).toBe(true);
+        },
+      );
+
+      it('rejects an active card without a theme, naming card and field', () => {
+        const { errors } = validateCards([
+          validActiveCard({ theme: undefined }),
+        ]);
+        expect(errors).toEqual([
+          'test-card: theme: theme is required for active cards',
+        ]);
+      });
+
+      it('rejects an unknown theme', () => {
+        const forged = { ...validActiveCard(), theme: 'ice' } as unknown;
+        expect(validateCards([forged]).errors.join('\n')).toMatch(/theme/);
+      });
+
+      it('rejects a passive card that declares a theme', () => {
+        const { errors } = validateCards([validWardCard({ theme: 'spirit' })]);
+        expect(errors).toEqual([
+          'test-ward: theme: theme must not be set for passive cards',
+        ]);
       });
     });
   },

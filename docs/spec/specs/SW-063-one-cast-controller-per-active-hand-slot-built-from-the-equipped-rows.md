@@ -20,6 +20,8 @@ wired to nothing.
 The descriptor also carries that definition's damage school, which
 [SW-078](SW-078-an-action-animation-outranks-walking-and-faces-the-aim.md)
 turns into the animation the doll plays.
+It also carries the card's slug, which finds the card's effect, and the colour of the card's theme per
+[SW-087](SW-087-a-cast-looks-like-its-cards-theme-not-its-shape.md).
 
 The set is rebuilt whenever an `equipped_card` row for the local
 character is inserted, updated or deleted, **and** whenever a
@@ -61,7 +63,7 @@ source of truth about which card is in which slot.
 A unit test over the pure slot-to-controller-descriptor mapping asserts
 that a set of equipped-card rows yields one descriptor per occupied
 slot, keyed by slot index, carrying the cooldown, MP cost, range,
-half-angle and damage school of the right definition, and that an empty
+half-angle, damage school, slug and theme colour of the right definition, and that an empty
 slot yields none.
 A further case asserts that a row set whose `card_definition` has not
 yet arrived yields no descriptor for that slot rather than one holding
@@ -85,6 +87,8 @@ exclusion.
 
 ## Changes
 
+- **2026-12-30** — The descriptor gained `slug`, and its colour now comes from the card's theme instead of its shape.
+  Both are what a cast needs to look like its card.
 - **2026-12-27** — The descriptor gained the definition's damage school
   as `school`, which SW-078 reads to pick the doll's animation.
 - **2026-12-24** — Set active: implementation of STR-018 began.

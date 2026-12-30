@@ -27,6 +27,21 @@ import { xpProgress } from '../levelCurve';
 import { enemyLevelColor } from '../enemyLevelBand';
 import { shapeHitsCircle } from '../castGeometry';
 import { basicAttackGeometry, findMainHandDef } from '../weaponGeometry';
+import { Aim, cancelAims } from '../aim';
+import {
+  ATTACK_DEPTH,
+  ENEMY_WARNING_DEPTH,
+  REACH_MS,
+  TERRAIN_DEPTH,
+  impactDelayMs,
+} from '../castEffects';
+import {
+  playCastEffect,
+  showHitFlash,
+  showOutline,
+  strokeArea,
+} from '../castEffectView';
+import { HeldHits } from '../heldHits';
 import { buildCastDescriptors, type CastDescriptor } from '../castSlots';
 import { INVENTORY_CONFIG, hasRoomForOne } from '../bagRows';
 import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
@@ -193,6 +208,7 @@ type EnemyGfx = {
   castStartedAtMs: number | null;
   castDurationMs: number;
   castRadius: number;
+  hits: HeldHits;
 };
 
 // ── CastController ─────────────────────────────────────────────────────────────
@@ -213,24 +229,24 @@ type CastCfg = {
 };
 
 class CastController {
-  private holding = false;
+  private readonly aim = new Aim();
   private cooldownEnd = 0;
   private flashEnd = 0;
   private readonly scene: Phaser.Scene;
   private readonly cfg: CastCfg;
   private readonly indicatorGfx: Phaser.GameObjects.Graphics;
   private readonly overlayGfx: Phaser.GameObjects.Graphics;
-  private readonly onKeyDown = () => {
-    if (this.holding || !this.cfg.isAlive()) return;
-    this.holding = true;
+  private readonly onKeyDown = (event: KeyboardEvent) => {
+    if (this.cfg.isAlive()) this.aim.press(event.repeat);
   };
   private readonly onKeyUp = () => {
-    if (!this.holding) return;
-    this.holding = false;
+    if (!this.aim.release()) return;
     this.indicatorGfx.clear();
     this._tryFire();
   };
-  private readonly onEsc = () => this.cancelIfHolding();
+  private readonly onEsc = () => {
+    this.cancel();
+  };
 
   constructor(scene: Phaser.Scene, cfg: CastCfg) {
     this.scene = scene;
@@ -240,10 +256,10 @@ class CastController {
     this._bindKeys();
   }
 
-  cancelIfHolding() {
-    if (!this.holding) return;
-    this.holding = false;
+  /** True if there was an aim to cancel. */
+  cancel(): boolean {
     this.indicatorGfx.clear();
+    return this.aim.cancel();
   }
 
   /** Unbind the keys and drop the graphics; the set is rebuilt when the hand changes. */
@@ -260,7 +276,7 @@ class CastController {
     const now = this.scene.time.now;
     const { slotX: sx, slotY: sy, cooldown } = this.cfg;
 
-    if (this.holding) {
+    if (this.aim.active) {
       const { x, y } = this.cfg.getPlayerPos();
       const ptr = this.scene.input.activePointer;
       const dx = ptr.worldX - x;
@@ -268,21 +284,17 @@ class CastController {
       const dist = Math.sqrt(dx * dx + dy * dy);
       const nx = dist > 0 ? dx / dist : 1;
       const ny = dist > 0 ? dy / dist : 0;
-      const base = Math.atan2(ny, nx);
-      const a1 = base - this.cfg.halfAngle;
-      const a2 = base + this.cfg.halfAngle;
 
       this.indicatorGfx.clear();
       this.indicatorGfx.lineStyle(1.5, this.cfg.indicatorColor, 0.85);
-      this.indicatorGfx.beginPath();
-      this.indicatorGfx.moveTo(x, y);
-      this.indicatorGfx.lineTo(
-        x + Math.cos(a1) * this.cfg.range,
-        y + Math.sin(a1) * this.cfg.range,
+      strokeArea(
+        this.indicatorGfx,
+        x,
+        y,
+        Math.atan2(ny, nx),
+        this.cfg.range,
+        this.cfg.halfAngle,
       );
-      this.indicatorGfx.arc(x, y, this.cfg.range, a1, a2, false);
-      this.indicatorGfx.closePath();
-      this.indicatorGfx.strokePath();
     }
 
     this.overlayGfx.clear();
@@ -441,7 +453,7 @@ export class GameScene extends Phaser.Scene {
     // need what is underneath to show through (the cliff's scree fringe, the
     // trail's ragged edges, boulders).
     this._createTileLayer(ZONE.ground, -3);
-    this._createTileLayer(ZONE.overlay, -2);
+    this._createTileLayer(ZONE.overlay, TERRAIN_DEPTH);
     this.cameras.main.setBounds(0, 0, WORLD_W, WORLD_H);
 
     // ── Local player ──────────────────────────────────────────────────────────
@@ -1260,7 +1272,10 @@ export class GameScene extends Phaser.Scene {
       })
       .setOrigin(0.5)
       .setDepth(2);
-    const castCircleGfx = this.add.graphics().setDepth(0.5).setVisible(false);
+    const castCircleGfx = this.add
+      .graphics()
+      .setDepth(ENEMY_WARNING_DEPTH)
+      .setVisible(false);
     const castBarGfx = this.add.graphics().setDepth(3).setVisible(false);
     const aggroIndicatorGfx = this.add.graphics().setDepth(2).setVisible(false);
 
@@ -1286,6 +1301,7 @@ export class GameScene extends Phaser.Scene {
         : null,
       castDurationMs: row.castDurationSeconds * 1000,
       castRadius: row.attackRangePx,
+      hits: new HeldHits(),
     };
     this._drawEnemyHpBar(data);
     this._updateEnemyLevelLabel(data);
@@ -1301,13 +1317,22 @@ export class GameScene extends Phaser.Scene {
     // for the one case — teleporting home — where we do want an instant snap).
     data.serverX = row.posX;
     data.serverY = row.posY;
-    data.hp = row.currentHp;
+    // Never held: aiming and warnings must not act on a dead enemy.
     data.alive = row.alive;
 
     const dmg = old.currentHp - row.currentHp;
-    if (dmg > 0) {
-      this._drawEnemyHpBar(data);
-      this._showFloatingDamage(data.x, data.y - ENEMY_R - 20, dmg, '#ff4444');
+    if (dmg !== 0) {
+      data.hits.show(() => {
+        data.hp = row.currentHp;
+        this._drawEnemyHpBar(data);
+        if (dmg > 0)
+          this._showFloatingDamage(
+            data.x,
+            data.y - ENEMY_R - 20,
+            dmg,
+            '#ff4444',
+          );
+      });
     }
 
     // ── Aggro/cast state transitions ────────────────────────────────────────────
@@ -1365,37 +1390,39 @@ export class GameScene extends Phaser.Scene {
       // The row no longer carries the reward — it depends on who killed it, so
       // the client recomputes it from the same curve and the same zone ceiling
       // the server granted through.
-      this._showFloatingXp(
-        data.x,
-        data.y - ENEMY_R - 20,
-        classifyKillXp(
-          data.level,
-          this.localCharacter?.level ?? 1,
-          this._localZone(),
-        ),
+      // Classified now, not when shown: the kill may level the character.
+      const xp = classifyKillXp(
+        data.level,
+        this.localCharacter?.level ?? 1,
+        this._localZone(),
       );
 
-      // Death: cancel telegraph, flash white and fade
       data.castCircleGfx.clear().setVisible(false);
       data.castBarGfx.clear().setVisible(false);
       data.aggroIndicatorGfx.clear().setVisible(false);
       data.aggroState = 'Idle';
-      data.hpBarGfx.setVisible(false);
-      data.levelLabel.setVisible(false);
-      data.bodyGfx.clear();
-      data.bodyGfx.fillStyle(0xffffff, 1);
-      data.bodyGfx.fillCircle(0, 0, ENEMY_R);
-      this.tweens.add({
-        targets: data.bodyGfx,
-        alpha: 0,
-        duration: 400,
-        ease: 'Quad.easeIn',
-        onComplete: () => data.bodyGfx.setVisible(false),
+
+      data.hits.show(() => {
+        this._showFloatingXp(data.x, data.y - ENEMY_R - 20, xp);
+        data.hpBarGfx.setVisible(false);
+        data.levelLabel.setVisible(false);
+        data.bodyGfx.clear();
+        data.bodyGfx.fillStyle(0xffffff, 1);
+        data.bodyGfx.fillCircle(0, 0, ENEMY_R);
+        this.tweens.add({
+          targets: data.bodyGfx,
+          alpha: 0,
+          duration: 400,
+          ease: 'Quad.easeIn',
+          onComplete: () => data.bodyGfx.setVisible(false),
+        });
       });
     }
 
     if (row.alive && !old.alive) {
       // Respawn: teleport home instantly (no slide-in) and restore visuals
+      data.hits.drop();
+      data.hp = row.currentHp;
       data.x = data.serverX = row.posX;
       data.y = data.serverY = row.posY;
       data.aggroState = 'Idle';
@@ -1433,6 +1460,7 @@ export class GameScene extends Phaser.Scene {
    *  position, repositions its GameObjects, and shows/hides the chase indicator. */
   private _updateEnemyMovement(delta: number) {
     for (const data of this.dbEnemies.values()) {
+      data.hits.update(this.time.now);
       if (!data.alive) continue;
 
       const dx = data.serverX - data.x;
@@ -1488,8 +1516,9 @@ export class GameScene extends Phaser.Scene {
 
   // ── Cast controllers ──────────────────────────────────────────────────────────
 
-  private _cancelCasts() {
-    for (const { ctrl } of this.casts.values()) ctrl.cancelIfHolding();
+  /** True if a held spell was called off. */
+  private _cancelCasts(): boolean {
+    return cancelAims([...this.casts.values()].map(({ ctrl }) => ctrl));
   }
 
   /**
@@ -1584,6 +1613,7 @@ export class GameScene extends Phaser.Scene {
     this.input.on('pointerdown', (pointer: Phaser.Input.Pointer) => {
       if (!pointer.rightButtonDown()) return;
       if (!this.localCharacter?.alive) return;
+      if (this._cancelCasts()) return;
       this._fireBasicAttack(pointer.worldX, pointer.worldY);
     });
 
@@ -2003,13 +2033,23 @@ export class GameScene extends Phaser.Scene {
     this._playDollAction('Physical', nx, ny);
 
     this._muzzleFlash(ox, oy);
-    this._showConePreview(ox, oy, nx, ny, geo.range, geo.halfAngle, 0xffffff);
+    showOutline(
+      this,
+      {
+        x: ox,
+        y: oy,
+        aim: Math.atan2(ny, nx),
+        range: geo.range,
+        halfAngle: geo.halfAngle,
+      },
+      0xffffff,
+    );
 
     const proj = this.add.graphics();
     proj.fillStyle(0xffffaa, 1);
     proj.fillCircle(0, 0, 5);
     proj.setPosition(ox, oy);
-    proj.setDepth(3);
+    proj.setDepth(ATTACK_DEPTH);
 
     // The projectile is decoration. Geometry is confirmed now, against the cone
     // the player just aimed and the positions they aimed it at — waiting for the
@@ -2019,7 +2059,7 @@ export class GameScene extends Phaser.Scene {
       targets: proj,
       x: ox + nx * travelDist,
       y: oy + ny * travelDist,
-      duration: (travelDist / 600) * 1000,
+      duration: (travelDist / geo.range) * REACH_MS,
       ease: 'Linear',
       onComplete: () => proj.destroy(),
     });
@@ -2046,7 +2086,9 @@ export class GameScene extends Phaser.Scene {
     // Nothing connected means nothing to send: a swing costs no MP.
     if (hit.length > 0) {
       this._sendCast(-1, hit);
-      this.cameras.main.shake(100, 0.002);
+      this._landHits(hit, ox, oy, geo.range, () =>
+        this.cameras.main.shake(100, 0.002),
+      );
     }
   }
 
@@ -2066,24 +2108,16 @@ export class GameScene extends Phaser.Scene {
     const oy = this.player.y;
 
     this._muzzleFlash(ox, oy);
-    this._showConePreview(ox, oy, nx, ny, d.range, d.halfAngle, d.color);
-
-    const proj = this.add.graphics();
-    proj.fillStyle(d.color, 1);
-    proj.fillCircle(0, 0, 7);
-    proj.setPosition(ox, oy);
-    proj.setDepth(3);
-
-    // Resolved at cast time, for the same reason the basic attack is.
-    this.tweens.add({
-      targets: proj,
-      x: ox + nx * d.range,
-      y: oy + ny * d.range,
-      duration: (d.range / 400) * 1000,
-      ease: 'Linear',
-      onComplete: () => proj.destroy(),
+    playCastEffect(this, {
+      slug: d.slug,
+      x: ox,
+      y: oy,
+      aim: Math.atan2(ny, nx),
+      range: d.range,
+      halfAngle: d.halfAngle,
     });
 
+    // Resolved at cast time, for the same reason the basic attack is.
     const hit: EnemyGfx[] = [];
     for (const [, data] of this.dbEnemies) {
       if (!data.alive) continue;
@@ -2093,24 +2127,26 @@ export class GameScene extends Phaser.Scene {
     // One call per cast, empty list included: the server charges the card's MP
     // for casting, not for connecting, and the client never names a card.
     this._sendCast(d.slotIndex, hit);
-    for (const data of hit) this._hitFlash(data, d.color);
-    if (hit.length > 0) this.cameras.main.shake(120, 0.003);
+    this._landHits(hit, ox, oy, d.range, (data) => {
+      showHitFlash(this, data.x, data.y, ENEMY_R + 6, d.color);
+      this.cameras.main.shake(120, 0.003);
+    });
   }
 
-  private _hitFlash(data: EnemyGfx, color: number) {
-    const flash = this.add.graphics();
-    flash.fillStyle(color, 0.7);
-    flash.fillCircle(0, 0, ENEMY_R + 6);
-    flash.setPosition(data.x, data.y);
-    flash.setDepth(1.5);
-
-    this.tweens.add({
-      targets: flash,
-      alpha: 0,
-      duration: 350,
-      ease: 'Quad.easeOut',
-      onComplete: () => flash.destroy(),
-    });
+  /** Runs `land` for each struck enemy when the attack is seen to reach it. */
+  private _landHits(
+    hit: EnemyGfx[],
+    ox: number,
+    oy: number,
+    range: number,
+    land: (data: EnemyGfx) => void,
+  ) {
+    for (const data of hit) {
+      const distance = Math.hypot(data.x - ox, data.y - oy);
+      data.hits.expect(this.time.now + impactDelayMs(distance, range), () =>
+        land(data),
+      );
+    }
   }
 
   private _showFloatingDamage(
@@ -2273,7 +2309,7 @@ export class GameScene extends Phaser.Scene {
     flash.fillStyle(0xffffff, 1);
     flash.fillCircle(0, 0, PLAYER_R);
     flash.setPosition(x, y);
-    flash.setDepth(5);
+    flash.setDepth(ATTACK_DEPTH);
     flash.setAlpha(0.9);
 
     this.tweens.add({
@@ -2284,39 +2320,6 @@ export class GameScene extends Phaser.Scene {
       duration: 150,
       ease: 'Quad.easeOut',
       onComplete: () => flash.destroy(),
-    });
-  }
-
-  private _showConePreview(
-    ox: number,
-    oy: number,
-    nx: number,
-    ny: number,
-    range: number,
-    halfAngle: number,
-    color: number,
-  ) {
-    const g = this.add.graphics();
-    g.lineStyle(1.5, color, 0.75);
-    g.setDepth(4);
-
-    const base = Math.atan2(ny, nx);
-    const a1 = base - halfAngle;
-    const a2 = base + halfAngle;
-
-    g.beginPath();
-    g.moveTo(ox, oy);
-    g.lineTo(ox + Math.cos(a1) * range, oy + Math.sin(a1) * range);
-    g.arc(ox, oy, range, a1, a2, false);
-    g.closePath();
-    g.strokePath();
-
-    this.tweens.add({
-      targets: g,
-      alpha: 0,
-      duration: 200,
-      ease: 'Linear',
-      onComplete: () => g.destroy(),
     });
   }
 

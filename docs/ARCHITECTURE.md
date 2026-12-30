@@ -455,3 +455,26 @@ otherwise make the floating number silently disagree with the XP granted.
 It
 lives on the content side because the client's `tsconfig` cannot see the
 `node:fs` loader.
+
+## The client reads a card's effect theme from the content file — 2026
+
+**Context:** A card's theme decides only how its cast looks.
+The server has no use for it, and the effect preview page needs it without a database.
+
+**Decision:** The client imports `content/cards.json` and looks the theme up by slug (`client/src/castEffects.ts`).
+`card_definition` gets no column for it.
+Everything that affects the game still comes from the subscribed row.
+
+**Consequences:** No schema change and no new bindings.
+A browser tab older than the database draws a card it does not know as a plain white outline until it is reloaded.
+
+## A hit is resolved at once and shown on impact — 2026
+
+**Context:** Damage appeared the moment a card was cast, before its effect reached the enemy.
+
+**Decision:** The server still resolves the hit immediately.
+The client holds the damage number, the HP bar and the death until the effect arrives, at most 200 ms after the cast (`client/src/heldHits.ts`).
+Damage to the player and enemy warnings are never held.
+
+**Consequences:** Aim still decides at the moment of the cast.
+Loot, marks and the XP bar are not held, so they can change a moment before the enemy is seen to die.

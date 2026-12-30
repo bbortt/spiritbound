@@ -3,6 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { buildCastDescriptors, type CardDefRow } from './castSlots';
+import { THEMES } from './castEffects';
 import { SHAPE_GEOMETRY } from './castGeometry';
 import { CardType, ShapeType } from './generated/types';
 import {
@@ -29,6 +30,7 @@ const row = (
 });
 const DEFS: Record<number, CardDefRow> = {
   10: {
+    slug: 'ember-strike',
     name: 'Ember Strike',
     baseShape: { tag: 'Cone' },
     baseCooldown: 1.2,
@@ -36,6 +38,7 @@ const DEFS: Record<number, CardDefRow> = {
     scalingSchool: { tag: 'Physical' },
   },
   11: {
+    slug: 'frost-nova',
     name: 'Frost Nova',
     baseShape: { tag: 'Circle' },
     baseCooldown: 4,
@@ -74,6 +77,8 @@ verifies(
           cooldownMs: 1200,
           mpCost: 10,
           school: 'Physical',
+          slug: 'ember-strike',
+          color: THEMES.fire.color,
           range: SHAPE_GEOMETRY.cone.range,
           halfAngle: SHAPE_GEOMETRY.cone.halfAngle,
         });
@@ -81,6 +86,8 @@ verifies(
           cooldownMs: 4000,
           mpCost: 25,
           school: 'Magical',
+          slug: 'frost-nova',
+          color: 0xffffff, // no such card in the content file
           halfAngle: Math.PI,
         });
       });

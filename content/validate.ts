@@ -18,9 +18,13 @@ const PASSIVE_KIND = ['ward', 'triggered'] as const;
 const EFFECT_KIND = ['damage', 'taunt'] as const;
 const SCHOOL = ['physical', 'magical'] as const;
 const SHAPE = ['cone', 'line', 'arc', 'circle'] as const;
+const THEME = ['fire', 'earth', 'blade', 'spirit', 'sound'] as const;
 
 export const CardSchema = realizes(
-  SwTraceables.SW_074_THE_EFFECTKIND_DISCRIMINATOR_DECIDES_WHAT_A_CAST_DOES_AND_ABSENT_MEANS_DAMAGE,
+  [
+    SwTraceables.SW_074_THE_EFFECTKIND_DISCRIMINATOR_DECIDES_WHAT_A_CAST_DOES_AND_ABSENT_MEANS_DAMAGE,
+    SwTraceables.SW_086_AN_ACTIVE_CARD_DECLARES_ONE_OF_FIVE_EFFECT_THEMES_AND_A_PASSIVE_DECLARES_NONE,
+  ],
   z
     .object({
       slug: z
@@ -33,6 +37,7 @@ export const CardSchema = realizes(
       effectKind: z.enum(EFFECT_KIND).optional(),
       school: z.enum(SCHOOL),
       shape: z.enum(SHAPE),
+      theme: z.enum(THEME).optional(),
       // Non-negative rather than positive because a taunt card carries no damage
       // figure at all; the two superRefine rules below keep every other card
       // exactly as strictly positive as this field used to be on its own.
@@ -62,6 +67,16 @@ export const CardSchema = realizes(
           code: 'custom',
           path: ['effectKind'],
           message: 'effectKind must not be set for passive cards',
+        });
+      }
+      if ((card.type === 'active') !== (card.theme !== undefined)) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['theme'],
+          message:
+            card.type === 'active'
+              ? 'theme is required for active cards'
+              : 'theme must not be set for passive cards',
         });
       }
       if (card.effectKind !== 'taunt' && card.basePower <= 0) {

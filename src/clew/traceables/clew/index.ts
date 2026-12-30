@@ -10,13 +10,20 @@
 
 import { ArchTraceables } from './ArchTraceables.js';
 import { ConTraceables } from './ConTraceables.js';
+import { NfTraceables } from './NfTraceables.js';
 import { SwTraceables } from './SwTraceables.js';
 import { SysTraceables } from './SysTraceables.js';
 
-export { ArchTraceables, ConTraceables, SwTraceables, SysTraceables };
+export {
+  ArchTraceables,
+  ConTraceables,
+  NfTraceables,
+  SwTraceables,
+  SysTraceables,
+};
 
 export type TraceableId =
-  ArchTraceables | ConTraceables | SwTraceables | SysTraceables;
+  ArchTraceables | ConTraceables | NfTraceables | SwTraceables | SysTraceables;
 
 /** A single id, or a non-empty list of ids — an anchor must name at least one spec. */
 export type TraceableIds =
