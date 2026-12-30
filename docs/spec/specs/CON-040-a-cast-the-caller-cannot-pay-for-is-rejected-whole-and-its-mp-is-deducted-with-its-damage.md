@@ -28,7 +28,8 @@ then:
 An **empty** enemy list is a cast that connected with nothing.
 It still costs `mpCost` and applies no damage, writes no combat stamp and drops nothing.
 The cost is paid for casting, not for connecting: the client gates the cast on `currentMp` at the moment the key is pressed, before it knows whether anything is in the shape, so charging only on a hit would make the gate and the sink disagree about when MP is spent.
-That gate counts the casts it has already sent and the subscribed row has not answered yet.
+That gate counts the casts it has already sent and the subscribed row has not answered yet, and gives the count back when a cast is refused, since a rejected call writes no row to settle it against.
+The count is cleared by any row for that character, so the guarantee holds while the round trip is shorter than the card's cooldown; on a slower link than that an unrelated row can settle a cast's count early, and the client is back to gating on a stale number.
 The row is one round trip old, so without that a second cast inside the same window passes a gate reading MP this reducer has already spent, and the client plays a cast the reducer then throws away — effect, enemy flash, camera shake and cooldown, for nothing.
 A whiff that was free would also make every area card a free probe.
 The client therefore sends the call for every card cast, empty list included; a bare swing with an empty list is a no-op.
