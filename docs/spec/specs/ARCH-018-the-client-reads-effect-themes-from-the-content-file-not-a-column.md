@@ -10,7 +10,7 @@ The client imports `content/cards.json` at build time and finds a card's theme b
 `card_definition` gets no theme column, the seeder ignores the field, and no reducer reads it.
 The client imports the plain JSON and not the validator, so the browser bundle does not gain Zod.
 Everything that affects the game, such as damage, cooldown and MP cost, still comes from the subscribed `card_definition` row.
-The theme is the only field the client may read this way.
+Outside the preview page, the slug and the theme are the only fields the client may read this way.
 
 **Rationale**
 A theme changes only what is drawn, so the server has no use for it.
@@ -34,5 +34,14 @@ Reviewed by confirming that `card_definition` has no theme column, that client c
 
 ## Changes
 
+- **2026-12-30** — Rewrote "the theme is the only field the client may read
+  this way" as "outside the preview page, the slug and the theme are the only
+  fields".
+  The old sentence was wrong twice over against its own Verification
+  Description, which already said "client code outside the preview page reads
+  only the slug and the theme": `client/src/preview.ts` reads `type`, `name`,
+  `shape` and `slug` to build its card list, and `castEffects.ts`'s `THEME_OF`
+  map reads `slug` alongside `theme` on every build.
+  No behaviour claim changed.
 - **2026-12-30** — Set active: implementation of STR-024 began.
   The spec is authored, reviewed and approved, so it now generates a traceable for the code written in this increment to anchor against.

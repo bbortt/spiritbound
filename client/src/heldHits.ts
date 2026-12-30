@@ -27,6 +27,12 @@ export const HeldHits = realizes(
 
     /** Call every frame. */
     update(now: number) {
+      // Called for every enemy on screen, every frame, and almost always with
+      // nothing pending: `show` only queues while an impact is on its way, and
+      // `update` and `drop` clear both lists together, so empty impacts means
+      // empty results. Leaving early keeps the idle path from allocating the
+      // `landed` array per enemy per frame.
+      if (this.impacts.length === 0 && this.results.length === 0) return;
       const landed = this.impacts.filter((impact) => impact.at <= now);
       if (landed.length === 0) return;
       this.impacts = this.impacts.filter((impact) => impact.at > now);

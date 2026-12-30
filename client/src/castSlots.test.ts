@@ -3,7 +3,7 @@
 
 import { describe, it, expect } from 'vitest';
 import { buildCastDescriptors, type CardDefRow } from './castSlots';
-import { THEMES } from './castEffects';
+import { THEMES, themeOf } from './castEffects';
 import { SHAPE_GEOMETRY } from './castGeometry';
 import { CardType, ShapeType } from './generated/types';
 import {
@@ -135,6 +135,29 @@ verifies(
           });
         },
       );
+    });
+  },
+);
+
+verifies(
+  SwTraceables.SW_087_A_CAST_LOOKS_LIKE_ITS_CARDS_THEME_NOT_ITS_SHAPE,
+  () => {
+    // The Verification Description claims a unit test asserts that a card's
+    // descriptor carries the colour of its theme. The hand-slot block above
+    // does assert it, but as part of a whole-descriptor match owned by another
+    // spec, so this puts the claim with the spec that makes it. The colour is
+    // derived from the content file rather than written as fire's hex, so a
+    // retheme of Ember Strike moves the expectation instead of failing it.
+    it("gives a descriptor the colour of its card's theme", () => {
+      const theme = themeOf('ember-strike');
+      expect(
+        theme,
+        'ember-strike has a theme in content/cards.json',
+      ).toBeDefined();
+
+      const [descriptor] = build([row(0, 100n)]);
+      expect(descriptor.slug).toBe('ember-strike');
+      expect(descriptor.color).toBe(THEMES[theme!].color);
     });
   },
 );

@@ -231,7 +231,7 @@ reference site (`site/`) generated from `content/cards.json`.
 11. **Card effects** — done, first pass.
     Every active card declares a `theme` (`fire`, `earth`, `blade`, `spirit`, `sound`) that decides how its cast looks (`STR-024`, `client/src/castEffects.ts`).
     A hit is shown when the effect reaches the enemy, and a held card can be called off with a click (`STR-025`).
-    `/preview.html` on the dev server plays every card's effect.
+    `/preview.html` on the dev server plays every active card's effect.
     Still needed: individual effects per card (`CARD_EFFECTS` is empty), and other players' casts are invisible (#170).
 12. Expand content: more cards/enemies/zones/items now that gear is fully wired.
 

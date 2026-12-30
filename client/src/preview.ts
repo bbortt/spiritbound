@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
-/** Development only: plays each card's effect. Served at /preview.html. */
+/** Development only: plays each active card's effect. Served at /preview.html. */
 
 import Phaser from 'phaser';
 import cards from '../../content/cards.json';
