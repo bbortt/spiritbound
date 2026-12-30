@@ -80,8 +80,8 @@ const MOVE_SPEED = 180; // px/second
 
 /**
  * A gap between two frames longer than this is not a frame: the tab was
- * hidden, or the machine stalled, and everything that happened in between
- * never got drawn. See `_updateOtherPlayers`.
+ * hidden, or the machine stalled, and the walk those frames owed was never
+ * drawn. See `_updateOtherPlayers`.
  */
 const FRAME_STALL_MS = 250;
 const STOP_RADIUS = 60;
@@ -1098,7 +1098,12 @@ export class GameScene extends Phaser.Scene {
    */
   private _dropDeadFigure(accountIdentity: Character['accountIdentity']) {
     for (const other of this.otherPlayers.values()) {
-      if (other.diedAt === null || other.accountIdentity !== accountIdentity)
+      // Compared by value: a row carries its own deserialized `Identity`, so
+      // `!==` is true for every figure and nothing would ever be dropped.
+      if (
+        other.diedAt === null ||
+        !other.accountIdentity.isEqual(accountIdentity)
+      )
         continue;
       other.container.destroy();
       other.fallback.destroy();
@@ -1113,34 +1118,39 @@ export class GameScene extends Phaser.Scene {
     // walking speed it would take a minute of hidden frames to cross the map,
     // and it stays behind for as long as the character keeps moving.
     const now = performance.now();
-    const resync = now - this._lastFrameAt > FRAME_STALL_MS;
+    const elapsed = now - this._lastFrameAt;
     this._lastFrameAt = now;
+    // A gap longer than any frame interval means frames were not running — the
+    // tab was hidden — and the walk those frames owed has to be paid back.
+    // The row stores the destination, not the position, so putting the figure
+    // there outright would teleport it to the end of a walk it has not
+    // finished; stepping it forward by the real elapsed time reproduces the
+    // walk that was missed, and reaches the destination only when the
+    // character would have.
+    const stalled = elapsed > FRAME_STALL_MS;
+    const stepMs = stalled ? elapsed : delta;
 
     for (const other of this.otherPlayers.values()) {
-      // A corpse holds where it fell. The row still carries the destination the
-      // character was walking to when it died, so stepping toward it would
-      // glide the body the rest of the way in the lying pose.
+      // A corpse holds where it fell — it is only carried over the frames that
+      // did not run, so a body that died behind a hidden tab is not left
+      // standing where the tab hid it.
       const dead = other.diedAt !== null;
-      if (resync && !dead) {
-        other.x = other.targetX;
-        other.y = other.targetY;
-        other.container.setPosition(other.x, other.y);
-      }
-      const step = dead
-        ? { x: other.x, y: other.y, moving: null }
-        : stepToward(
-            { x: other.x, y: other.y },
-            { x: other.targetX, y: other.targetY },
-            MOVE_SPEED,
-            delta,
-          );
+      const step =
+        dead && !stalled
+          ? { x: other.x, y: other.y, moving: null }
+          : stepToward(
+              { x: other.x, y: other.y },
+              { x: other.targetX, y: other.targetY },
+              MOVE_SPEED,
+              stepMs,
+            );
       other.x = step.x;
       other.y = step.y;
       other.container.setPosition(other.x, other.y);
       this._paintDoll(other, {
         characterId: other.characterId,
         alive: !dead,
-        moving: step.moving,
+        moving: dead ? null : step.moving,
         action: null,
       });
     }
