@@ -342,6 +342,8 @@ class CastController {
 export class GameScene extends Phaser.Scene {
   private conn!: DbConnection;
   private localCharacter: Character | null = null;
+  /** MP spent by casts the subscribed character row has not answered yet. */
+  private mpSpentPending = 0;
   private localSpirit: PersonalSpirit | null = null;
   private otherPlayers = new Map<bigint, OtherPlayer>();
 
@@ -948,6 +950,7 @@ export class GameScene extends Phaser.Scene {
     if (!row.alive) return;
     if (this._isLocal(row.accountIdentity)) {
       this.localCharacter = row;
+      this.mpSpentPending = 0;
       this.targetX = row.posX;
       this.targetY = row.posY;
       this.player.setPosition(row.posX, row.posY);
@@ -996,6 +999,8 @@ export class GameScene extends Phaser.Scene {
     if (this._isLocal(row.accountIdentity)) {
       const wasAlive = this.localCharacter?.alive;
       this.localCharacter = row;
+      // This row is the server's answer on MP, so the debit note is settled.
+      this.mpSpentPending = 0;
 
       if (row.alive && old.alive) {
         const hpLost = old.currentHp - row.currentHp;
@@ -1071,6 +1076,7 @@ export class GameScene extends Phaser.Scene {
   private _onCharDelete(row: Character) {
     if (this._isLocal(row.accountIdentity)) {
       this.localCharacter = null;
+      this.mpSpentPending = 0;
       this._updateHud();
       this._rebuildCasts();
     } else {
@@ -1322,7 +1328,7 @@ export class GameScene extends Phaser.Scene {
 
     const dmg = old.currentHp - row.currentHp;
     if (dmg !== 0) {
-      data.hits.show(() => {
+      data.hits.show(this.time.now, () => {
         data.hp = row.currentHp;
         this._drawEnemyHpBar(data);
         if (dmg > 0)
@@ -1402,7 +1408,7 @@ export class GameScene extends Phaser.Scene {
       data.aggroIndicatorGfx.clear().setVisible(false);
       data.aggroState = 'Idle';
 
-      data.hits.show(() => {
+      data.hits.show(this.time.now, () => {
         this._showFloatingXp(data.x, data.y - ENEMY_R - 20, xp);
         data.hpBarGfx.setVisible(false);
         data.levelLabel.setVisible(false);
@@ -1566,9 +1572,17 @@ export class GameScene extends Phaser.Scene {
           y: this.player.y,
         }),
         isAlive: () => !!this.localCharacter?.alive,
-        // Gate on the subscribed server row: the client keeps no MP counter of
-        // its own, because currentMp is the number that survives a reconnect.
-        hasMp: () => (this.localCharacter?.currentMp ?? 0) >= d.mpCost,
+        // Gate on the subscribed server row, less what has been spent since it
+        // arrived. The row stays the only MP counter that survives a
+        // reconnect; `mpSpentPending` is a debit note for the round trip,
+        // cleared by the next row. Without it a second cast fired inside that
+        // window passes a gate reading MP the server has already spent, the
+        // server refuses it, and the client still plays the whole connected
+        // sequence — effect, enemy flash, camera shake, cooldown — for a cast
+        // that never happened.
+        hasMp: () =>
+          (this.localCharacter?.currentMp ?? 0) - this.mpSpentPending >=
+          d.mpCost,
         onFire: (nx, ny) => this._executeCast(d, nx, ny),
       });
       this.casts.set(d.slotIndex, { sig: JSON.stringify(d), desc: d, ctrl });
@@ -1631,6 +1645,20 @@ export class GameScene extends Phaser.Scene {
     kb.on('keydown-P', () => this.characterSheet.toggle());
     kb.on('keydown-ESC', () => {
       if (this.characterSheet.isOpen()) this.characterSheet.close();
+    });
+
+    // A key released while the window is unfocused never delivers its keyup:
+    // Phaser's own focus-loss reset only clears `Key` objects made by
+    // `addKey`, and every binding here is a `keyboard.on` listener instead.
+    // Without this, an aim held across an alt-tab comes back still armed —
+    // drawing its indicator with no key down, and swallowing the next
+    // right-click as a cancel instead of the swing the player meant.
+    const cancelOnBlur = () => {
+      this._cancelCasts();
+    };
+    this.game.events.on(Phaser.Core.Events.BLUR, cancelOnBlur);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.game.events.off(Phaser.Core.Events.BLUR, cancelOnBlur);
     });
   }
 
@@ -2103,6 +2131,9 @@ export class GameScene extends Phaser.Scene {
   }
 
   private _executeCast(d: CastDescriptor, nx: number, ny: number) {
+    // Booked before anything is drawn, so a second cast in the same round trip
+    // is gated on MP this one has already committed.
+    this.mpSpentPending += d.mpCost;
     this._playDollAction(d.school, nx, ny);
     const ox = this.player.x;
     const oy = this.player.y;

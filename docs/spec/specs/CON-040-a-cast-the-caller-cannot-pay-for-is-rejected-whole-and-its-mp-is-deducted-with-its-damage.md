@@ -28,6 +28,8 @@ then:
 An **empty** enemy list is a cast that connected with nothing.
 It still costs `mpCost` and applies no damage, writes no combat stamp and drops nothing.
 The cost is paid for casting, not for connecting: the client gates the cast on `currentMp` at the moment the key is pressed, before it knows whether anything is in the shape, so charging only on a hit would make the gate and the sink disagree about when MP is spent.
+That gate counts the casts it has already sent and the subscribed row has not answered yet.
+The row is one round trip old, so without that a second cast inside the same window passes a gate reading MP this reducer has already spent, and the client plays a cast the reducer then throws away — effect, enemy flash, camera shake and cooldown, for nothing.
 A whiff that was free would also make every area card a free probe.
 The client therefore sends the call for every card cast, empty list included; a bare swing with an empty list is a no-op.
 
@@ -69,3 +71,12 @@ Integration tests against a published module:
 - [CON-037](CON-037-regen-only-adds-inside-a-living-characters-headroom.md)
 - [CON-039](CON-039-a-cast-from-an-unequipped-hand-slot-is-rejected-not-ignored.md)
 - [ARCH-003](ARCH-003-client-confirms-hit-geometry-server-resolves-damage.md)
+
+## Changes
+
+- **2026-12-30** — Said that the client's gate counts casts the subscribed row
+  has not answered yet.
+  The reducer's own behaviour is unchanged: it already
+  rejected a cast the caller could not pay for.
+  What changed is that the client
+  stops showing such a rejected cast as though it connected.
