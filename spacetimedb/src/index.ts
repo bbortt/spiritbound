@@ -2164,10 +2164,26 @@ export const expandBag = realizes(
  * spawnEnemy — insert one enemy at a given world position.
  * Useful for testing; seeding is handled by init().
  */
+/** The widest value the `enemy` row's HP and damage columns can hold. */
+const ENEMY_COLUMN_MAX = 2147483647;
+
 export const spawnEnemy = db.reducer(
   { zoneId: t.u32(), x: t.f32(), y: t.f32(), level: t.u32() },
   (ctx, { zoneId, x, y, level }) => {
+    // `spawn_enemy` is public, so `level` comes from the caller and nothing
+    // else bounds it. Two things go wrong without a check here: at 1000 it
+    // writes a 50,000 HP, 4,000-damage enemy into a permadeath game where every
+    // spawn used to be a flat 100/8/15, and `level` is a u32 while maxHp,
+    // damagePerHit and castDamage are i32 columns, so a large enough level
+    // overflows the row it is stored in. The zone's authored `maxLevel` is the
+    // ceiling for the first; the second follows from it.
+    const zone = ctx.db.zone.zoneId.find(zoneId);
+    if (!zone) throw new SenderError(`No zone ${zoneId}`);
     const enemyLevel = level > 0 ? level : ZONE_1_ENEMY_LEVEL;
+    if (enemyLevel > zone.maxLevel)
+      throw new SenderError(
+        `Level ${enemyLevel} is above ${zone.name}'s maximum of ${zone.maxLevel}`,
+      );
     const stats = computeEnemyStats(
       CONFIG.enemies.baseHp,
       CONFIG.enemies.baseDamage,
@@ -2175,6 +2191,14 @@ export const spawnEnemy = db.reducer(
       SEEDED_ENEMY_RARITY.tag,
       CONFIG.enemies,
     );
+    if (
+      stats.maxHp > ENEMY_COLUMN_MAX ||
+      stats.damagePerHit > ENEMY_COLUMN_MAX ||
+      stats.castDamage > ENEMY_COLUMN_MAX
+    )
+      throw new SenderError(
+        `Level ${enemyLevel} does not fit the enemy row's columns`,
+      );
     ctx.db.enemy.insert({
       enemyId: 0n,
       zoneId,
