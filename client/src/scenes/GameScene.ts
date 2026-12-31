@@ -1127,6 +1127,12 @@ export class GameScene extends Phaser.Scene {
     const fallback = this.add.graphics();
     fallback.fillStyle(0x888888, 1);
     fallback.fillCircle(0, 0, OTHER_R);
+    // The container already knows where this figure stands and how deep it is;
+    // the circle needs the same, because the code that would copy them over only
+    // runs from `update()`, which returns until this viewer's own character row
+    // has landed. Until then the circle would sit at the map's origin, in view.
+    fallback.setPosition(container.x, container.y);
+    fallback.setDepth(container.depth);
     this.otherPlayers.set(row.characterId, {
       characterId: row.characterId,
       accountIdentity: row.accountIdentity,
