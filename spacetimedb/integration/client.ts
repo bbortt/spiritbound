@@ -43,6 +43,11 @@ const OWNER_ONLY_REDUCERS = new Set([
   'spawn_enemy',
   'grant_xp',
   'spawn_item_drop',
+  // Seeding rewrites every content row and pushes the update to everyone
+  // subscribed, so it is the operator's too.
+  'seed_cards',
+  'seed_items',
+  'seed_zones',
 ]);
 
 let owner: TestIdentity | undefined;
