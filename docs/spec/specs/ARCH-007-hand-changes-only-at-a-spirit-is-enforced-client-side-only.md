@@ -40,6 +40,7 @@ reducers out from under it.
   itself is unchanged and still open; what changed is what it costs.
   Closing it still means a server-side spirit-proximity check in both
   reducers, which needs spirit positions the module does not hold yet.
+  Tracked as GitHub issue #203.
 
 ## Relations
 
