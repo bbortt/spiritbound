@@ -1755,23 +1755,33 @@ export const grantXp = db.reducer({ amount: t.u64() }, (ctx, { amount }) => {
   _grantXp(ctx, char, amount);
 });
 
-export const applyDamage = db.reducer(
-  { targetCharacterId: t.u64(), rawDamage: t.i32(), school: TSchool },
-  (ctx, { targetCharacterId, rawDamage, school }) => {
-    const char = ctx.db.character.characterId.find(targetCharacterId);
-    if (!char || !char.alive) return;
+export const applyDamage = realizes(
+  SwTraceables.SW_094_APPLY_DAMAGE_ONLY_DAMAGES_THE_CALLERS_OWN_CHARACTER,
+  db.reducer(
+    { targetCharacterId: t.u64(), rawDamage: t.i32(), school: TSchool },
+    (ctx, { targetCharacterId, rawDamage, school }) => {
+      const char = ctx.db.character.characterId.find(targetCharacterId);
+      if (!char || !char.alive) return;
+      // The `character` table is public, so every id is readable by everyone,
+      // and death here is final: it destroys the gear and the cards that were
+      // not attuned. Only the caller's own character may be the target.
+      const caller = activeCharacter(ctx);
+      if (!caller || caller.characterId !== char.characterId)
+        throw new SenderError('apply_damage only damages your own character');
 
-    // No attacker character behind rawDamage (e.g. a scripted/world source), so it
-    // gets no level scaling or attack-stat bonus — it's still run through the
-    // target's real effectiveStats so gear (physicalDef/evasion/etc.) mitigates it.
-    _resolveAndApplyDamage(ctx, char, {
-      cardBasePower: rawDamage,
-      cardSchool: school.tag as 'physical' | 'magical',
-      cardBaseShape: 'circle',
-      attackerStats: EMPTY_STAT_BLOCK,
-      attackerLevel: 0,
-    });
-  },
+      // No attacker character behind rawDamage (e.g. a scripted/world source),
+      // so it gets no level scaling or attack-stat bonus — it's still run
+      // through the target's real effectiveStats so gear
+      // (physicalDef/evasion/etc.) mitigates it.
+      _resolveAndApplyDamage(ctx, char, {
+        cardBasePower: rawDamage,
+        cardSchool: school.tag as 'physical' | 'magical',
+        cardBaseShape: 'circle',
+        attackerStats: EMPTY_STAT_BLOCK,
+        attackerLevel: 0,
+      });
+    },
+  ),
 );
 
 // ─── Internal: permadeath handler ─────────────────────────────────────────────
