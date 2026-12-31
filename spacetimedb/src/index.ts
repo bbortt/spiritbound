@@ -53,7 +53,12 @@ import { computeKillXpReward } from './rules/leveling';
 import { computeKillMarks } from './rules/currency';
 import { decideExpand, hasRoomForOne, startingSlots } from './rules/inventory';
 
-import { resolveHit, decideCastCooldown } from './rules/combat';
+import {
+  resolveHit,
+  resolveHeal,
+  clampHealToMissingHp,
+  decideCastCooldown,
+} from './rules/combat';
 import { resolveWeaponAffinities } from './rules/weaponAffinity';
 import { EMPTY_STAT_BLOCK, type StatBlock } from './types';
 import {
@@ -196,6 +201,7 @@ const TPassiveKind = t.enum('PassiveKind', {
 const TEffectKind = t.enum('EffectKind', {
   damage: t.unit(),
   taunt: t.unit(),
+  heal: t.unit(),
 });
 const TSchool = t.enum('DamageSchool', {
   physical: t.unit(),
@@ -2366,6 +2372,9 @@ export const spawnEnemy = db.reducer(
 /** The hand-slot argument that means "no card — swing the equipped weapon". */
 const BARE_SWING_SLOT = -1;
 
+/** Which reducer is asking to cast: `damageEnemy` or `healCharacters`. */
+type CastDoor = 'damage' | 'heal';
+
 /**
  * Walk the caller's own hand to the card definition behind an active slot:
  * equipped_card row → card_instance → card_definition. Every miss — an index
@@ -2432,6 +2441,61 @@ function _gateCardCooldown(ctx: any, characterId: bigint, def: any): void {
 }
 
 /**
+ * The half of a cast every door shares: walk the caller's own hand to the card
+ * behind the slot, refuse a card that belongs to the other door, gate it
+ * against its cooldown, and charge its MP once for the whole cast.
+ *
+ * `door` is which reducer is asking. `damage_enemy` resolves damage and
+ * attention against enemies; `heal_characters` resolves healing against
+ * characters. Neither may quietly take the other's card, and the refusal lands
+ * ahead of the cooldown stamp and the MP charge, so a refused cast changes
+ * nothing.
+ *
+ * Returns the derived definition, or `null` for a bare weapon swing, which
+ * carries no card and so only the damage door can reach.
+ */
+function _beginCast(ctx: any, char: any, handSlot: number, door: CastDoor) {
+  const def =
+    handSlot === BARE_SWING_SLOT ? null : _castCard(ctx, char, handSlot);
+
+  const effectKind = def?.effectKind?.tag ?? 'damage';
+  if (door === 'heal') {
+    if (!def) throw new SenderError('A bare swing has no card to heal with');
+    if (effectKind !== 'heal')
+      throw new SenderError(
+        `${def.name} does not heal and cannot be cast through heal_characters`,
+      );
+  } else if (effectKind === 'heal') {
+    throw new SenderError(
+      `${def.name} heals and cannot be cast through damage_enemy`,
+    );
+  }
+
+  // Ahead of the MP check: a cast the cooldown refuses must not be
+  // charged for, and an early re-cast is the more common desync of the
+  // two, so it gets the more specific error.
+  if (def) _gateCardCooldown(ctx, char.characterId, def);
+
+  // Charged before any target is touched, so an unpayable cast changes
+  // nothing. Restamping lastMpRegenAt is part of spending: a character
+  // idle at full MP carries an hour-old stamp, and without the restamp
+  // the next tick would pay that whole window back as a refund.
+  if (def && def.mpCost > 0) {
+    if (char.currentMp < def.mpCost)
+      throw new SenderError(
+        `Not enough MP: ${def.name} costs ${def.mpCost}, have ${char.currentMp}`,
+      );
+    ctx.db.character.characterId.update({
+      ...char,
+      currentMp: char.currentMp - def.mpCost,
+      lastMpRegenAt: ctx.timestamp,
+    });
+  }
+
+  return def;
+}
+
+/**
  * damageEnemy — resolve one player-initiated cast against the enemies it hit.
  * Client confirms the geometric connection locally (aim + weapon shape vs target
  * position) and tells the server which of its own hand slots it cast from and
@@ -2462,32 +2526,8 @@ export const damageEnemy = realizes(
 
           // Resolved before the enemy lookup: a cast from an empty slot is a
           // desynchronised client, and must not hide behind the quiet return a
-          // dead or absent enemy gets.
-          const def =
-            handSlot === BARE_SWING_SLOT
-              ? null
-              : _castCard(ctx, char, handSlot);
-
-          // Ahead of the MP check: a cast the cooldown refuses must not be
-          // charged for, and an early re-cast is the more common desync of the
-          // two, so it gets the more specific error.
-          if (def) _gateCardCooldown(ctx, char.characterId, def);
-
-          // Charged before any enemy is touched, so an unpayable cast changes
-          // nothing. Restamping lastMpRegenAt is part of spending: a character
-          // idle at full MP carries an hour-old stamp, and without the restamp
-          // the next tick would pay that whole window back as a refund.
-          if (def && def.mpCost > 0) {
-            if (char.currentMp < def.mpCost)
-              throw new SenderError(
-                `Not enough MP: ${def.name} costs ${def.mpCost}, have ${char.currentMp}`,
-              );
-            ctx.db.character.characterId.update({
-              ...char,
-              currentMp: char.currentMp - def.mpCost,
-              lastMpRegenAt: ctx.timestamp,
-            });
-          }
+          // dead or absent enemy gets. So is a heal card arriving at this door.
+          const def = _beginCast(ctx, char, handSlot, 'damage');
 
           // A list naming one enemy many times would buy several hits for one
           // cost, so each enemy is resolved once.
@@ -2656,6 +2696,87 @@ function _resolveCastHit(
   } else {
     ctx.db.enemy.enemyId.update({ ...e, currentHp: newHp });
   }
+}
+
+/**
+ * heal_characters — resolve a friendly cast against the characters it reached.
+ *
+ * The sibling of damageEnemy for a card whose effectKind is `heal`: the client
+ * says which of its own characters the cast reached, the server derives the
+ * card from the caller's own hand slot exactly as damageEnemy does, and then
+ * decides what the heal is worth and how much of it each target can take. No
+ * argument can name a card definition, and a card that does not heal is
+ * refused by the shared preamble before anything is stamped or charged.
+ */
+export const healCharacters = realizes(
+  SwTraceables.SW_095_A_HEAL_CAST_LANDS_ON_CHARACTERS_CLAMPS_TO_MISSING_HP_AND_STAMPS_NO_COMBAT_CLOCK,
+  concerns(
+    [
+      ConTraceables.CON_039_A_CAST_FROM_AN_UNEQUIPPED_HAND_SLOT_IS_REJECTED_NOT_IGNORED,
+      ConTraceables.CON_040_A_CAST_THE_CALLER_CANNOT_PAY_FOR_IS_REJECTED_WHOLE_AND_ITS_MP_IS_DEDUCTED_WITH_ITS_DAMAGE,
+    ] as const,
+    db.reducer(
+      { handSlot: t.i32(), characterIds: t.array(t.u64()) },
+      (ctx, { handSlot, characterIds }) => {
+        const char = activeCharacter(ctx);
+        if (!char) throw new SenderError('No active character');
+
+        // Ahead of any target read: a cast from an empty slot, or a card that
+        // does not heal, is a desynchronised client and must be reported rather
+        // than absorbed by the quiet skip a dead target gets below.
+        const def = _beginCast(ctx, char, handSlot, 'heal');
+
+        // A list naming one character many times buys one heal for one cost.
+        for (const targetId of new Set(characterIds))
+          _resolveCastHeal(ctx, char.characterId, def, targetId);
+      },
+    ),
+  ),
+);
+
+/**
+ * One target's share of a heal. The caster's row is re-read each time: the
+ * preamble has already rewritten it with the cast's own MP deduction, so the
+ * local `char` is not the row the effective stats should be read from.
+ *
+ * A dead target is a quiet skip — permadeath is not undone by a heal, and the
+ * race between a cast and a fall is ordinary — while an out-of-zone target is
+ * a refusal, because two sides disagreeing about where anybody stands is the
+ * desynchronisation a skip would hide.
+ */
+function _resolveCastHeal(
+  ctx: any,
+  characterId: bigint,
+  def: any,
+  targetId: bigint,
+): void {
+  const caster = ctx.db.character.characterId.find(characterId);
+  if (!caster) return;
+  const target = ctx.db.character.characterId.find(targetId);
+  if (!target || !target.alive) return;
+  if (target.zoneId !== caster.zoneId)
+    throw new SenderError('Target not in same zone');
+
+  // The target's maximum is not a column: a character row carries currentHp
+  // and the effective stats it is measured against carry the rest.
+  const targetMaxHp = buildEffectiveStats(ctx, target).maxHp;
+  const landed = clampHealToMissingHp(
+    resolveHeal({
+      cardBasePower: def.basePower,
+      characterLevel: caster.level,
+      healerStats: buildEffectiveStats(ctx, caster),
+    }),
+    target.currentHp,
+    targetMaxHp,
+  );
+  if (landed <= 0) return;
+
+  // Unlike the enemy branch above, nothing here moves a clock: healing is not
+  // an attack, and stamping it would spend the healer's own regen window.
+  ctx.db.character.characterId.update({
+    ...target,
+    currentHp: target.currentHp + landed,
+  });
 }
 
 /**

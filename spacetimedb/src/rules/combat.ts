@@ -248,6 +248,27 @@ export const resolveHeal = realizes(
   },
 );
 
+/**
+ * How much of a resolved heal actually lands on a target holding `currentHp`
+ * of `maxHp`.
+ *
+ * The result is never negative: a target already at or above its maximum —
+ * which a ward raising `maxHp` can leave a row briefly at — receives nothing,
+ * so the write this feeds can never carry `currentHp` past `maxHp`.
+ */
+export const clampHealToMissingHp = realizes(
+  SwTraceables.SW_095_A_HEAL_CAST_LANDS_ON_CHARACTERS_CLAMPS_TO_MISSING_HP_AND_STAMPS_NO_COMBAT_CLOCK,
+  function clampHealToMissingHp(
+    amount: number,
+    currentHp: number,
+    maxHp: number,
+  ): number {
+    const missingHp = maxHp - currentHp;
+    if (!(missingHp > 0)) return 0;
+    return Math.max(0, Math.min(amount, missingHp));
+  },
+);
+
 // ─── Cast cooldown ───────────────────────────────────────────────────────────
 
 export type CastCooldownDecision =
