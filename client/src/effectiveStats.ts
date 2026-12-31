@@ -72,3 +72,23 @@ export const computeEffectiveStats = realizes(
     },
   ),
 );
+
+/**
+ * Mirrors rules/stats.ts#wardSources — the held passives that add stats.
+ * Hand-synced for the same reason as the sum above: the client computes its
+ * own display copy rather than importing the server's rules module.
+ */
+export const wardSources = realizes(
+  ArchTraceables.ARCH_002_CLIENT_EFFECTIVE_STATS_IS_A_HAND_SYNCED_DUPLICATE,
+  concerns(
+    SwTraceables.SW_091_AN_EQUIPPED_WARD_IS_THE_THIRD_ADDITIVE_SOURCE_OF_EFFECTIVE_STATS,
+    function wardSources<T extends { statModifiers?: StatBlock }>(
+      passives: T[],
+    ): (T & { statModifiers: StatBlock })[] {
+      return passives.filter(
+        (p): p is T & { statModifiers: StatBlock } =>
+          p.statModifiers !== undefined,
+      );
+    },
+  ),
+);

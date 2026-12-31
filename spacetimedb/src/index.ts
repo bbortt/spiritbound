@@ -1183,6 +1183,11 @@ function buildEffectiveStats(ctx: any, character: any): StatBlock {
   ]);
 }
 
+/** Whether two stat sums are the same in every field. */
+function _sameStats(a: StatBlock, b: StatBlock): boolean {
+  return (Object.keys(a) as (keyof StatBlock)[]).every((k) => a[k] === b[k]);
+}
+
 /** The character's equipped main_hand ItemDefinition, or null if bare-handed. */
 function _findEquippedWeapon(ctx: any, characterId: bigint): any | null {
   const slots = [...ctx.db.equippedItem.by_character.filter(characterId)];
@@ -1210,6 +1215,11 @@ const _withProportionalResourceUpdate = realizes(
     const before = buildEffectiveStats(ctx, char);
     mutate();
     const after = buildEffectiveStats(ctx, char);
+    // Most card changes move no stat at all: an active card carries none, and
+    // a sacrificed card is usually one this character never held. Writing the
+    // row anyway would re-base both regen clocks against nothing and settle
+    // the client's pending-MP note on a row that answers no cast.
+    if (_sameStats(before, after)) return;
     const fresh = ctx.db.character.characterId.find(char.characterId);
     if (!fresh) return;
 

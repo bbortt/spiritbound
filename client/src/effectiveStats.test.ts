@@ -2,11 +2,15 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 import { describe, it, expect } from 'vitest';
-import { RACE_BASE, computeEffectiveStats } from './effectiveStats';
+import {
+  RACE_BASE,
+  computeEffectiveStats,
+  wardSources,
+} from './effectiveStats';
 import {
   computeRaceBase,
   computeEffectiveStats as serverComputeEffectiveStats,
-  wardSources,
+  wardSources as serverWardSources,
 } from '../../spacetimedb/src/rules/stats';
 import {
   ArchTraceables,
@@ -100,6 +104,9 @@ verifies(
         expect(result.maxHp).toBe(RACE_BASE.maxHp + 15 + 20);
         expect(result.physicalDef).toBe(RACE_BASE.physicalDef + 8);
         expect(serverComputeEffectiveStats(RACE_BASE, sources)).toEqual(result);
+        // The ward filter is duplicated by hand too (ARCH-002), so the two
+        // copies have to pick the same passives out of the same hand.
+        expect(wardSources(passives)).toEqual(serverWardSources(passives));
       });
     });
   },
