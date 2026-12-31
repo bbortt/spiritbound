@@ -27,6 +27,8 @@ import {
   createTestCharacter,
   characterMarks,
   findEquippedCardInstanceId,
+  cardDefIdOfSlug,
+  farmCardOfSlug,
   farmItemDrop,
   farmCardOfRarity,
   killOneEnemy,
@@ -72,7 +74,7 @@ verifies(
       it('an attuned card survives death; the un-equipped, un-attuned copy of it does not', async () => {
         // Two independent characters so each gets its own fresh tutorial-grant
         // card (startLife auto-grants + auto-equips one "ember-strike" per
-        // account's first life) — one attuned before death, one left as-is.
+        // life) — one attuned before death, one left as-is.
         const survivor = await createTestCharacter('AttunedSpirit');
         const casualty = await createTestCharacter('UnattunedSpirit');
 
@@ -274,6 +276,73 @@ verifies(
           sqlRows(char.token, 'SELECT marks FROM account_progress'),
         ).rejects.toThrow();
       }, 90_000);
+    });
+  },
+);
+
+/** Die and start the next life, moved back out of the spawn's enemies at once. */
+async function nextLife(char: TestCharacter): Promise<TestCharacter> {
+  await killLethally(char);
+  await callReducer(char.token, 'start_life', { spiritName: 'NextLife' });
+  await callReducer(char.token, 'move', { x: char.x, y: char.y });
+  const [row] = await sqlRows(
+    char.token,
+    `SELECT character_id FROM character WHERE account_identity = 0x${char.identity} AND alive = true`,
+  );
+  return { ...char, characterId: row.character_id };
+}
+
+verifies(
+  SwTraceables.SW_093_EVERY_LIFE_STARTS_WITH_THE_STARTER_CARD_EQUIPPED,
+  () => {
+    describe('the starter card on every life', () => {
+      /** The account's one starter card, asserted to be equipped in active slot 0. */
+      async function equippedStarter(char: TestCharacter): Promise<number> {
+        const owned = await sqlRows(
+          char.token,
+          `SELECT card_instance_id FROM card_instance WHERE owner_identity = 0x${char.identity} AND card_def_id = ${cardDefIdOfSlug('ember-strike')}`,
+        );
+        expect(owned, 'exactly one starter card').toHaveLength(1);
+        const hand = await sqlRows(
+          char.token,
+          `SELECT card_instance_id, slot_index FROM equipped_card WHERE character_id = ${char.characterId}`,
+        );
+        expect(hand).toEqual([
+          { card_instance_id: owned[0].card_instance_id, slot_index: 0 },
+        ]);
+        return owned[0].card_instance_id;
+      }
+
+      it('is granted again when nothing was attuned', async () => {
+        const char = await createTestCharacter('NothingAttuned');
+        const first = await equippedStarter(char);
+        expect(await equippedStarter(await nextLife(char))).not.toBe(first);
+      }, 30_000);
+
+      it('is granted again when another card survived', async () => {
+        const char = await createTestCharacter('OtherAttuned');
+        const other = await farmCardOfSlug(char, 'spirit-ward');
+        await callReducer(char.token, 'toggle_attune', {
+          cardInstanceId: other,
+        });
+
+        await equippedStarter(await nextLife(char));
+        expect(
+          await sqlRows(
+            char.token,
+            `SELECT card_instance_id FROM card_instance WHERE card_instance_id = ${other}`,
+          ),
+        ).toHaveLength(1);
+      }, 180_000);
+
+      it('is the same card when it was attuned', async () => {
+        const char = await createTestCharacter('StarterAttuned');
+        const first = await equippedStarter(char);
+        await callReducer(char.token, 'toggle_attune', {
+          cardInstanceId: first,
+        });
+        expect(await equippedStarter(await nextLife(char))).toBe(first);
+      }, 30_000);
     });
   },
 );
