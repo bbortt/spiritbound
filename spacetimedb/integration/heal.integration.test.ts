@@ -17,8 +17,8 @@
  * once, casts for all of them, so the card's own cooldown and MP pool are the
  * only shared state and beforeEach settles both before every case.
  *
- * **Not covered here: the out-of-zone refusal.** SW-095 says a target in a
- * different zone from the caster is refused, and the code does refuse it, but
+ * **Not covered here: the out-of-zone refusal.** The heal spec says a target
+ * in a different zone from the caster is refused, and the code does refuse it, but
  * there is nothing to refuse yet: `content/zones.json` ships one zone and
  * `start_life` picks the zone from whether the graduate zone is seeded, so
  * every character is in zone 1 and `move` never changes `zoneId`. The branch
