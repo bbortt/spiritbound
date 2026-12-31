@@ -19,6 +19,20 @@
 import { writeFile, readFile } from 'node:fs/promises';
 
 const HOST = process.env.SPACETIME_HOST ?? 'http://127.0.0.1:3000';
+
+// Loopback only, deliberately without an override. The owner this mints is a
+// throwaway: publishing a real database with it would hand ownership to a token
+// that lives in `dist/` until the next run, and nothing could administer that
+// database afterwards. Production publishes with the CLI, as a logged-in
+// person (`spacetime:publish`).
+const host = new URL(HOST);
+if (host.hostname !== '127.0.0.1' && host.hostname !== 'localhost') {
+  throw new Error(
+    `refusing to publish to ${host.host}: this script mints a throwaway owner ` +
+      'and is for a local or CI instance only. Publish a real database with ' +
+      '`pnpm run spacetime:publish`.',
+  );
+}
 const DB = process.env.SPACETIME_DB ?? 'spiritbound';
 const BUNDLE = 'spacetimedb/dist/bundle.js';
 const OWNER_FILE = 'spacetimedb/dist/owner-identity.json';

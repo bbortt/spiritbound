@@ -1084,6 +1084,7 @@ function _cardsNeedBackfill(ctx: any): boolean {
  * TODO: restrict to module owner identity before shipping to production.
  */
 export const seedCards = db.reducer({}, (ctx) => {
+  _requireOwner(ctx, 'seed_cards');
   _doSeedCards(ctx);
 });
 
@@ -1146,6 +1147,7 @@ const _doSeedItems = realizes(
  * TODO: restrict to module owner identity before shipping to production.
  */
 export const seedItems = db.reducer({}, (ctx) => {
+  _requireOwner(ctx, 'seed_items');
   _doSeedItems(ctx);
 });
 
@@ -1192,6 +1194,7 @@ const _doSeedZones = realizes(
  * TODO: restrict to module owner identity before shipping to production.
  */
 export const seedZones = db.reducer({}, (ctx) => {
+  _requireOwner(ctx, 'seed_zones');
   _doSeedZones(ctx);
 });
 
