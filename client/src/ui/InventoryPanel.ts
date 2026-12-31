@@ -152,23 +152,48 @@ const BASE_CSS = `
   user-select: none;
 }
 .sb-panel.open { right: 0; }
-.sb-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+/* minmax(0, 1fr) rather than 1fr: a grid item's default min-width is its
+   content, so one unbreakable item name widens its whole track and the row
+   grows past the panel it sits in. The zero floor lets the track shrink and
+   the cell clip instead. */
+.sb-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+}
 `;
 
 const CSS = `
 .sb-panel.from-left { left: -420px; right: auto; border-left: none; border-right: 1px solid #333; }
 .sb-panel.from-left.open { left: 0; }
 .sb-item-cell {
-  width: 100%; aspect-ratio: 3/4;
+  width: 100%; min-width: 0; aspect-ratio: 3/4;
   border: 2px solid #333; border-radius: 4px;
   display: flex; flex-direction: column; align-items: center; justify-content: space-between;
   font-size: 9px; text-align: center; padding: 4px; cursor: pointer;
   background: #111; position: relative; overflow: hidden;
+  box-sizing: border-box;
 }
+/* Every child is inside a cell that may be narrower than its text: wrap mid-word
+   rather than let one long name set the width, and keep the badges off the name. */
+.sb-item-cell > * { max-width: 100%; min-width: 0; overflow-wrap: anywhere; }
 .sb-item-cell:hover { border-color: #fff; }
-.sb-item-cell.equipped { outline: 2px solid #ffcc00; }
+/* An inline style carries each item's rarity border, which a class cannot
+   override, so the equipped mark is drawn outside the border box: a solid ring
+   plus a glow, which reads at a glance where a one-pixel tint did not. */
+.sb-item-cell.equipped {
+  outline: 2px solid #ffcc00;
+  outline-offset: -1px;
+  box-shadow: 0 0 0 1px #ffcc0055, inset 0 0 12px #ffcc0022;
+}
 .sb-item-icon { font-size: 16px; }
-.sb-item-name { font-size: 9px; line-height: 1.2; font-weight: 600; }
+/* Two lines, then clipped: a third line would push the stat preview and the
+   badges out of a cell whose height is fixed by its aspect ratio. */
+.sb-item-name {
+  font-size: 9px; line-height: 1.2; font-weight: 600;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;
+  overflow: hidden;
+}
 .sb-item-stat { font-size: 9px; color: #9f9; }
 .sb-armor-badge {
   position: absolute; top: 2px; left: 2px;
@@ -177,7 +202,8 @@ const CSS = `
 .sb-equipped-badge {
   position: absolute; bottom: 2px; right: 2px;
   font-size: 7px; padding: 1px 3px; border-radius: 2px;
-  background: #ffcc0033; color: #ffcc00; border: 1px solid #ffcc0088;
+  background: #ffcc00; color: #1a1500; border: 1px solid #ffcc00;
+  font-weight: 700; letter-spacing: 0.2px;
 }
 .sb-item-cell.locked { opacity: 0.45; cursor: not-allowed; }
 .sb-locked-badge {
@@ -206,11 +232,14 @@ const CSS = `
 
 /* Own column count rather than .sb-grid's, because that rule is shared with the
    card collection and a bag row's width is not the collection's business. */
-.sb-grid.sb-bag-grid { grid-template-columns: repeat(${BAG_COLUMNS}, 1fr); }
+.sb-grid.sb-bag-grid {
+  grid-template-columns: repeat(${BAG_COLUMNS}, minmax(0, 1fr));
+}
 .sb-slot-empty {
-  width: 100%; aspect-ratio: 3/4;
+  width: 100%; min-width: 0; aspect-ratio: 3/4;
   border: 2px dashed #2a2a33; border-radius: 4px;
   background: #0b0b12;
+  box-sizing: border-box;
 }
 .sb-bag-expand {
   display: block; width: 100%; margin-top: 10px;
