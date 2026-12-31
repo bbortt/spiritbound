@@ -85,14 +85,20 @@ export const computeEffectiveStats = concerns(
   ),
 );
 
-/** The held passives that add stats. Validation lets only a ward declare any. */
+/**
+ * The held passives that add stats. Validation lets only a ward declare any.
+ *
+ * Tested loosely, because an unset option column has read back as both `null`
+ * and `undefined` here (see `_forcedTargetDecision`), and a `null` kept in this
+ * list reaches `addStats`, which reads fields off it.
+ */
 export const wardSources = realizes(
   SwTraceables.SW_091_AN_EQUIPPED_WARD_IS_THE_THIRD_ADDITIVE_SOURCE_OF_EFFECTIVE_STATS,
-  function wardSources<T extends { statModifiers?: StatBlock }>(
+  function wardSources<T extends { statModifiers?: StatBlock | null }>(
     passives: T[],
   ): (T & ItemDefinitionStats)[] {
     return passives.filter(
-      (p): p is T & ItemDefinitionStats => p.statModifiers !== undefined,
+      (p): p is T & ItemDefinitionStats => p.statModifiers != null,
     );
   },
 );

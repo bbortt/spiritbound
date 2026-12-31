@@ -98,6 +98,9 @@ verifies(
         const passives = [
           { statModifiers: { ...zeroStats(), maxHp: 20 } },
           { statModifiers: undefined }, // a triggered passive
+          // The same column, as the bindings have also handed it back: a row
+          // kept here would be read field by field and throw.
+          { statModifiers: null },
         ];
         const sources = [...gear, ...wardSources(passives)];
         const result = computeEffectiveStats(sources);
