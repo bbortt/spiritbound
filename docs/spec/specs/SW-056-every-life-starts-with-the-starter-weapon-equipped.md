@@ -27,8 +27,8 @@ common main-hand fixes it without retuning a single number: `weaponDamage`
 12 plus `physicalAttack` 8, level-scaled, puts a swing at 21 damage, so a
 zone-1 enemy dies in five hits.
 Re-granting on every life keeps the floor where permadeath needs it — a
-returning player is poor, not helpless — and matches the cards side, which
-already re-grants the tutorial hand when a life starts with nothing owned.
+returning player is poor, not helpless — and matches the cards side, where
+every life starts with the starter card ([SW-093](SW-093-every-life-starts-with-the-starter-card-equipped.md)).
 
 **Verification Description**
 An integration test calls `start_life`, then reads the character's
@@ -52,3 +52,6 @@ An integration test calls `start_life`, then reads the character's
 - **2026-12-20** — Dropped the `cardDefId 0` reference from the rationale, which now says "a bare swing".
   `damageEnemy` takes a hand slot rather than a card definition id, so `SW-008`'s sentinel became slot `-1` and naming the old one here would have been wrong.
   Does not alter this spec's meaning: the rationale is about an unarmed swing resolving to `MIN_DAMAGE`, whatever selects it.
+- **2026-12-31** — The rationale now points at SW-093 for the starter card.
+  It said the card is granted again when a life starts with nothing owned, which was the bug in GitHub issue #179.
+  The rule for the weapon is unchanged.

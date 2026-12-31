@@ -1600,6 +1600,7 @@ export const startLife = realizes(
     SwTraceables.SW_053_STARTLIFE_COMPUTES_THE_START_ZONE_FROM_TUTORIAL_COMPLETION_NOT_CALLER_INPUT,
     SwTraceables.SW_056_EVERY_LIFE_STARTS_WITH_THE_STARTER_WEAPON_EQUIPPED,
     SwTraceables.SW_066_DEATH_DESTROYS_THE_MARKS_A_CHARACTER_CARRIED_AND_THE_NEXT_LIFE_STARTS_AT_ZERO,
+    SwTraceables.SW_093_EVERY_LIFE_STARTS_WITH_THE_STARTER_CARD_EQUIPPED,
     ConTraceables.CON_035_A_GRADUATED_ACCOUNT_STARTS_BELOW_ITS_START_ZONES_MAX_LEVEL,
   ] as const,
   db.reducer({ spiritName: t.string() }, (ctx, { spiritName }) => {
@@ -1679,7 +1680,7 @@ export const startLife = realizes(
     // weapon is read out of. content/equipment.test.ts pins it there, since
     // nothing here could tell a reslotted starter weapon from a missing one.
     // The item's own level gate is deliberately not consulted — this is a
-    // server-side grant of starter gear, like the tutorial card below, not the
+    // server-side grant of starter gear, like the starter card below, not the
     // player's own equip call.
     const starterWeapon = findUnique(ctx.db.itemDefinition.slug, 'worn-dagger');
     if (newChar && starterWeapon?.slot) {
@@ -1709,32 +1710,30 @@ export const startLife = realizes(
       }
     }
 
-    // First-ever life: grant the tutorial starting hand (1 active card, auto-equipped).
-    // On subsequent lives the player re-equips surviving attuned cards at a spirit.
-    const ownedCards = [...ctx.db.cardInstance.by_owner.filter(ctx.sender)];
-    if (ownedCards.length === 0) {
-      const emberDef = findUnique(ctx.db.cardDefinition.slug, 'ember-strike');
-      if (emberDef) {
+    // Every life as well: death destroys every card that is not attuned. A copy
+    // that survived is equipped again rather than joined by a second one.
+    const starterCard = findUnique(ctx.db.cardDefinition.slug, 'ember-strike');
+    if (newChar && starterCard) {
+      const ownedStarter = () =>
+        [...ctx.db.cardInstance.by_owner.filter(ctx.sender)].find(
+          (ci) => ci.cardDefId === starterCard.cardDefId,
+        );
+      if (!ownedStarter()) {
         ctx.db.cardInstance.insert({
           cardInstanceId: 0n,
           ownerIdentity: ctx.sender,
-          cardDefId: emberDef.cardDefId,
+          cardDefId: starterCard.cardDefId,
           mergeLevel: 0,
           attuned: false,
         });
-        const newCard = [
-          ...ctx.db.cardInstance.by_owner.filter(ctx.sender),
-        ].find((ci: any) => ci.cardDefId === emberDef.cardDefId);
-        if (newChar && newCard) {
-          ctx.db.equippedCard.insert({
-            equippedCardId: 0n,
-            characterId: (newChar as any).characterId,
-            cardInstanceId: (newCard as any).cardInstanceId,
-            slotType: { tag: 'active' },
-            slotIndex: 0,
-          });
-        }
       }
+      ctx.db.equippedCard.insert({
+        equippedCardId: 0n,
+        characterId: newChar.characterId,
+        cardInstanceId: ownedStarter()!.cardInstanceId,
+        slotType: { tag: 'active' },
+        slotIndex: 0,
+      });
     }
   }),
 );
