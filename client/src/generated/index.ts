@@ -42,6 +42,7 @@ import EquipCardReducer from './equip_card_reducer';
 import EquipItemReducer from './equip_item_reducer';
 import ExpandBagReducer from './expand_bag_reducer';
 import GrantXpReducer from './grant_xp_reducer';
+import HealCharactersReducer from './heal_characters_reducer';
 import MarkMilestoneSeenReducer from './mark_milestone_seen_reducer';
 import MarkPrologueSeenReducer from './mark_prologue_seen_reducer';
 import MoveReducer from './move_reducer';
@@ -604,6 +605,7 @@ const reducersSchema = __reducers(
   __reducerSchema('equip_item', EquipItemReducer),
   __reducerSchema('expand_bag', ExpandBagReducer),
   __reducerSchema('grant_xp', GrantXpReducer),
+  __reducerSchema('heal_characters', HealCharactersReducer),
   __reducerSchema('mark_milestone_seen', MarkMilestoneSeenReducer),
   __reducerSchema('mark_prologue_seen', MarkPrologueSeenReducer),
   __reducerSchema('move', MoveReducer),
