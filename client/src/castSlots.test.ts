@@ -161,3 +161,39 @@ verifies(
     });
   },
 );
+
+verifies(
+  SwTraceables.SW_095_A_HEAL_CAST_LANDS_ON_CHARACTERS_CLAMPS_TO_MISSING_HP_AND_STAMPS_NO_COMBAT_CLOCK,
+  () => {
+    describe('which door a descriptor points at', () => {
+      const withKind = (kind: CardDefRow['effectKind']): CardDefRow => ({
+        ...DEFS[11],
+        slug: 'mend',
+        name: 'Mend',
+        effectKind: kind,
+      });
+
+      it('sends a heal card to the heal door', () => {
+        const [descriptor] = build([row(0, 101n)], 4, {
+          11: withKind({ tag: 'Heal' }),
+        });
+        expect(descriptor.heals).toBe(true);
+      });
+
+      it.each([
+        ['damage', { tag: 'Damage' as const }],
+        ['taunt', { tag: 'Taunt' as const }],
+      ])('leaves a %s card on the damage door', (_label, kind) => {
+        const [descriptor] = build([row(0, 101n)], 4, { 11: withKind(kind) });
+        expect(descriptor.heals).toBe(false);
+      });
+
+      it('treats an unset effect kind as damage, the way the column does', () => {
+        const [descriptor] = build([row(0, 101n)], 4, {
+          11: withKind(undefined),
+        });
+        expect(descriptor.heals).toBe(false);
+      });
+    });
+  },
+);
