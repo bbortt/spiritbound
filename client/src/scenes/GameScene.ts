@@ -22,9 +22,8 @@ import type { PrologueSceneData } from './PrologueScene';
 import { CollectionPanel } from '../ui/CollectionPanel';
 import { InventoryPanel } from '../ui/InventoryPanel';
 import { CharacterSheet } from '../ui/CharacterSheet';
-import { computeEffectiveStats } from '../effectiveStats';
+import { computeEffectiveStats, wardSources } from '../effectiveStats';
 import { equippedPassives } from '../passiveSlots';
-import { wardSources } from '../../../spacetimedb/src/rules/stats';
 import { xpProgress } from '../levelCurve';
 import { enemyLevelColor } from '../enemyLevelBand';
 import { shapeHitsCircle } from '../castGeometry';
@@ -1049,7 +1048,14 @@ export class GameScene extends Phaser.Scene {
 
       if (row.alive && old.alive) {
         const hpLost = old.currentHp - row.currentHp;
-        if (hpLost > 0) this._showPlayerHitFeedback(hpLost);
+        // Losing HP is not the same as being hit: equipping, replacing or
+        // sacrificing a max-HP ward rescales current HP down, and the red
+        // flash and damage number would call that an attack. Every real hit
+        // stamps `lastCombatAt` on the row it lowers; a rescale never does.
+        const wasStruck =
+          (row.lastCombatAt?.microsSinceUnixEpoch ?? 0n) >
+          (old.lastCombatAt?.microsSinceUnixEpoch ?? 0n);
+        if (hpLost > 0 && wasStruck) this._showPlayerHitFeedback(hpLost);
 
         if (row.marks > old.marks) this._showMarksGained(row.marks - old.marks);
 

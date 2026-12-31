@@ -9,8 +9,11 @@ import type {
   EquippedItem,
   StatBlock,
 } from '../db';
-import { RACE_BASE, computeEffectiveStats } from '../effectiveStats';
-import { wardSources } from '../../../spacetimedb/src/rules/stats';
+import {
+  RACE_BASE,
+  computeEffectiveStats,
+  wardSources,
+} from '../effectiveStats';
 import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 import { BODY_SLOTS, findEquippedInSlot } from '../paperDoll';
 
