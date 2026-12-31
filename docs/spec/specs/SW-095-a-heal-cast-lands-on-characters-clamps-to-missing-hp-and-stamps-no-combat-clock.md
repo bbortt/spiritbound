@@ -12,6 +12,10 @@ A shipped card with `effectKind: "heal"` and `minLevel: 1` exists, so the path i
 
 `damage_enemy` refuses a card that declares `heal`, and the new `heal_characters` reducer — `{ handSlot, characterIds }` — refuses every card that does not.
 A cast through the wrong door is a desynchronised client, so it is rejected outright rather than resolved as a no-op, and it is rejected before the cooldown is stamped or the MP is charged: a refused cast changes nothing.
+
+The client picks the door from the card it already holds in the slot: a descriptor built from a `Heal` row names the characters its shape covered and calls `heal_characters`, every other descriptor names enemies and calls `damage_enemy`.
+The caster is a character in its own shape, so a heal aimed at the caster is the same cast as a heal aimed at anybody else, with no self-targeting branch on either side.
+The geometry stays the client's and the resolution stays the server's, as `ARCH-003` requires of a hostile cast: the client says who was reached, and the server decides what each of them receives.
 Both doors take the card from the caller's own hand slot, never from an argument, so the walk, the empty-slot rejection, the cooldown gate and the whole-cast MP charge are one shared preamble owned by one private helper rather than two copies of the same four checks.
 
 `heal_characters` resolves each named character once, however many times the list repeats it, and per target:
@@ -68,3 +72,12 @@ The regen schedule itself, and the death rule a heal cannot reverse, are untouch
 - [SYS-008](SYS-008-content-is-authored-as-json-validated-then-idempotently-seeded.md) — where the third value is declared and validated
 - [SYS-016](SYS-016-characters-recover-hp-and-mp-out-of-combat.md) — the schedule a heal deliberately does not push out
 - [ARCH-003](ARCH-003-client-confirms-hit-geometry-server-resolves-damage.md) — the geometry half, still the client's, for friendly casts too
+
+## Changes
+
+- **2026-12-31** — Set active: the fix for GitHub issue #133 began, server side first.
+  The spec was authored with that half and carried no change history of its own until this entry.
+- **2026-12-31** — Added the client's side of the door.
+  The server door shipped first, so no player could reach it: the cast path resolved enemies in the shape and called `damage_enemy` whatever the card said, which a heal card is refused for.
+  A descriptor now carries which door its card belongs to, and the heal branch names characters instead.
+  Nothing the server does changed.

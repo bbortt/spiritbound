@@ -9,7 +9,12 @@ import {
 } from '../../src/clew/traceables/clew';
 import { CAST_SHAPE_OF, SHAPE_GEOMETRY, type CastShape } from './castGeometry';
 import { cardColor } from './castEffects';
-import type { CardType, DamageSchool, ShapeType } from './generated/types';
+import type {
+  CardType,
+  DamageSchool,
+  EffectKind,
+  ShapeType,
+} from './generated/types';
 
 /** Phaser key names for active slots 0..9: the number row as it reads, 0 last. */
 export const SLOT_KEYS = [
@@ -40,6 +45,13 @@ export interface CastDescriptor {
   mpCost: number;
   /** Which animation the caster plays. */
   school: DamageSchool['tag'];
+  /**
+   * Which door the cast goes through: a heal card names characters and goes to
+   * `heal_characters`, everything else names enemies and goes to
+   * `damage_enemy`. The server refuses a card at the wrong door, so this is
+   * what keeps a correct client from asking.
+   */
+  heals: boolean;
 }
 
 /**
@@ -61,6 +73,8 @@ export interface CardDefRow {
   baseCooldown: number;
   mpCost: number;
   scalingSchool: DamageSchool;
+  /** Unset on a row written before the column existed, which means damage. */
+  effectKind?: EffectKind | null;
 }
 
 /**
@@ -103,6 +117,9 @@ export const buildCastDescriptors = realizes(
           cooldownMs: def.baseCooldown * 1000,
           mpCost: def.mpCost,
           school: def.scalingSchool.tag,
+          // Absent means damage, the way the column itself defaults, and the
+          // tag is compared in the capitalisation the bindings deliver.
+          heals: def.effectKind?.tag === 'Heal',
         });
       }
       return out.sort((a, b) => a.slotIndex - b.slotIndex);

@@ -353,6 +353,13 @@ class CastController {
 
 // ── GameScene ─────────────────────────────────────────────────────────────────
 
+/** A character the cast's shape reached, and where it was drawn. */
+interface HealTarget {
+  characterId: bigint;
+  x: number;
+  y: number;
+}
+
 export class GameScene extends Phaser.Scene {
   private conn!: DbConnection;
   private localCharacter: Character | null = null;
@@ -2209,6 +2216,58 @@ export class GameScene extends Phaser.Scene {
     );
   }
 
+  /**
+   * The friendly half of the same deal: one call per cast, naming the
+   * characters the shape reached instead of the enemies. The server derives
+   * the card from the hand slot and refuses one that does not heal, so the
+   * client never names a card here either.
+   */
+  private _sendHeal(
+    handSlot: number,
+    reached: HealTarget[],
+    onRefused?: () => void,
+  ) {
+    callReducer(
+      'healCharacters',
+      () =>
+        this.conn.reducers.healCharacters({
+          handSlot,
+          characterIds: reached.map((target) => target.characterId),
+        }),
+      onRefused,
+    );
+  }
+
+  /**
+   * Every character the cast's shape covers, the local one included: a heal
+   * aimed at yourself is the same cast as a heal aimed at somebody else, and
+   * the server resolves each named character once.
+   *
+   * A figure is taken by the point it stands on, the same way an enemy is, so
+   * the area a player sees is the area that decides who was reached.
+   */
+  private _charactersInShape(
+    d: CastDescriptor,
+    ox: number,
+    oy: number,
+    nx: number,
+    ny: number,
+  ): HealTarget[] {
+    const reached: HealTarget[] = [];
+    const local = this.localCharacter;
+    if (
+      local?.alive &&
+      shapeHitsCircle(d.shape, ox, oy, ox, oy, nx, ny, PLAYER_R)
+    )
+      reached.push({ characterId: local.characterId, x: ox, y: oy });
+    for (const [characterId, other] of this.otherPlayers) {
+      if (other.diedAt !== null) continue;
+      if (shapeHitsCircle(d.shape, other.x, other.y, ox, oy, nx, ny, OTHER_R))
+        reached.push({ characterId, x: other.x, y: other.y });
+    }
+    return reached;
+  }
+
   private _executeCast(d: CastDescriptor, nx: number, ny: number) {
     // Booked before anything is drawn, so a second cast in the same round trip
     // is gated on MP this one has already committed. A refused cast is rolled
@@ -2230,6 +2289,25 @@ export class GameScene extends Phaser.Scene {
       range: d.range,
       halfAngle: d.halfAngle,
     });
+
+    // A heal goes to its own door with the characters it reached, and never
+    // touches the enemy path: the server refuses a heal card at `damage_enemy`,
+    // so sending enemies here would spend the MP on a rejection.
+    if (d.heals) {
+      const reached = this._charactersInShape(d, ox, oy, nx, ny);
+      this._sendHeal(d.slotIndex, reached, () => {
+        this.mpSpentPending = Math.max(0, this.mpSpentPending - d.mpCost);
+        this._updateHud();
+      });
+      // The server decides how much of the heal each target can take, so this
+      // marks who the cast reached and not what it was worth.
+      for (const target of reached)
+        this.time.delayedCall(
+          impactDelayMs(Math.hypot(target.x - ox, target.y - oy), d.range),
+          () => showHitFlash(this, target.x, target.y, PLAYER_R + 6, d.color),
+        );
+      return;
+    }
 
     // Resolved at cast time, for the same reason the basic attack is.
     const hit: EnemyGfx[] = [];
