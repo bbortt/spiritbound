@@ -880,6 +880,11 @@ export const onConnect = db.clientConnected((ctx) => {
   // that way and was dead until its row was inserted by hand.
   _ensureRepeatingSchedules(ctx);
   _reconcileSpiritLevel(ctx);
+  // A column added after a database was seeded reaches its existing rows as
+  // unset and stays that way, because `init` never runs again. Wards read
+  // `statModifiers`, so on a database seeded before this one they would add
+  // nothing at all and the tooltip would still quote the number.
+  if (_cardsNeedBackfill(ctx)) _doSeedCards(ctx);
 
   const existing = ctx.db.accountProgress.accountIdentity.find(ctx.sender);
   if (!existing) {
@@ -1019,6 +1024,22 @@ const _doSeedCards = realizes(
     console.log(`[seedCards] ${inserted} inserted, ${updated} updated`);
   },
 );
+
+/**
+ * Whether any card row predates the `statModifiers` column.
+ *
+ * Only a card that actually carries stats can be wrong: one with none reads
+ * as unset whether or not the column existed, and re-seeding it would change
+ * nothing. Cheap enough to ask on every connection, and it keeps the backfill
+ * from rewriting rows that are already correct.
+ */
+function _cardsNeedBackfill(ctx: any): boolean {
+  return CARD_DEFS.some((card) => {
+    if (!card.stats) return false;
+    const row = ctx.db.cardDefinition.slug.find(card.slug);
+    return !!row && row.statModifiers == null;
+  });
+}
 
 /**
  * seedCards — upserts all cards from content/cards.json into cardDefinition.
