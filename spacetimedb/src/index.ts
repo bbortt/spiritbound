@@ -1727,13 +1727,18 @@ export const startLife = realizes(
           attuned: false,
         });
       }
-      ctx.db.equippedCard.insert({
-        equippedCardId: 0n,
-        characterId: newChar.characterId,
-        cardInstanceId: ownedStarter()!.cardInstanceId,
-        slotType: { tag: 'active' },
-        slotIndex: 0,
-      });
+      // Read back and guarded, the way the starter weapon above is: this is
+      // the reducer that opens a life, and a grant that somehow did not land
+      // must leave the player with no card rather than no life at all.
+      const starter = ownedStarter();
+      if (starter)
+        ctx.db.equippedCard.insert({
+          equippedCardId: 0n,
+          characterId: newChar.characterId,
+          cardInstanceId: starter.cardInstanceId,
+          slotType: { tag: 'active' },
+          slotIndex: 0,
+        });
     }
   }),
 );
