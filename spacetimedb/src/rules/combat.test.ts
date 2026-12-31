@@ -5,6 +5,7 @@ import { describe, it, expect } from 'vitest';
 import {
   resolveHit,
   resolveHeal,
+  clampHealToMissingHp,
   scalePower,
   decideCastCooldown,
   type HitInput,
@@ -208,6 +209,34 @@ verifies(
           healerStats: stats({ magicAttack: 0, healingBoost: 0 }),
         });
         expect(healed).toBe(1);
+      });
+    });
+  },
+);
+
+verifies(
+  SwTraceables.SW_095_A_HEAL_CAST_LANDS_ON_CHARACTERS_CLAMPS_TO_MISSING_HP_AND_STAMPS_NO_COMBAT_CLOCK,
+  () => {
+    describe('clampHealToMissingHp', () => {
+      it('lands a heal smaller than the missing HP in full', () => {
+        expect(clampHealToMissingHp(10, 60, 100)).toBe(10);
+      });
+
+      it('lands only the missing HP when the heal is larger', () => {
+        expect(clampHealToMissingHp(50, 95, 100)).toBe(5);
+      });
+
+      it('lands nothing on a character at full health', () => {
+        expect(clampHealToMissingHp(50, 100, 100)).toBe(0);
+      });
+
+      it('lands nothing on a character already above its maximum', () => {
+        expect(clampHealToMissingHp(50, 120, 100)).toBe(0);
+      });
+
+      it('never lands a non-positive amount, however small the heal', () => {
+        expect(clampHealToMissingHp(0, 60, 100)).toBe(0);
+        expect(clampHealToMissingHp(-5, 60, 100)).toBe(0);
       });
     });
   },
