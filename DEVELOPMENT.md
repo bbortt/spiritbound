@@ -28,10 +28,11 @@ A new database fills itself with cards, items, the first zone and its enemies.
 `spacetime:publish:local` always starts with an **empty** database.
 It removes the previous local one, including every character in it.
 
-## Previewing Card Effects
+## Previewing Card Effects and the View
 
 With the client running (`pnpm ui:start`), open `/preview.html` on the address it prints.
 It plays the effect of every active card, without a database or a character.
+The slider changes how strongly the view is tilted, and the page marks the enemies a cast hits.
 A release build does not contain the page.
 
 ## Previewing the Docs Site
