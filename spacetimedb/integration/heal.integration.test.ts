@@ -16,6 +16,14 @@
  * Every test mints its own wounded character; one healer, farmed and equipped
  * once, casts for all of them, so the card's own cooldown and MP pool are the
  * only shared state and beforeEach settles both before every case.
+ *
+ * **Not covered here: the out-of-zone refusal.** SW-095 says a target in a
+ * different zone from the caster is refused, and the code does refuse it, but
+ * there is nothing to refuse yet: `content/zones.json` ships one zone and
+ * `start_life` picks the zone from whether the graduate zone is seeded, so
+ * every character is in zone 1 and `move` never changes `zoneId`. The branch
+ * becomes testable the moment a second zone is authored — worth a case then,
+ * not a skipped one now.
  */
 
 import { describe, it, expect, beforeAll, beforeEach } from 'vitest';
@@ -146,6 +154,11 @@ beforeAll(async () => {
  * private, so it is waited out rather than read; MP is read, because a pool
  * short of the cost would reject the cast this case is about.
  */
+// The timeout has to clear the hook's own 60 s deadline, not sit under it:
+// vitest's default is 30 s, so a healer that legitimately takes longer to
+// refill its pool dies in the hook instead of raising the message this loop
+// was written to raise. Seven casts across the file drain it far enough that
+// the wait is no longer theoretical.
 beforeEach(async () => {
   await sleep(healCard.cooldownSeconds * 1000 + 300);
   const deadline = Date.now() + 60_000;
@@ -156,7 +169,7 @@ beforeEach(async () => {
       );
     await sleep(1000);
   }
-});
+}, 90_000);
 
 /**
  * What resolveHeal predicts for this healer, from the card's own power and the
@@ -256,6 +269,81 @@ verifies(
         // cast can leave behind.
         expect(await currentMp(healer)).toBeGreaterThanOrEqual(mpBefore);
         expect(await currentHp(ally)).toBe(hpBefore);
+      }, 180_000);
+
+      it('leaves the card cooldown unstamped when the cast is refused', async () => {
+        // The cooldown table is private, so the stamp is proved by what it
+        // would prevent rather than by reading it. beforeEach has waited the
+        // window open, so a refusal that stamped it would close the window
+        // again and this cast — attempted inside mend's own 2 s — would be
+        // rejected instead of landing.
+        expect(healCard.cooldownSeconds).toBeGreaterThan(0);
+        const ally = await allyOf(healer, 'HealNoStamp');
+        await wound(ally, 40);
+
+        await expect(
+          callReducer(healer.token, 'heal_characters', {
+            handSlot: 0,
+            characterIds: [ally.characterId],
+          }),
+        ).rejects.toThrow(
+          /does not heal and cannot be cast through heal_characters/,
+        );
+
+        const before = await currentHp(ally);
+        await callReducer(healer.token, 'heal_characters', {
+          handSlot: 1,
+          characterIds: [ally.characterId],
+        });
+        expect(await currentHp(ally)).toBeGreaterThan(before);
+      }, 180_000);
+
+      it('resolves a character named several times once', async () => {
+        const ally = await allyOf(healer, 'HealDeduped');
+        await wound(ally, 40);
+
+        const before = await currentHp(ally);
+        const expected = await predictedHeal();
+        expect(CEILING - before).toBeGreaterThanOrEqual(expected);
+
+        await callReducer(healer.token, 'heal_characters', {
+          handSlot: 1,
+          characterIds: [ally.characterId, ally.characterId, ally.characterId],
+        });
+
+        // Three names, one MP cost, one heal. A missing dedup would show as
+        // exactly triple, which is why the equality is on the single amount.
+        expect((await currentHp(ally)) - before).toBe(expected);
+      }, 180_000);
+
+      it('moves no combat or HP-regen clock, on caster or target', async () => {
+        const stampsOf = async (char: TestCharacter): Promise<string> => {
+          const [row] = await sqlRows(
+            char.token,
+            `SELECT last_combat_at, last_hp_regen_at FROM character ` +
+              `WHERE character_id = ${char.characterId}`,
+          );
+          return `${row.last_combat_at}|${row.last_hp_regen_at}`;
+        };
+
+        const ally = await allyOf(healer, 'HealUnstamped');
+        await wound(ally, 40);
+
+        // The spec's title claim, and the open question the issue asked: a
+        // heal is not an attack, so it must neither mark either side as having
+        // been in combat nor push a regen window out as the price of doing the
+        // job. Read back-to-back, inside the 6 s lockout the wound itself
+        // puts on the target's own regen.
+        const healerBefore = await stampsOf(healer);
+        const allyBefore = await stampsOf(ally);
+
+        await callReducer(healer.token, 'heal_characters', {
+          handSlot: 1,
+          characterIds: [ally.characterId],
+        });
+
+        expect(await stampsOf(healer)).toBe(healerBefore);
+        expect(await stampsOf(ally)).toBe(allyBefore);
       }, 180_000);
     });
   },
