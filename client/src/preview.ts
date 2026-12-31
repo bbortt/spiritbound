@@ -156,9 +156,14 @@ const PreviewScene = realizes(
       this.warning.setVisible(warningBox.checked);
       layOnGround(this.area, 0, 0, k);
 
+      // The enemy placeholder is the hit test's circle: flat, but depth-sorted.
+      ENEMIES.forEach(([x, y], i) => {
+        layOnGround(this.enemies[i], x, y, k);
+        standOnGround(this.enemies[i], x, y, k);
+      });
+
       // Upright, so only moved.
       standOnGround(this.player, X, Y, k);
-      ENEMIES.forEach(([x, y], i) => standOnGround(this.enemies[i], x, y, k));
       TREES.forEach(([x, y], i) => standOnGround(this.trees[i], x, y, k));
 
       // The same drawing without the projection, laid over the player.
