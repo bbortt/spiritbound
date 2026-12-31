@@ -29,6 +29,18 @@ Closing this gap should
 update this spec's Status/Description rather than silently changing the
 reducers out from under it.
 
+## Changes
+
+- **2026-12-31** — Recorded that wards make this gap load-bearing.
+  Until #202 an equippable passive moved no stat, so calling `equipCard` from
+  anywhere broke the design rule and nothing else. Wards now grant defence and
+  max HP through the proportional rescale, so a modified client can put one on
+  mid-fight and survive a hit that should have ended the character — which is
+  the "preparation over reaction" rule the permadeath pillar rests on. The gap
+  itself is unchanged and still open; what changed is what it costs.
+  Closing it still means a server-side spirit-proximity check in both
+  reducers, which needs spirit positions the module does not hold yet.
+
 ## Relations
 
 **Related**
