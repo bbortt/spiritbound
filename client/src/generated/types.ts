@@ -143,6 +143,7 @@ export type DamageSchool = __Infer<typeof DamageSchool>;
 export const EffectKind = __t.enum('EffectKind', {
   Damage: __t.unit(),
   Taunt: __t.unit(),
+  Heal: __t.unit(),
 });
 export type EffectKind = __Infer<typeof EffectKind>;
 
