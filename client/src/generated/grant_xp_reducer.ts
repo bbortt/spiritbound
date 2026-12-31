@@ -11,5 +11,6 @@ import {
 } from 'spacetimedb';
 
 export default {
+  characterId: __t.u64(),
   amount: __t.u64(),
 };

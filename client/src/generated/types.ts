@@ -304,6 +304,11 @@ export const ItemInstance = __t.object('ItemInstance', {
 });
 export type ItemInstance = __Infer<typeof ItemInstance>;
 
+export const ModuleOwner = __t.object('ModuleOwner', {
+  ownerIdentity: __t.identity(),
+});
+export type ModuleOwner = __Infer<typeof ModuleOwner>;
+
 // The tagged union or sum type for the algebraic type `PassiveKind`.
 export const PassiveKind = __t.enum('PassiveKind', {
   Ward: __t.unit(),

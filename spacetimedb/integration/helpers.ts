@@ -352,6 +352,7 @@ export async function raiseToLevel(
     const level = await characterLevel(char);
     if (level >= target) return;
     await callReducer(char.token, 'grant_xp', {
+      characterId: char.characterId,
       amount: level < target - 1 ? COARSE : FINE,
     });
   }
@@ -412,6 +413,7 @@ export async function grantItemDrop(
 
   try {
     await callReducer(char.token, 'spawn_item_drop', {
+      characterId: char.characterId,
       itemDefId: def.item_def_id,
     });
   } catch (err) {

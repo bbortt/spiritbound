@@ -12,7 +12,7 @@ lives on the Character row) and adds the same `amount` to
 `accountProgress.totalXpAllLives` (never resets, survives every death,
 lives on the account-level row).
 It is shared by the kill-XP path in
-`damageEnemy` and the public `grantXp` reducer, so there is exactly one
+`damageEnemy` and the owner-only `grantXp` reducer, so there is exactly one
 place this logic lives.
 
 **Rationale**
@@ -30,3 +30,13 @@ and that a second character's `accountProgress` is untouched.
 **Realizes**
 
 - [SYS-005](SYS-005-killing-enemies-grants-xp-that-levels-up-the-character.md)
+
+**Related**
+
+- [SW-096](SW-096-the-test-shaped-reducers-are-for-the-databases-owner-only.md) — who may call the reducer that reaches this path
+
+## Changes
+
+- **2026-12-31** — Said that `grantXp` is owner-only, not public.
+  GitHub issue #160 closed it to everyone but the identity that published the database ([SW-096](SW-096-the-test-shaped-reducers-are-for-the-databases-owner-only.md)).
+  What `_grantXp` itself does, and the two fields it writes, are unchanged.

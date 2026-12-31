@@ -93,12 +93,12 @@ jobs:
       - name: Bundle SpacetimeDB module
         run: pnpm run spacetime:bundle
       - name: Publish SpacetimeDB module
-        run: |
-          docker run --rm --network host \
-            -v "${{ github.workspace }}:/project" \
-            clockworklabs/spacetime:v2.19.0 publish --anonymous --no-config \
-            -j /project/spacetimedb/dist/bundle.js \
-            --server http://localhost:3000 spiritbound --yes
+        # Publishes as an identity the script mints and leaves beside the
+        # bundle: the module records its publisher as owner, and the
+        # integration suite needs that token for the owner-only test hooks.
+        run: node scripts/publish-module.mjs
+        env:
+          SPACETIME_HOST: http://localhost:3000
       - name: Integration tests
         run: pnpm run vitest:integration
       - name: Stop SpacetimeDB

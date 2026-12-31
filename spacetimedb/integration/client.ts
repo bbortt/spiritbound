@@ -14,6 +14,8 @@
  * it only sees what any other connected client could see over the wire.
  */
 
+import { readFileSync } from 'node:fs';
+
 const HOST = process.env.SPACETIME_HOST ?? 'http://localhost:3000';
 const DB = process.env.SPACETIME_DB ?? 'spiritbound';
 
@@ -29,6 +31,37 @@ export class ReducerError extends Error {
 export interface TestIdentity {
   identity: string;
   token: string;
+}
+
+/**
+ * The reducers that exist to make these tests deterministic. The module only
+ * accepts them from the identity that published the database, so
+ * `scripts/publish-module.mjs` mints one, publishes as it, and leaves its token
+ * beside the bundle for this client to pick up.
+ */
+const OWNER_ONLY_REDUCERS = new Set([
+  'spawn_enemy',
+  'grant_xp',
+  'spawn_item_drop',
+]);
+
+let owner: TestIdentity | undefined;
+
+/** The publishing identity, read once from what the publish script left. */
+function ownerIdentity(): TestIdentity {
+  if (owner) return owner;
+  const file = 'spacetimedb/dist/owner-identity.json';
+  try {
+    owner = JSON.parse(readFileSync(file, 'utf8')) as TestIdentity;
+  } catch (cause) {
+    throw new Error(
+      `${file} is missing or unreadable (${String(cause)}), so this suite ` +
+        'cannot call an owner-only reducer. Publish with ' +
+        '`pnpm run spacetime:publish:local` (or the CI publish step), which ' +
+        'writes it.',
+    );
+  }
+  return owner;
 }
 
 /** Mint a fresh SpacetimeDB identity + auth token. Every test uses its own. */
@@ -52,11 +85,22 @@ export async function callReducer(
   token: string,
   reducer: string,
   args: Record<string, unknown>,
+  /** `exactSender` sends this token even for an owner-only reducer, which is
+   * how a test proves the gate refuses somebody else. */
+  opts?: { exactSender?: boolean },
 ): Promise<void> {
+  // A test asks for an enemy, some XP or an item drop as itself; the module
+  // only takes those three from its owner. Swapped here rather than at ~20 call
+  // sites, so a test still reads as "this character does this". Everything
+  // else, including every rejection a test asserts on, goes as the caller.
+  const sender =
+    OWNER_ONLY_REDUCERS.has(reducer) && !opts?.exactSender
+      ? ownerIdentity().token
+      : token;
   const res = await fetch(`${HOST}/v1/database/${DB}/call/${reducer}`, {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${token}`,
+      Authorization: `Bearer ${sender}`,
       'Content-Type': 'application/json',
     },
     body: JSON.stringify(args),
