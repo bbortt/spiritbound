@@ -25,7 +25,7 @@
     "spacetime:generate": "pnpm spacetime:bundle && docker run --rm -v \"./:/project\" clockworklabs/spacetime:v2.19.0 generate --lang typescript -j /project/spacetimedb/dist/bundle.js -o /project/client/src/generated -y --include-private",
     "spacetime:login": "docker run --rm -it -v spiritbound-cli-config:/home/spacetime/.config/spacetime clockworklabs/spacetime:v2.19.0 login",
     "spacetime:publish": "pnpm spacetime:bundle && docker run --rm -v \"./:/project\" -v spiritbound-cli-config:/home/spacetime/.config/spacetime clockworklabs/spacetime:v2.19.0 publish --no-config -j /project/spacetimedb/dist/bundle.js --server maincloud spiritbound",
-    "spacetime:publish:local": "pnpm run db:restart && pnpm spacetime:bundle && pnpm run db:wait && docker run --rm --add-host=host.docker.internal:host-gateway -v \"./:/project\" clockworklabs/spacetime:v2.19.0 publish --anonymous --no-config -j /project/spacetimedb/dist/bundle.js --server http://host.docker.internal:3000 spiritbound --yes",
+    "spacetime:publish:local": "pnpm run db:restart && pnpm spacetime:bundle && pnpm run db:wait && node scripts/publish-module.mjs",
     "ui:start": "pnpm -C client dev",
     "vitest": "vitest run",
     "vitest:coverage": "vitest run --coverage",

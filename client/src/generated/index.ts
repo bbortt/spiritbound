@@ -79,6 +79,7 @@ import EquippedItemRow from './equipped_item_table';
 import ItemDefinitionRow from './item_definition_table';
 import ItemDropRow from './item_drop_table';
 import ItemInstanceRow from './item_instance_table';
+import ModuleOwnerRow from './module_owner_table';
 import PersonalSpiritRow from './personal_spirit_table';
 import ResourceRegenScheduleRow from './resource_regen_schedule_table';
 import ZoneRow from './zone_table';
@@ -510,6 +511,27 @@ const tablesSchema = __schema({
       ],
     },
     ItemInstanceRow,
+  ),
+  moduleOwner: __table(
+    {
+      name: 'module_owner',
+      indexes: [
+        {
+          accessor: 'ownerIdentity',
+          name: 'module_owner_owner_identity_idx_btree',
+          algorithm: 'btree',
+          columns: ['ownerIdentity'],
+        },
+      ],
+      constraints: [
+        {
+          name: 'module_owner_owner_identity_key',
+          constraint: 'unique',
+          columns: ['ownerIdentity'],
+        },
+      ],
+    },
+    ModuleOwnerRow,
   ),
   personalSpirit: __table(
     {

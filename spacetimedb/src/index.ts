@@ -488,6 +488,19 @@ const equippedCard = table(
  * `card_definition.baseCooldown`, and this table exists to be the authority
  * behind that display, not a second copy of it.
  */
+/**
+ * Who published this database. `init`'s sender is the database's owner, and it
+ * is the only identity this module can recognise as privileged without a login
+ * service: every player identity is minted anonymously by whoever asks.
+ *
+ * Not public: a client never reads it, and the gate below asks the index
+ * whether the caller *is* the owner rather than handing the row out.
+ */
+const moduleOwner = table(
+  { name: 'module_owner' },
+  { ownerIdentity: t.identity().primaryKey() },
+);
+
 const cardCooldown = table(
   {
     name: 'card_cooldown',
@@ -803,6 +816,7 @@ const enemyRespawnSchedule = table(
 
 const db = schema({
   zone,
+  moduleOwner,
   cardDefinition,
   itemDefinition,
   accountProgress,
@@ -968,8 +982,32 @@ function _ensureRepeatingSchedules(ctx: any): void {
   }
 }
 
+/**
+ * Refuses a caller that is not this database's owner.
+ *
+ * For the reducers that exist to make tests deterministic: they spawn enemies,
+ * grant XP and conjure item drops, none of which a player may do. A scheduled
+ * reducer or procedure calls as the database itself, which is allowed, because
+ * that is the module acting on its own behalf.
+ */
+const _requireOwner = realizes(
+  SwTraceables.SW_096_THE_TEST_SHAPED_REDUCERS_ARE_FOR_THE_DATABASES_OWNER_ONLY,
+  function _requireOwner(ctx: any, reducer: string): void {
+    if (ctx.senderAuth?.isInternal) return;
+    if (ctx.db.moduleOwner.ownerIdentity.find(ctx.sender)) return;
+    throw new SenderError(
+      `${reducer} is a test hook and only this database's owner may call it`,
+    );
+  },
+);
+
 /** Runs once when the module is first published. Seeds cards/items/zones + enemies and starts the damage ticker. */
 export const init = db.init((ctx) => {
+  // `init` is the one place the owner is knowable: its sender is the identity
+  // that published the database. It runs once per database, so a database
+  // published before this table existed has no owner row and the reducers
+  // below stay shut until it is published fresh.
+  ctx.db.moduleOwner.insert({ ownerIdentity: ctx.sender });
   _doSeedCards(ctx);
   _doSeedItems(ctx);
   _doSeedZones(ctx);
@@ -1749,11 +1787,18 @@ export const move = db.reducer({ x: t.f32(), y: t.f32() }, (ctx, { x, y }) => {
   ctx.db.character.characterId.update({ ...char, posX: x, posY: y });
 });
 
-export const grantXp = db.reducer({ amount: t.u64() }, (ctx, { amount }) => {
-  const char = activeCharacter(ctx);
-  if (!char) return;
-  _grantXp(ctx, char, amount);
-});
+// Takes the character to raise, because the owner has none of its own: the
+// identity that publishes a database never plays on it, so a hook that read
+// `activeCharacter` would have nothing to act on.
+export const grantXp = db.reducer(
+  { characterId: t.u64(), amount: t.u64() },
+  (ctx, { characterId, amount }) => {
+    _requireOwner(ctx, 'grant_xp');
+    const char = ctx.db.character.characterId.find(characterId);
+    if (!char) return;
+    _grantXp(ctx, char, amount);
+  },
+);
 
 export const applyDamage = realizes(
   SwTraceables.SW_094_APPLY_DAMAGE_ONLY_DAMAGES_THE_CALLERS_OWN_CHARACTER,
@@ -2254,6 +2299,7 @@ const ENEMY_COLUMN_MAX = 2147483647;
 export const spawnEnemy = db.reducer(
   { zoneId: t.u32(), x: t.f32(), y: t.f32(), level: t.u32() },
   (ctx, { zoneId, x, y, level }) => {
+    _requireOwner(ctx, 'spawn_enemy');
     // `spawn_enemy` is public, so `level` comes from the caller and nothing
     // else bounds it. Two things go wrong without a check here: at 1000 it
     // writes a 50,000 HP, 4,000-damage enemy into a permadeath game where every
@@ -2776,11 +2822,13 @@ export const pickupItem = realizes(
  * real path: proximity pickup, bag room, the despawn clock, permadeath. It
  * writes no `itemInstance`: the item still has to be picked up like any other.
  */
+// Takes the character to drop beside, for the same reason `grant_xp` does.
 export const spawnItemDrop = db.reducer(
-  { itemDefId: t.u64() },
-  (ctx, { itemDefId }) => {
-    const char = activeCharacter(ctx);
-    if (!char) throw new SenderError('No active character');
+  { characterId: t.u64(), itemDefId: t.u64() },
+  (ctx, { characterId, itemDefId }) => {
+    _requireOwner(ctx, 'spawn_item_drop');
+    const char = ctx.db.character.characterId.find(characterId);
+    if (!char) throw new SenderError(`No character ${characterId}`);
     if (!ctx.db.itemDefinition.itemDefId.find(itemDefId))
       throw new SenderError(`No item definition ${itemDefId}`);
 
