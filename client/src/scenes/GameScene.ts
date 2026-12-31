@@ -23,6 +23,8 @@ import { CollectionPanel } from '../ui/CollectionPanel';
 import { InventoryPanel } from '../ui/InventoryPanel';
 import { CharacterSheet } from '../ui/CharacterSheet';
 import { computeEffectiveStats } from '../effectiveStats';
+import { equippedPassives } from '../passiveSlots';
+import { wardSources } from '../../../spacetimedb/src/rules/stats';
 import { xpProgress } from '../levelCurve';
 import { enemyLevelColor } from '../enemyLevelBand';
 import { shapeHitsCircle } from '../castGeometry';
@@ -392,6 +394,7 @@ export class GameScene extends Phaser.Scene {
   private slot1Y = 0;
   private slotArt!: Phaser.GameObjects.Graphics;
   private slotLabels: Phaser.GameObjects.Text[] = [];
+  private passiveLabels: Phaser.GameObjects.Text[] = [];
 
   private hudBars!: Phaser.GameObjects.Graphics;
   private hpText!: Phaser.GameObjects.Text;
@@ -962,7 +965,16 @@ export class GameScene extends Phaser.Scene {
 
   // ── Effective stats (race base + equipped gear; see effectiveStats.ts) ────────
 
-  /** maxHp/maxMp no longer scale with character level — they come from race base + gear. */
+  private _localPassives() {
+    return equippedPassives(
+      this.localCharacter?.characterId ?? 0n,
+      this.localEquipped.values(),
+      (id) => this.localCardInst.get(id)?.cardDefId,
+      (id) => this._cardDefs.get(id),
+    );
+  }
+
+  /** maxHp/maxMp no longer scale with character level — they come from race base, gear and wards. */
   private _localMaxResources(): { maxHp: number; maxMp: number } {
     const defs: ItemDefinition[] = [];
     for (const eq of this.localEquippedItem.values()) {
@@ -970,7 +982,10 @@ export class GameScene extends Phaser.Scene {
       const def = inst ? this._itemDefs.get(inst.itemDefId) : null;
       if (def) defs.push(def);
     }
-    const stats = computeEffectiveStats(defs);
+    const stats = computeEffectiveStats([
+      ...defs,
+      ...wardSources(this._localPassives().map((p) => p.def)),
+    ]);
     return { maxHp: stats.maxHp, maxMp: stats.maxMp };
   }
 
@@ -1634,6 +1649,13 @@ export class GameScene extends Phaser.Scene {
         CARD_SH - 4,
       );
     });
+
+    const passives = this._localPassives();
+    this.passiveLabels.forEach((label, i) =>
+      label.setText(passives.find((p) => p.slotIndex === i)?.def.name ?? ''),
+    );
+    this.characterSheet?.setPassives(passives.map((p) => p.def));
+    this._updateHud(); // a ward can change both maxima
   }
 
   // ── Input ─────────────────────────────────────────────────────────────────────
@@ -2634,23 +2656,22 @@ export class GameScene extends Phaser.Scene {
     }
 
     this.slotArt = this.add.graphics().setScrollFactor(0).setDepth(10);
-    this.slotLabels = Array.from({ length: activeCount }, (_, i) =>
+    const label = (x: number, y: number) => (_: unknown, i: number) =>
       this.add
-        .text(
-          ax + i * (CARD_SW + CARD_GAP) + CARD_SW / 2,
-          activeY + CARD_SH / 2,
-          '',
-          {
-            fontSize: '9px',
-            color: '#ffffff',
-            fontFamily: 'monospace',
-            align: 'center',
-            wordWrap: { width: CARD_SW - 4 },
-          },
-        )
+        .text(x + i * (CARD_SW + CARD_GAP) + CARD_SW / 2, y + CARD_SH / 2, '', {
+          fontSize: '9px',
+          color: '#ffffff',
+          fontFamily: 'monospace',
+          align: 'center',
+          wordWrap: { width: CARD_SW - 4 },
+        })
         .setOrigin(0.5)
         .setScrollFactor(0)
-        .setDepth(11),
+        .setDepth(11);
+    this.slotLabels = Array.from({ length: activeCount }, label(ax, activeY));
+    this.passiveLabels = Array.from(
+      { length: passiveCount },
+      label(px, passiveY),
     );
   }
 

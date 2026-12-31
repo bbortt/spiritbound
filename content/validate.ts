@@ -10,6 +10,8 @@ import {
   SysTraceables,
 } from '../src/clew/traceables/clew';
 
+import { StatModifiersSchema } from './validateEquipment';
+
 export { loadCards } from './loader';
 
 const RARITY = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
@@ -34,6 +36,8 @@ export const CardSchema = realizes(
       rarity: z.enum(RARITY),
       type: z.enum(TYPE),
       passiveKind: z.enum(PASSIVE_KIND).optional(),
+      // What a ward adds while it is held, in the shape an item declares.
+      stats: StatModifiersSchema.optional(),
       effectKind: z.enum(EFFECT_KIND).optional(),
       school: z.enum(SCHOOL),
       shape: z.enum(SHAPE),
@@ -97,6 +101,7 @@ const crossCheck = realizes(
     ConTraceables.CON_014_LEGENDARY_CARDS_NEED_MINLEVEL_THIRTY_FIVE_EPIC_CARDS_NEED_TWENTY,
     ConTraceables.CON_015_A_WARD_PASSIVE_CARD_MUST_HAVE_ZERO_MP_COST,
     ConTraceables.CON_049_A_TAUNT_DEALS_NO_DAMAGE_TO_THE_ENEMY_IT_PROVOKES,
+    ConTraceables.CON_053_EVERY_WARD_DECLARES_A_STAT_AND_NO_OTHER_CARD_DOES,
   ] as const,
   function crossCheck(cards: CardDef[]): string[] {
     const errors: string[] = [];
@@ -126,6 +131,13 @@ const crossCheck = realizes(
         errors.push(
           `${card.slug}: ward passive must have mpCost === 0 (got ${card.mpCost})`,
         );
+      }
+      if (card.passiveKind === 'ward') {
+        if (!Object.values(card.stats ?? {}).some((value) => value !== 0)) {
+          errors.push(`${card.slug}: ward must declare a non-zero stat`);
+        }
+      } else if (card.stats !== undefined) {
+        errors.push(`${card.slug}: only a ward may declare stats`);
       }
       if (card.effectKind === 'taunt' && card.basePower !== 0) {
         errors.push(

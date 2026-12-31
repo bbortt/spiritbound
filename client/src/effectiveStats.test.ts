@@ -6,6 +6,7 @@ import { RACE_BASE, computeEffectiveStats } from './effectiveStats';
 import {
   computeRaceBase,
   computeEffectiveStats as serverComputeEffectiveStats,
+  wardSources,
 } from '../../spacetimedb/src/rules/stats';
 import {
   ArchTraceables,
@@ -79,6 +80,26 @@ verifies(
           mods,
         );
         expect(clientResult).toEqual(serverResult);
+      });
+    });
+  },
+);
+
+verifies(
+  SwTraceables.SW_091_AN_EQUIPPED_WARD_IS_THE_THIRD_ADDITIVE_SOURCE_OF_EFFECTIVE_STATS,
+  () => {
+    describe('race base, gear and wards', () => {
+      it('add up in one sum on the client and on the server', () => {
+        const gear = [item({ maxHp: 15, physicalDef: 8 })];
+        const passives = [
+          { statModifiers: { ...zeroStats(), maxHp: 20 } },
+          { statModifiers: undefined }, // a triggered passive
+        ];
+        const sources = [...gear, ...wardSources(passives)];
+        const result = computeEffectiveStats(sources);
+        expect(result.maxHp).toBe(RACE_BASE.maxHp + 15 + 20);
+        expect(result.physicalDef).toBe(RACE_BASE.physicalDef + 8);
+        expect(serverComputeEffectiveStats(RACE_BASE, sources)).toEqual(result);
       });
     });
   },

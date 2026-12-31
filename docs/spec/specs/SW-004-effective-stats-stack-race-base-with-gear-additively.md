@@ -14,6 +14,8 @@ The result is never written to any table row — every consumer
 (`resolveHit`, HP/MP max, the client HUD and character sheet) recomputes
 it from current equip state at the moment it is needed.
 
+A ward in a passive slot adds its modifiers to the same sum; [SW-091](SW-091-an-equipped-ward-is-the-third-additive-source-of-effective-stats.md) owns that source.
+
 **Rationale**
 Per the architecture's derived-values rule (`docs/spec/architecture.md`),
 a value computable from other stored state must not itself be stored —
@@ -39,3 +41,8 @@ asserts every field equals `raceBase[field] + itemA.statModifiers[field]
 **Related**
 
 - [ARCH-002](ARCH-002-client-effective-stats-is-a-hand-synced-duplicate.md) — the client's hand-synced duplicate of this formula
+
+## Changes
+
+- **2026-12-31** — Named wards as a further source of the sum (STR-026).
+  How race base and gear add up is unchanged.

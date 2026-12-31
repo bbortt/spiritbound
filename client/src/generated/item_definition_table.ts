@@ -13,10 +13,10 @@ import {
   Rarity,
   DamageSchool,
   ShapeType,
+  StatBlock,
   ItemCategory,
   EquipSlot,
   ArmorWeight,
-  StatBlock,
 } from './types';
 
 export default __t.row({

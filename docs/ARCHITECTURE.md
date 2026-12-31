@@ -497,6 +497,23 @@ Code never reads a position back from a drawn object.
 The whole tile layer is squashed, including cliff faces and walls, which are vertical and should keep their height.
 That stays until they are drawn as props.
 
+## Wards are data, triggered passives will be listeners — 2026
+
+**Context:** A passive card is either a ward, which is always on, or triggered, which reacts to an event.
+One listener mechanism for both was considered.
+
+**Decision:** A ward is stat modifiers and nothing else, and joins race base and gear in the one sum (`SW-091`).
+Effective stats are computed on every read, so a listener that adds a ward's stats on equip would keep a second copy that can go stale.
+`equippedPassives` in `index.ts` is the one place that finds a character's held passives.
+
+Triggered passives are not built, because no card needs one yet.
+The intended shape is a registry of pure handlers in `rules/`, each named by the event it reacts to (a kill, a hit taken, a lethal hit).
+The reducers call it at those points with the result of `equippedPassives`.
+A handler returns effects and never writes a table, handlers run in slot order, and an effect caused by a passive triggers no further passive.
+
+**Consequences:** A new ward is an entry in `content/cards.json` and needs no code.
+A Hand change goes through the same HP and MP rescale as a gear change (`SW-003`).
+
 ## Non-player clients are probes, never authority — 2026
 
 **Context:** A recurring proposal is to move automatic gameplay out of the

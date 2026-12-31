@@ -72,6 +72,9 @@ export const CardDefinition = __t.object('CardDefinition', {
   mpCost: __t.i32(),
   minCharacterLevel: __t.u32(),
   flavor: __t.string(),
+  get statModifiers() {
+    return __t.option(StatBlock);
+  },
 });
 export type CardDefinition = __Infer<typeof CardDefinition>;
 

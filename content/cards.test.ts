@@ -39,6 +39,7 @@ function validWardCard(overrides: Partial<CardDef> = {}): CardDef {
     rarity: 'common',
     type: 'passive',
     passiveKind: 'ward',
+    stats: { physicalDef: 1 },
     school: 'physical',
     shape: 'cone',
     basePower: 10,
@@ -332,6 +333,31 @@ verifies(
         expect(errors).toEqual([
           'test-ward: theme: theme must not be set for passive cards',
         ]);
+      });
+    });
+  },
+);
+
+verifies(
+  ConTraceables.CON_053_EVERY_WARD_DECLARES_A_STAT_AND_NO_OTHER_CARD_DOES,
+  () => {
+    describe('ward stats', () => {
+      it('every shipped ward passes', () => {
+        const wards = cards.filter((c) => c.passiveKind === 'ward');
+        expect(wards.length).toBeGreaterThan(0);
+        expect(validateCards(wards).errors).toEqual([]);
+      });
+
+      it.each([
+        ['a ward without stats', validWardCard({ stats: undefined })],
+        ['a ward with only zeros', validWardCard({ stats: { maxHp: 0 } })],
+        ['an active card', validActiveCard({ stats: { maxHp: 1 } })],
+        [
+          'a triggered passive',
+          validWardCard({ passiveKind: 'triggered', stats: { maxHp: 1 } }),
+        ],
+      ])('rejects %s', (_name, card) => {
+        expect(validateCards([card]).valid).toBe(false);
       });
     });
   },
