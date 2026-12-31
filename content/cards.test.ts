@@ -63,6 +63,21 @@ function validTauntCard(overrides: Partial<CardDef> = {}): CardDef {
   };
 }
 
+/** A minimal, schema-valid heal card, ready to mutate into a violation. */
+function validHealCard(overrides: Partial<CardDef> = {}): CardDef {
+  return {
+    ...validActiveCard({
+      effectKind: 'heal',
+      basePower: 12,
+      cooldownSeconds: 2,
+      school: 'magical',
+      shape: 'circle',
+      theme: 'spirit',
+    }),
+    ...overrides,
+  };
+}
+
 describe('card definitions — schema', () => {
   it('all cards pass Zod schema validation', () => {
     const { valid, errors } = validateCards(cards);
@@ -113,6 +128,17 @@ describe('card definitions — balance rules', () => {
         card.basePower,
         `${card.slug}: taunt must have basePower === 0`,
       ).toBe(0);
+    }
+  });
+
+  it('the shipped heal card carries power', () => {
+    const heals = cards.filter((c) => c.effectKind === 'heal');
+    expect(heals.length, 'the shipped set includes a heal').toBeGreaterThan(0);
+    for (const card of heals) {
+      expect(
+        card.basePower,
+        `${card.slug}: heal must have basePower > 0`,
+      ).toBeGreaterThan(0);
     }
   });
 
@@ -242,7 +268,12 @@ verifies(
         expect(valid, errors.join('\n')).toBe(true);
       });
 
-      it('rejects an effectKind value outside damage and taunt', () => {
+      it('accepts an active card that declares heal', () => {
+        const { valid, errors } = validateCards([validHealCard()]);
+        expect(valid, errors.join('\n')).toBe(true);
+      });
+
+      it('rejects an effectKind value outside damage, taunt and heal', () => {
         const forged = {
           ...validActiveCard(),
           effectKind: 'bleed',
@@ -333,6 +364,43 @@ verifies(
         expect(errors).toEqual([
           'test-ward: theme: theme must not be set for passive cards',
         ]);
+      });
+    });
+  },
+);
+
+verifies(
+  SwTraceables.SW_095_A_HEAL_CAST_LANDS_ON_CHARACTERS_CLAMPS_TO_MISSING_HP_AND_STAMPS_NO_COMBAT_CLOCK,
+  () => {
+    describe('SW-095 heal card power', () => {
+      it('accepts a heal card with positive basePower', () => {
+        const { valid, errors } = validateCards([validHealCard()]);
+        expect(valid, errors.join('\n')).toBe(true);
+      });
+
+      it('rejects a heal card with basePower zero', () => {
+        const { valid, errors } = validateCards([
+          validHealCard({ basePower: 0 }),
+        ]);
+        expect(valid).toBe(false);
+        expect(errors.join('\n')).toMatch(/heal card must have basePower > 0/);
+      });
+
+      it('rejects a heal card with negative basePower', () => {
+        const { valid, errors } = validateCards([
+          validHealCard({ basePower: -5 }),
+        ]);
+        expect(valid).toBe(false);
+        // The schema's own non-negative floor catches this before crossCheck
+        // sees the card; crossCheck owns the zero the floor deliberately lets
+        // through for a declared effect kind.
+        expect(errors.join('\n')).toMatch(/basePower/);
+      });
+
+      it('the shipped heal card validates', () => {
+        const heals = cards.filter((c) => c.effectKind === 'heal');
+        expect(heals, 'the shipped set includes a heal').not.toEqual([]);
+        expect(validateCards(heals).errors).toEqual([]);
       });
     });
   },

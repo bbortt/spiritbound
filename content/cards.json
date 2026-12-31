@@ -226,5 +226,20 @@
     "mpCost": 15,
     "minLevel": 1,
     "flavor": "You plant yourself in the gap and make yourself the only thing the beast wants to answer to."
+  },
+  {
+    "slug": "mend",
+    "name": "Mend",
+    "rarity": "common",
+    "type": "active",
+    "effectKind": "heal",
+    "school": "magical",
+    "shape": "circle",
+    "theme": "spirit",
+    "basePower": 20,
+    "cooldownSeconds": 2.0,
+    "mpCost": 15,
+    "minLevel": 1,
+    "flavor": "You press a thread of warm spirit-light into the wound and hold it there until it closes on its own."
   }
 ]

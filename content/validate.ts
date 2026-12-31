@@ -17,7 +17,7 @@ export { loadCards } from './loader';
 const RARITY = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
 const TYPE = ['active', 'passive'] as const;
 const PASSIVE_KIND = ['ward', 'triggered'] as const;
-const EFFECT_KIND = ['damage', 'taunt'] as const;
+const EFFECT_KIND = ['damage', 'taunt', 'heal'] as const;
 const SCHOOL = ['physical', 'magical'] as const;
 const SHAPE = ['cone', 'line', 'arc', 'circle'] as const;
 const THEME = ['fire', 'earth', 'blade', 'spirit', 'sound'] as const;
@@ -43,8 +43,9 @@ export const CardSchema = realizes(
       shape: z.enum(SHAPE),
       theme: z.enum(THEME).optional(),
       // Non-negative rather than positive because a taunt card carries no damage
-      // figure at all; the two superRefine rules below keep every other card
-      // exactly as strictly positive as this field used to be on its own.
+      // figure at all; the superRefine rule below keeps every other card exactly
+      // as strictly positive as this field used to be on its own, and the two
+      // kinds that differ from that each own their power rule in crossCheck.
       basePower: z.number().nonnegative(),
       cooldownSeconds: z.number().min(0),
       mpCost: z.number().int().min(0),
@@ -83,7 +84,14 @@ export const CardSchema = realizes(
               : 'theme must not be set for passive cards',
         });
       }
-      if (card.effectKind !== 'taunt' && card.basePower <= 0) {
+      // Taunt and heal are exempt so that each kind's own rule in crossCheck
+      // below is the one that fires: a heal card with no power has to be
+      // reported as a heal that heals nothing, not as a generic missing power.
+      if (
+        card.effectKind !== 'taunt' &&
+        card.effectKind !== 'heal' &&
+        card.basePower <= 0
+      ) {
         ctx.addIssue({
           code: 'custom',
           path: ['basePower'],
@@ -102,6 +110,7 @@ const crossCheck = realizes(
     ConTraceables.CON_015_A_WARD_PASSIVE_CARD_MUST_HAVE_ZERO_MP_COST,
     ConTraceables.CON_049_A_TAUNT_DEALS_NO_DAMAGE_TO_THE_ENEMY_IT_PROVOKES,
     ConTraceables.CON_053_EVERY_WARD_DECLARES_A_STAT_AND_NO_OTHER_CARD_DOES,
+    SwTraceables.SW_095_A_HEAL_CAST_LANDS_ON_CHARACTERS_CLAMPS_TO_MISSING_HP_AND_STAMPS_NO_COMBAT_CLOCK,
   ] as const,
   function crossCheck(cards: CardDef[]): string[] {
     const errors: string[] = [];
@@ -142,6 +151,11 @@ const crossCheck = realizes(
       if (card.effectKind === 'taunt' && card.basePower !== 0) {
         errors.push(
           `${card.slug}: taunt card must have basePower === 0 (got ${card.basePower})`,
+        );
+      }
+      if (card.effectKind === 'heal' && !(card.basePower > 0)) {
+        errors.push(
+          `${card.slug}: heal card must have basePower > 0 (got ${card.basePower})`,
         );
       }
     }
