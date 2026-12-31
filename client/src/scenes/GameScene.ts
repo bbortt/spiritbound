@@ -1298,6 +1298,9 @@ export class GameScene extends Phaser.Scene {
     const bodyGfx = this.add.graphics();
     bodyGfx.fillStyle(0x8b0000, 1);
     bodyGfx.fillCircle(0, 0, ENEMY_R);
+    // Until enemies have art, the body is the circle the hit test uses, so it
+    // is squashed like the ground. standOnGround keeps that scale.
+    layOnGround(bodyGfx, row.posX, row.posY);
     standOnGround(bodyGfx, row.posX, row.posY);
 
     const hpBarGfx = this.add.graphics().setDepth(2);

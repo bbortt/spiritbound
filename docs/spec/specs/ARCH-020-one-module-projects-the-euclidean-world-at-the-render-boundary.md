@@ -13,6 +13,7 @@ Render space is what Phaser calls its own world coordinates: the camera's scroll
 
 - Only what lies on the ground is foreshortened, by taking the factor as its vertical scale.
   A figure or a prop moves to its projected position and keeps its own proportions, and a character's feet stand on that position.
+  An enemy without art is drawn as the circle the hit test uses, so that circle is foreshortened like the ground.
 - Depth comes from the point where an object touches the ground, never from its picture's middle or top.
 - A cursor position is converted back once, where input enters, and everything after that works in world coordinates.
 - The factor is a rendering decision: it is a constant in this module and not a value in `content/config.json`.
@@ -48,3 +49,5 @@ Reviewed by confirming that nothing under `spacetimedb/` and not `castGeometry.t
 - **2026-12-31** — Fixed the factor at 0.65, and extended the module's use from the preview page to the game.
   The owner chose the value on the preview page against the real art.
   Also added that a character's feet stand on its position: a fixed offset below it does not shrink with the factor, so the figure looked detached from the ground.
+- **2026-12-31** — Said that an enemy's placeholder circle is foreshortened.
+  Drawn upright it was taller than the body the hit test uses, so an enemy could visibly touch a cast's outline and not be hit, against CON-051.
