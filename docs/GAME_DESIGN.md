@@ -142,6 +142,8 @@ Set bonus stats feed card scaling
   deals none, so it carries no power number at all).
 - **Passives** come in two kinds: **wards** (protective — mitigation, shields,
   resistances) and **triggered** (fire on a condition, e.g. every 3rd hit).
+  A ward adds its stats for as long as it is held in a passive slot (`SW-091`).
+  Triggered passives do not exist yet.
 - Unequipped cards live in inventory; the equipped Hand lives in the **deck**
   (separate from inventory, swapped at spirits — see Spirit System).
 - Card numbers (damage, healing, etc.) scale with **character level** so old cards never become dead loot.
@@ -1112,7 +1114,7 @@ Permanent progress that survives every death — _access and cosmetics, never po
     card roll; gear destroyed on death).
     Not yet
     implemented: a real Race table (computeRaceBase is a single hard-coded
-    stub), ward-passive card stats feeding effective_stats, set bonuses,
+    stub), triggered passives, set bonuses,
     difficulty-based item rarity scaling, and armor weight classes as a wear
     gate check (still bias-only per design — no code path needs one yet).
     Client inventory/equip UI now exists: InventoryPanel (I key, bag grid

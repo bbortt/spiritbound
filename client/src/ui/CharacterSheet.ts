@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 import type {
+  CardDefinition,
   Character,
   ItemDefinition,
   ItemInstance,
@@ -9,6 +10,7 @@ import type {
   StatBlock,
 } from '../db';
 import { RACE_BASE, computeEffectiveStats } from '../effectiveStats';
+import { wardSources } from '../../../spacetimedb/src/rules/stats';
 import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 import { BODY_SLOTS, findEquippedInSlot } from '../paperDoll';
 
@@ -142,6 +144,17 @@ function fmtTotal(key: keyof StatBlock, value: number): string {
   return Number.isInteger(value) ? `${value}` : value.toFixed(1);
 }
 
+/** What a ward adds, e.g. `+3 Physical Def, +20 Max HP`. */
+export function describeModifiers(modifiers: StatBlock): string {
+  return (Object.keys(STAT_LABEL) as (keyof StatBlock)[])
+    .filter((k) => modifiers[k] !== 0)
+    .map(
+      (k) =>
+        `${modifiers[k] > 0 ? '+' : ''}${fmtTotal(k, modifiers[k])} ${STAT_LABEL[k]}`,
+    )
+    .join(', ');
+}
+
 function rarityTag(v: unknown): string {
   return String((v as any)?.tag ?? v);
 }
@@ -212,6 +225,7 @@ export class CharacterSheet {
   private _defs = new Map<bigint, ItemDefinition>();
   private _instances = new Map<bigint, ItemInstance>();
   private _equipped = new Map<bigint, EquippedItem>(); // key = equippedItemId
+  private _passives: CardDefinition[] = [];
 
   constructor() {
     if (!document.getElementById('sb-charsheet-css')) {
@@ -264,6 +278,11 @@ export class CharacterSheet {
     if (this._open) this._render();
   }
 
+  setPassives(defs: CardDefinition[]) {
+    this._passives = defs;
+    if (this._open) this._render();
+  }
+
   onItemDefRow(def: ItemDefinition) {
     this._defs.set(def.itemDefId, def);
     if (this._open) this._render();
@@ -310,10 +329,13 @@ export class CharacterSheet {
   }
 
   private _effectiveStats(): StatBlock {
-    return computeEffectiveStats(this._equippedDefs());
+    return computeEffectiveStats([
+      ...this._equippedDefs(),
+      ...wardSources(this._passives),
+    ]);
   }
 
-  private _gearBonus(): StatBlock {
+  private _statBonus(): StatBlock {
     const total = this._effectiveStats();
     const bonus = { ...total };
     for (const key of Object.keys(bonus) as (keyof StatBlock)[]) {
@@ -389,7 +411,8 @@ export class CharacterSheet {
 
   private _renderStats(): string {
     const total = this._effectiveStats();
-    const bonus = this._gearBonus();
+    const bonus = this._statBonus();
+    const wards = wardSources(this._passives);
     return `
       <div class="sb-stat-group">
         <div class="sb-stat-group-title">Attributes</div>
@@ -419,6 +442,19 @@ export class CharacterSheet {
           </div>`,
         ).join('')}
       </div>
+      ${
+        wards.length === 0
+          ? ''
+          : `<div class="sb-stat-group">
+        <div class="sb-stat-group-title">Wards (included above)</div>
+        ${wards
+          .map(
+            (w) =>
+              `<div class="sb-stat-row" title="${w.flavor}"><span>${w.name}</span><span>${describeModifiers(w.statModifiers)}</span></div>`,
+          )
+          .join('')}
+      </div>`
+      }
     `;
   }
 

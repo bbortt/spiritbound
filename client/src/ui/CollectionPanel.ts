@@ -3,6 +3,7 @@
 
 import type { CardDefinition, CardInstance, EquippedCard } from '../db';
 import type { EffectKind } from '../generated/types';
+import { describeModifiers } from './CharacterSheet';
 import {
   decideCardEquip,
   takenSlots,
@@ -582,11 +583,14 @@ export class CollectionPanel {
     const cooldown = Math.round(def.baseCooldown * 10) / 10;
     // A taunt has no power to show — `Power: 0` reads as a card that does
     // nothing — so the line names the effect instead. Cooldown and MP are
-    // what the rest of the line still tells the player.
+    // what the rest of the line still tells the player. A ward's base power is
+    // read by nothing, so its line names what it adds.
     const headline =
       effectKindOf(def) === 'Taunt'
         ? 'Effect: Taunt — provokes the enemy onto you'
-        : `Power: ${def.basePower}`;
+        : def.statModifiers
+          ? describeModifiers(def.statModifiers)
+          : `Power: ${def.basePower}`;
     return `<div class="sb-tooltip">
       <div class="sb-tooltip-title" style="color:${color}">${def.name}</div>
       <div>${rarity} · ${type} · ${school}</div>

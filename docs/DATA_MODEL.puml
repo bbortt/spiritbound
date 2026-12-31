@@ -171,6 +171,7 @@ package "Definitions (content)" <<Frame>> {
     min_character_level : u32    ' level gate to EQUIP (kept thru death, re-earned)
                                   ' ALSO gates drop eligibility (killer's level), see note
     flavor : String              ' lore-keeper domain
+    stat_modifiers : StatBlock {optional} ' wards only; added while held
   }
 
   class ItemDefinition {
@@ -272,7 +273,7 @@ package "Runtime (instances)" <<Frame>> {
     created_at : Timestamp
     died_at : Timestamp               ' null while alive
     last_level_up_at : Timestamp {optional} ' set by _grantXp on a level increase; client watches this to trigger the level-up flash
-    effective_stats : StatBlock {derived} ' race base + equipped gear, in rules/
+    effective_stats : StatBlock {derived} ' race base + equipped gear + held wards, in rules/
   }
 
   class CardInstance {
@@ -474,6 +475,7 @@ CardEvolution "*" -- "1" CardDefinition : evolves to >
 
 Race ..> StatBlock : base_stats
 ItemDefinition ..> StatBlock : stat_modifiers
+CardDefinition ..> StatBlock : stat_modifiers
 Character ..> StatBlock : effective_stats
 SetBonus ..> StatBlock : bonus_stats
 
@@ -615,14 +617,13 @@ end note
 
 note as N_Derived
   **Computed in rules/, not stored:**
-  effective_stats = race base + equipped gear, IMPLEMENTED in
+  effective_stats = race base + equipped gear + held wards, IMPLEMENTED in
   rules/stats.ts (computeRaceBase + computeEffectiveStats) and wired
   into resolveHit via index.ts#buildEffectiveStats. race base is
   currently a single hard-coded stub (computeRaceBase ignores its
   raceId arg) — the Race table/class above is still aspirational,
   no race_id column exists on Character yet. Still deferred: SET
-  BONUSES (count equipped items sharing set_id vs pieces_required)
-  and ward-passive card stats. Sets re-form each life (gear lost on
+  BONUSES (count equipped items sharing set_id vs pieces_required). Sets re-form each life (gear lost on
   death), so they must be repeatably attainable. CHAIN/EVOLUTION are
   content graphs over CardDefinition, giving skill-tree depth without
   point-buy.

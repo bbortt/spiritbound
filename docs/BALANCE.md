@@ -759,6 +759,24 @@ else (card casts still scale off `physicalAttack`/`magicAttack` only, per
 `GAME_DESIGN.md`'s stat table), so `weaponDamage` would otherwise be a
 dead stat on every weapon in `equipment.json`.
 
+## Ward cards
+
+What a ward adds while it is held in a passive slot (`stats` in `content/cards.json`, `SW-091`).
+First pass, not playtested.
+
+| Card         | Rarity   | Level | Stats                         |
+| ------------ | -------- | ----: | ----------------------------- |
+| Spirit Ward  | common   |     1 | `physicalDef` 3, `magicDef` 3 |
+| Lantern Ward | common   |     4 | `maxHp` 20                    |
+| Tithe Ward   | uncommon |    10 | `physicalDef` 8, `maxHp` 15   |
+
+- A ward stays below a chest or leg piece of its rarity, because an attuned ward survives death and gear does not.
+- Every enemy hit is physical today, so `magicDef` protects from nothing yet.
+  A ward must not rely on it alone.
+- Defence is flat, so a ward is strongest against many small hits.
+  Spirit Ward takes a level 1 enemy's cast from 8 to 5 and a level 10 enemy's from 75 to 72.
+- `basePower` is still required on a ward and read by nothing.
+
 ## Starter equipment (vertical slice)
 
 `content/equipment.json` — 6 common/uncommon items seeded via `seedItems`.

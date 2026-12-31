@@ -21,6 +21,8 @@ The collection panel applies the same rule before offering the action, so a held
 That covers both the same physical card in two slots and two separate copies of the one card: the comparison is by `cardDefId`, reached through each slot's `card_instance`, and a slot whose instance has been sacrificed resolves to no definition rather than matching anything.
 The slot being replaced is excluded from the comparison, so re-equipping a card where it already sits stays an ordinary in-place replacement.
 
+It also rejects a card whose own type is not the type of the slot, so an active card cannot sit in a passive slot nor a passive card in an active one.
+
 **Rationale**
 The level gate keeps a low-level character from wielding cards past its
 own combat-stat curve even if the Hand has room.
@@ -33,6 +35,8 @@ A card in the hand twice was never intended, and nothing rejected it: the slot c
 One physical `card_instance` in two slots is incoherent on its own terms — a card is an object the character holds, not a template — and two copies of one card would buy a second hand slot's worth of casts from a card balanced for one.
 The rule is also what lets the cooldown in [SW-085](SW-085-a-card-cooldown-is-enforced-by-the-server-against-its-own-clock.md) be keyed by definition: with at most one slot per definition, the server's one row per card and the client's one timer per slot describe the same thing.
 
+The type check became necessary with wards: they add stats while they are held, so ten active slots filled with wards by a modified client would be ten times the protection.
+
 **Verification Description**
 A unit test with a full active hand asserts equipping into a new slot
 index is rejected while equipping into an already-occupied index still
@@ -43,6 +47,8 @@ character's level asserts rejection regardless of hand-slot availability.
 Those drive the same `cardDefId` comparison a second _copy_ would, but with one instance rather than two — a two-copies case would need a second farm of the same slug, which the drop-luck budget makes unreliable, so it is covered by the comparison being on the definition rather than on the instance.
 
 `client/src/cardEquipDecision.test.ts` unit-tests the panel's half: a held definition blocks, a different definition into a free slot does not, an absent definition id never blocks, and `heldDefinitions` counts only the asked-for slot type and only instances this character owns.
+
+The ward integration test asserts that a ward is refused from an active slot.
 
 ## Relations
 
@@ -67,3 +73,5 @@ Those drive the same `cardDefId` comparison a second _copy_ would, but with one 
   definition occupies at most one slot.
   Nothing else about the level gate, the cap, or the exact-slot replacement
   changes.
+- **2026-12-31** — Added the check that a card's type matches its slot (STR-026).
+  The description already said that a definition belongs to exactly one type, but nothing compared that type with the slot.

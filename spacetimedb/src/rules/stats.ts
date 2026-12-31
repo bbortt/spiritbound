@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 /**
- * rules/stats.ts — effective stat computation (race base + gear).
+ * rules/stats.ts — effective stat computation (race base + gear + wards).
  * Pure functions: no SpacetimeDB imports, no side effects.
  */
 
@@ -16,7 +16,7 @@ import {
 } from '../../../src/clew/traceables/clew';
 
 /**
- * Structural subset of an equipped item's definition. Kept minimal (rather than
+ * Structural subset of an equipped item's or ward's definition. Kept minimal (rather than
  * importing the SpacetimeDB itemDefinition row type) so this file stays free of
  * SpacetimeDB imports and portable, matching the rest of rules/.
  */
@@ -66,8 +66,8 @@ export const computeRaceBase = concerns(
 );
 
 /**
- * Stack race base + every equipped item's stat modifiers additively.
- * Never stored on any row — always derived fresh from current gear.
+ * Stack race base + every equipped source's stat modifiers additively.
+ * Never stored on any row — always derived fresh from current gear and wards.
  */
 export const computeEffectiveStats = concerns(
   ArchTraceables.ARCH_002_CLIENT_EFFECTIVE_STATS_IS_A_HAND_SYNCED_DUPLICATE,
@@ -75,12 +75,24 @@ export const computeEffectiveStats = concerns(
     SwTraceables.SW_004_EFFECTIVE_STATS_STACK_RACE_BASE_WITH_GEAR_ADDITIVELY,
     function computeEffectiveStats(
       raceBase: StatBlock,
-      equippedItems: ItemDefinitionStats[],
+      sources: ItemDefinitionStats[],
     ): StatBlock {
-      return equippedItems.reduce(
-        (acc, item) => addStats(acc, item.statModifiers),
+      return sources.reduce(
+        (acc, source) => addStats(acc, source.statModifiers),
         raceBase,
       );
     },
   ),
+);
+
+/** The held passives that add stats. Validation lets only a ward declare any. */
+export const wardSources = realizes(
+  SwTraceables.SW_091_AN_EQUIPPED_WARD_IS_THE_THIRD_ADDITIVE_SOURCE_OF_EFFECTIVE_STATS,
+  function wardSources<T extends { statModifiers?: StatBlock }>(
+    passives: T[],
+  ): (T & ItemDefinitionStats)[] {
+    return passives.filter(
+      (p): p is T & ItemDefinitionStats => p.statModifiers !== undefined,
+    );
+  },
 );

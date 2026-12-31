@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
-import type { StatBlock, ItemDefinition } from './db';
+import type { StatBlock } from './db';
 import {
   ArchTraceables,
   SwTraceables,
@@ -49,7 +49,8 @@ export const RACE_BASE: StatBlock = {
 };
 
 /**
- * Mirrors rules/stats.ts#computeEffectiveStats — race base + additive gear.
+ * Mirrors rules/stats.ts#computeEffectiveStats — race base + additive
+ * gear and wards.
  * The server-side function is the canonical implementation; this is a
  * display-only duplicate, cross-checked against the server in
  * effectiveStats.test.ts.
@@ -58,9 +59,11 @@ export const computeEffectiveStats = realizes(
   ArchTraceables.ARCH_002_CLIENT_EFFECTIVE_STATS_IS_A_HAND_SYNCED_DUPLICATE,
   concerns(
     SwTraceables.SW_004_EFFECTIVE_STATS_STACK_RACE_BASE_WITH_GEAR_ADDITIVELY,
-    function computeEffectiveStats(equippedDefs: ItemDefinition[]): StatBlock {
+    function computeEffectiveStats(
+      sources: { statModifiers: StatBlock }[],
+    ): StatBlock {
       const total = { ...RACE_BASE };
-      for (const def of equippedDefs) {
+      for (const def of sources) {
         for (const key of Object.keys(total) as (keyof StatBlock)[]) {
           (total as any)[key] += def.statModifiers[key];
         }

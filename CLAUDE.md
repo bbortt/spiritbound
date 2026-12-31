@@ -125,8 +125,9 @@ reference site (`site/`) generated from `content/cards.json`.
    gear stats instead of client-trusted flat damage. `itemInstance`/
    `equippedItem` are public tables now (client needs to subscribe) with
    no row-level security yet — see `ARCHITECTURE.md`.
+   A ward in a passive slot adds its card's `stats` to the same sum (`STR-026`).
    Still needed: a real
-   Race table, ward-passive stats feeding effective_stats, sets.
+   Race table, triggered passives, sets.
 2. **XP-from-kills progression loop** — done.
    The reward is computed per kill (`rules/leveling.ts`) from
    `content/config.json`'s `xp.baseMonsterXp` (105) and scaled by the

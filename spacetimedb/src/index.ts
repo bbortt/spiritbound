@@ -56,7 +56,11 @@ import { decideExpand, hasRoomForOne, startingSlots } from './rules/inventory';
 import { resolveHit, decideCastCooldown } from './rules/combat';
 import { resolveWeaponAffinities } from './rules/weaponAffinity';
 import { EMPTY_STAT_BLOCK, type StatBlock } from './types';
-import { computeEffectiveStats, computeRaceBase } from './rules/stats';
+import {
+  computeEffectiveStats,
+  computeRaceBase,
+  wardSources,
+} from './rules/stats';
 import { pickLevelAndRarityGated } from './rules/drops';
 import { computeEnemyStats } from './rules/enemyScaling';
 import {
@@ -290,6 +294,9 @@ const cardDefinition = table(
     mpCost: t.i32(),
     minCharacterLevel: t.u32(),
     flavor: t.string(),
+    // Wards only; unset adds nothing. The default is what lets a database that
+    // already has cards take the column.
+    statModifiers: t.option(TStatBlock).default(undefined),
   },
 );
 
@@ -993,6 +1000,7 @@ const _doSeedCards = realizes(
         mpCost: card.mpCost,
         minCharacterLevel: card.minLevel,
         flavor: card.flavor,
+        statModifiers: card.stats && { ...ZERO_STAT_MODIFIERS, ...card.stats },
       };
 
       const existing = ctx.db.cardDefinition.slug.find(card.slug);
@@ -1140,7 +1148,21 @@ function activeCharacter(ctx: any) {
 // Vertical slice: one hard-coded race. Real Race table comes later (see rules/stats.ts).
 const RACE_BASE: StatBlock = computeRaceBase(0);
 
-/** All sources (race base + every equipped item) stacked additively. Never stored. */
+/**
+ * The definitions of the passive cards a character holds, in slot order. A slot
+ * whose card was sacrificed keeps its row, and is skipped here.
+ */
+function equippedPassives(ctx: any, characterId: bigint): any[] {
+  return [...ctx.db.equippedCard.by_character.filter(characterId)]
+    .filter((e: any) => e.slotType.tag === 'passive')
+    .sort((a: any, b: any) => a.slotIndex - b.slotIndex)
+    .map((e: any) => _definitionOf(ctx, e))
+    .filter((defId) => defId !== undefined)
+    .map((defId) => ctx.db.cardDefinition.cardDefId.find(defId))
+    .filter((def) => def);
+}
+
+/** All sources (race base, equipped items, held wards) stacked additively. Never stored. */
 function buildEffectiveStats(ctx: any, character: any): StatBlock {
   const slots = [
     ...ctx.db.equippedItem.by_character.filter(character.characterId),
@@ -1155,7 +1177,10 @@ function buildEffectiveStats(ctx: any, character: any): StatBlock {
     if (!def) continue;
     items.push(def);
   }
-  return computeEffectiveStats(RACE_BASE, items);
+  return computeEffectiveStats(RACE_BASE, [
+    ...items,
+    ...wardSources(equippedPassives(ctx, character.characterId)),
+  ]);
 }
 
 /** The character's equipped main_hand ItemDefinition, or null if bare-handed. */
@@ -1171,7 +1196,7 @@ function _findEquippedWeapon(ctx: any, characterId: bigint): any | null {
 }
 
 /**
- * Recompute a character's maxHp/maxMp before and after a gear-changing mutation,
+ * Recompute a character's maxHp/maxMp before and after a gear or card change,
  * then scale currentHp/currentMp by the same ratio (never just clamp — gaining
  * maxHp should feel like a gain, not a wasted overflow).
  */
@@ -1839,7 +1864,12 @@ export const sacrificeCard = realizes(
     const spirit = ctx.db.personalSpirit.accountIdentity.find(ctx.sender);
     if (!spirit) throw new SenderError('No spirit bonded');
 
-    ctx.db.cardInstance.cardInstanceId.delete(cardInstanceId);
+    const destroy = () =>
+      ctx.db.cardInstance.cardInstanceId.delete(cardInstanceId);
+    // The card may be a ward this character is holding.
+    const char = activeCharacter(ctx);
+    if (char) _withProportionalResourceUpdate(ctx, char, destroy);
+    else destroy();
 
     const xpGain =
       SACRIFICE_XP[def.rarity.tag as keyof typeof SACRIFICE_XP] ??
@@ -1968,6 +1998,11 @@ export const equipCard = concerns(
         const count = hand.filter((e: any) => e.slotType.tag === tag).length;
         const cap = tag === 'active' ? handSlots.active : handSlots.passive;
 
+        if (def.cardType.tag !== tag)
+          throw new SenderError(
+            `${def.name} is ${def.cardType.tag} and does not fit in ${tag} slots`,
+          );
+
         const existingInSlot = hand.find(
           (e: any) => e.slotType.tag === tag && e.slotIndex === slotIndex,
         );
@@ -1993,18 +2028,20 @@ export const equipCard = concerns(
             `${def.name} is already equipped in ${elsewhereInHand.slotType.tag} slot ${elsewhereInHand.slotIndex}`,
           );
 
-        if (existingInSlot) {
-          ctx.db.equippedCard.equippedCardId.delete(
-            existingInSlot.equippedCardId,
-          );
-        }
+        _withProportionalResourceUpdate(ctx, char, () => {
+          if (existingInSlot) {
+            ctx.db.equippedCard.equippedCardId.delete(
+              existingInSlot.equippedCardId,
+            );
+          }
 
-        ctx.db.equippedCard.insert({
-          equippedCardId: 0n,
-          characterId: char.characterId,
-          cardInstanceId,
-          slotType,
-          slotIndex,
+          ctx.db.equippedCard.insert({
+            equippedCardId: 0n,
+            characterId: char.characterId,
+            cardInstanceId,
+            slotType,
+            slotIndex,
+          });
         });
       },
     ),
@@ -2021,7 +2058,9 @@ export const unequipCard = db.reducer(
     if (!slot || slot.characterId !== char.characterId)
       throw new SenderError('Equipped card not found on this character');
 
-    ctx.db.equippedCard.equippedCardId.delete(equippedCardId);
+    _withProportionalResourceUpdate(ctx, char, () => {
+      ctx.db.equippedCard.equippedCardId.delete(equippedCardId);
+    });
   },
 );
 

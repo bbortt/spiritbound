@@ -16,6 +16,7 @@ import {
   EffectKind,
   DamageSchool,
   ShapeType,
+  StatBlock,
 } from './types';
 
 export default __t.row({
@@ -45,4 +46,7 @@ export default __t.row({
   mpCost: __t.i32().name('mp_cost'),
   minCharacterLevel: __t.u32().name('min_character_level'),
   flavor: __t.string(),
+  get statModifiers() {
+    return __t.option(StatBlock).name('stat_modifiers');
+  },
 });
