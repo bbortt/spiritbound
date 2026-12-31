@@ -355,3 +355,53 @@ describe('sanity: reducers reject bad input the same way over HTTP as in-process
     ).rejects.toThrow(ReducerError);
   });
 });
+
+verifies(
+  SwTraceables.SW_094_APPLY_DAMAGE_ONLY_DAMAGES_THE_CALLERS_OWN_CHARACTER,
+  () => {
+    describe('apply_damage aimed at somebody else', () => {
+      it('is refused, and the character it was aimed at lives', async () => {
+        const victim = await createTestCharacter('VictimSpirit');
+        const attacker = await createTestCharacter('AttackerSpirit');
+
+        await expect(
+          callReducer(attacker.token, 'apply_damage', {
+            targetCharacterId: victim.characterId,
+            rawDamage: 99_999,
+            school: { physical: [] },
+          }),
+        ).rejects.toThrow(/only damages your own character/);
+
+        // Lethal damage would have killed it outright, and death is what
+        // destroys the gear and the cards: `alive` is the whole assertion.
+        const [row] = await sqlRows(
+          victim.token,
+          `SELECT alive FROM character WHERE character_id = ${victim.characterId}`,
+        );
+        expect(row.alive).toBe(true);
+      }, 60_000);
+
+      it('still hurts the caller\u2019s own character', async () => {
+        const char = await createTestCharacter('SelfHarmSpirit');
+        const [before] = await sqlRows(
+          char.token,
+          `SELECT current_hp FROM character WHERE character_id = ${char.characterId}`,
+        );
+
+        await callReducer(char.token, 'apply_damage', {
+          targetCharacterId: char.characterId,
+          rawDamage: 40,
+          school: { physical: [] },
+        });
+
+        const [after] = await sqlRows(
+          char.token,
+          `SELECT current_hp FROM character WHERE character_id = ${char.characterId}`,
+        );
+        expect(Number(after.current_hp)).toBeLessThan(
+          Number(before.current_hp),
+        );
+      }, 60_000);
+    });
+  },
+);
