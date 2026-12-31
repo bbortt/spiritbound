@@ -35,7 +35,19 @@
     <nav id="cards"></nav>
     <nav>
       <label><input type="checkbox" id="warning" /> enemy warning</label>
+      <label><input type="checkbox" id="world" checked /> world space</label>
+      <label>
+        vertical scale
+        <input type="range" id="vscale" min="0.50" max="1.00" step="0.05" />
+      </label>
+      <output id="vscale-value" for="vscale"></output>
+      <button id="vscale-reset">Reset</button>
       <span>Pick a card to play it. Click the ground to play it again.</span>
+    </nav>
+    <nav>
+      <span style="color: #ffd54a">yellow: area and bodies as projected</span>
+      <span style="color: #4dd0e1">cyan: the same in world space</span>
+      <span>filled: the hit test reports a hit</span>
     </nav>
     <div id="stage"></div>
     <script type="module" src="/src/preview.ts"></script>
