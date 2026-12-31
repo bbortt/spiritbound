@@ -157,8 +157,9 @@ beforeAll(async () => {
 // The timeout has to clear the hook's own 60 s deadline, not sit under it:
 // vitest's default is 30 s, so a healer that legitimately takes longer to
 // refill its pool dies in the hook instead of raising the message this loop
-// was written to raise. Seven casts across the file drain it far enough that
-// the wait is no longer theoretical.
+// was written to raise. The six casts here that actually charge MP drain it
+// far enough that the wait is no longer theoretical — a refused cast throws
+// ahead of the charge, so it costs nothing.
 beforeEach(async () => {
   await sleep(healCard.cooldownSeconds * 1000 + 300);
   const deadline = Date.now() + 60_000;
@@ -277,18 +278,21 @@ verifies(
         // window open, so a refusal that stamped it would close the window
         // again and this cast — attempted inside mend's own 2 s — would be
         // rejected instead of landing.
+        //
+        // The refusal has to be of the SAME card the follow-up casts: cooldown
+        // rows are keyed per character and card definition, so refusing the
+        // starter card and then casting mend would engage a different row and
+        // prove nothing about the one at stake.
         expect(healCard.cooldownSeconds).toBeGreaterThan(0);
         const ally = await allyOf(healer, 'HealNoStamp');
         await wound(ally, 40);
 
         await expect(
-          callReducer(healer.token, 'heal_characters', {
-            handSlot: 0,
-            characterIds: [ally.characterId],
+          callReducer(healer.token, 'damage_enemy', {
+            handSlot: 1,
+            enemyIds: [],
           }),
-        ).rejects.toThrow(
-          /does not heal and cannot be cast through heal_characters/,
-        );
+        ).rejects.toThrow(/heals and cannot be cast through damage_enemy/);
 
         const before = await currentHp(ally);
         await callReducer(healer.token, 'heal_characters', {
