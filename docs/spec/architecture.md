@@ -34,6 +34,8 @@ pipeline that feeds both:
   `client/src/playerDoll.ts` decides which paper-doll layers and frame the
   local player shows; the scene only draws them, from the art that
   `tools/paperdoll` builds into `client/public/paperdoll/`.
+  `client/src/worldView.ts` is the only place that turns world coordinates
+  into drawn ones and the cursor back into world coordinates.
   The client **renders and requests**; it
   never decides an outcome that matters for permadeath (damage, HP/MP,
   drops, XP, level) — see Dependency direction below.

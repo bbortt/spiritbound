@@ -233,7 +233,8 @@ produce feel-bad deaths in both directions under permadeath, so they're out.
   Aim matters — you can
   miss.
   This is a deliberate skill-based choice that reinforces the souls-like feel.
-- **Fixed camera**, Diablo-style (top-down / isometric).
+- **Fixed camera**, Diablo-style: a tilted view from the south, without rotation (oblique, not isometric).
+  The ground is drawn at 0.65 of its height and figures stand upright; see `ARCHITECTURE.md`.
 - Hotbar plan: left/right mouse for move + basic attack, the 10 active abilities on
   keys (1–0) cast toward the cursor.
   A radial or two-row hotbar is on the table —
@@ -1193,7 +1194,7 @@ Permanent progress that survives every death — _access and cosmetics, never po
 
 ## Tech Stack (decided)
 
-- **Client:** TypeScript + **Phaser** (2D / 2.5D isometric).
+- **Client:** TypeScript + **Phaser** (2D / 2.5D oblique).
   Browser-based.
   Fixed camera, cursor-aimed controls.
 - **Game backend:** **SpacetimeDB with TypeScript server modules** (added in v1.6, currently beta).

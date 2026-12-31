@@ -4,7 +4,14 @@
 import { describe, expect, it } from 'vitest';
 import { ATTACK_DEPTH } from './castEffects';
 import { WORLD_H } from './entryZone';
-import { groundDepth, renderToWorld, worldToRender } from './worldView';
+import {
+  cursorToWorld,
+  groundDepth,
+  layOnGround,
+  renderToWorld,
+  standOnGround,
+  worldToRender,
+} from './worldView';
 import { ArchTraceables, verifies } from '../../src/clew/traceables/clew';
 
 const POINTS = [
@@ -36,6 +43,60 @@ verifies(
           expect(worldToRender(x, y, 1)).toEqual({ x, y });
           expect(renderToWorld(x, y, 1)).toEqual({ x, y });
         }
+      });
+    });
+
+    describe('cursorToWorld', () => {
+      it('finds the drawn point again on a scrolled and zoomed camera', () => {
+        const [scrollX, scrollY, zoom] = [300, 170, 2];
+        const camera = {
+          getWorldPoint: (x: number, y: number) => ({
+            x: x / zoom + scrollX,
+            y: y / zoom + scrollY,
+          }),
+        };
+        for (const [x, y] of POINTS) {
+          const render = worldToRender(x, y);
+          const pointer = {
+            x: (render.x - scrollX) * zoom,
+            y: (render.y - scrollY) * zoom,
+          };
+          const world = cursorToWorld(camera, pointer);
+          expect(world.x).toBeCloseTo(x);
+          expect(world.y).toBeCloseTo(y);
+        }
+      });
+    });
+
+    describe('layOnGround and standOnGround', () => {
+      const spy = () => {
+        const calls: Record<string, number[]> = {};
+        const record =
+          (name: string) =>
+          (...args: number[]) => {
+            calls[name] = args;
+          };
+        return {
+          calls,
+          setPosition: record('position'),
+          setScale: record('scale'),
+          setDepth: record('depth'),
+        };
+      };
+
+      it('squash what lies on the ground', () => {
+        const drawing = spy();
+        layOnGround(drawing, 100, 100, 0.5);
+        expect(drawing.calls).toEqual({ position: [100, 50], scale: [1, 0.5] });
+      });
+
+      it('move a standing figure without squashing it', () => {
+        const figure = spy();
+        standOnGround(figure, 100, 100, 0.5);
+        expect(figure.calls).toEqual({
+          position: [100, 50],
+          depth: [groundDepth(100)],
+        });
       });
     });
 

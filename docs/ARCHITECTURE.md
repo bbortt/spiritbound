@@ -479,6 +479,24 @@ Damage to the player and enemy warnings are never held.
 **Consequences:** Aim still decides at the moment of the cast.
 Loot, marks and the XP bar are not held, so they can change a moment before the enemy is seen to die.
 
+## The world is drawn at a fixed oblique angle — 2026
+
+**Context:** The art is 2.5D, but the game drew it over a plain top-down plane, and the documents said both "top-down" and "isometric".
+Areas on the ground looked wrong, and figures overlapped in the order they were created.
+
+**Decision:** The view is oblique and does not rotate: x stays, and y is drawn at 0.65 (`client/src/worldView.ts`, `ARCH-020`).
+The value was chosen by eye on `/preview.html` against the real art, from 0.85, 0.65 and 0.50.
+What lies on the ground is squashed; figures and props stand upright at their projected position and are sorted by it.
+The simulation, the hit test and the server stay in plain world coordinates and do not know the factor.
+
+True top-down was rejected because it would discard the existing art, and isometric because it needs a new renderer and new art.
+
+**Consequences:** Movement speed is unchanged, but walking north or south covers fewer pixels.
+A click or an aim must go through `cursorToWorld`; Phaser's own `pointer.worldX` and `worldY` are not world coordinates any more.
+Code never reads a position back from a drawn object.
+The whole tile layer is squashed, including cliff faces and walls, which are vertical and should keep their height.
+That stays until they are drawn as props.
+
 ## Non-player clients are probes, never authority — 2026
 
 **Context:** A recurring proposal is to move automatic gameplay out of the

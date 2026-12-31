@@ -21,7 +21,7 @@ sessions.
 
 ## Stack (authoritative)
 
-- **Client:** TypeScript + **Phaser** (2D / 2.5D isometric), browser-based.
+- **Client:** TypeScript + **Phaser** (2D / 2.5D oblique), browser-based.
 - **Game backend:** **SpacetimeDB with TypeScript server modules** (V8 runtime,
   beta). Tables + reducers; clients subscribe to relevant slices.
 - **Login / auth server:** a separate, conventional service (see below).

@@ -22,8 +22,9 @@ import { SRC_TILE, TILE_SIZE, buildEntryZone } from './entryZone';
 import { dollPose, dollStack, facingOf, type DollManifest } from './playerDoll';
 import {
   WORLD_VERTICAL_SCALE,
-  groundDepth,
-  renderToWorld,
+  cursorToWorld,
+  layOnGround,
+  standOnGround,
   worldToRender,
 } from './worldView';
 
@@ -34,8 +35,7 @@ const TILE_SCALE = TILE_SIZE / SRC_TILE;
 // the strongest squash.
 const X = W / 2;
 const Y = H;
-const PLAYER_R = 20;
-const DOLL_Y = PLAYER_R - 30 * TILE_SCALE;
+const DOLL_Y = -30 * TILE_SCALE;
 const DOLL_DIR = 'paperdoll/';
 const ENEMY_R = 24;
 const ENEMIES = [
@@ -56,10 +56,6 @@ const WORLD_SPACE = 0x4dd0e1;
 const actives = cards.filter((card) => card.type === 'active');
 // A circle first: its outline shows the projection most plainly.
 let selected = actives.find((card) => card.shape === 'circle') ?? actives[0];
-
-type Placeable = Phaser.GameObjects.GameObject &
-  Phaser.GameObjects.Components.Transform &
-  Phaser.GameObjects.Components.Depth;
 
 const PreviewScene = realizes(
   ArchTraceables.ARCH_019_THE_EFFECT_PREVIEW_PAGE_RUNS_THE_GAMES_EFFECT_CODE_AND_NEVER_SHIPS,
@@ -156,15 +152,14 @@ const PreviewScene = realizes(
 
       // Flat on the ground, so foreshortened. These draw in world coordinates.
       this.ground.setScale(TILE_SCALE, TILE_SCALE * k);
-      this.warning.setScale(1, k).setVisible(warningBox.checked);
-      this.area.setScale(1, k);
+      layOnGround(this.warning, 0, 0, k);
+      this.warning.setVisible(warningBox.checked);
+      layOnGround(this.area, 0, 0, k);
 
       // Upright, so only moved.
-      this.stand(this.player, X, Y, PLAYER_R);
-      ENEMIES.forEach(([x, y], i) =>
-        this.stand(this.enemies[i], x, y, ENEMY_R),
-      );
-      TREES.forEach(([x, y], i) => this.stand(this.trees[i], x, y, 0));
+      standOnGround(this.player, X, Y, k);
+      ENEMIES.forEach(([x, y], i) => standOnGround(this.enemies[i], x, y, k));
+      TREES.forEach(([x, y], i) => standOnGround(this.trees[i], x, y, k));
 
       // The same drawing without the projection, laid over the player.
       this.worldSpace.setPosition(0, player.y - Y).setVisible(worldBox.checked);
@@ -172,14 +167,6 @@ const PreviewScene = realizes(
       const aim = this.aim();
       this.drawGeometry(this.area, PROJECTED, aim);
       this.drawGeometry(this.worldSpace, WORLD_SPACE, aim);
-    }
-
-    /** `feet` is how far below its position the picture meets the ground. */
-    private stand(object: Placeable, x: number, y: number, feet: number) {
-      const k = verticalScale();
-      const at = worldToRender(x, y, k);
-      const contact = renderToWorld(at.x, at.y + feet, k);
-      object.setPosition(at.x, at.y).setDepth(groundDepth(contact.y));
     }
 
     /** What the hit test compares: the cast's area and each enemy's body. */
@@ -207,32 +194,24 @@ const PreviewScene = realizes(
       const { range, halfAngle } = SHAPE_GEOMETRY[selected.shape as CastShape];
       const aim = this.aim();
       const k = verticalScale();
-      const before = new Set(this.children.list);
-      playCastEffect(this, {
-        slug: selected.slug,
-        x: X,
-        y: Y,
-        aim,
-        range,
-        halfAngle: halfAngle ?? Math.PI,
-      });
-      // The effect module draws unprojected ground marks: foreshorten what it
-      // added from out here, so the game's own drawing stays as it is.
-      for (const added of this.children.list) {
-        if (before.has(added)) continue;
-        const mark = added as Phaser.GameObjects.Graphics;
-        const at = worldToRender(mark.x, mark.y, k);
-        mark.setPosition(at.x, at.y).setScale(1, k);
-      }
+      playCastEffect(
+        this,
+        {
+          slug: selected.slug,
+          x: X,
+          y: Y,
+          aim,
+          range,
+          halfAngle: halfAngle ?? Math.PI,
+        },
+        k,
+      );
       for (const [x, y] of ENEMIES) {
         if (!this.hits(x, y, aim)) continue;
         this.time.delayedCall(
           impactDelayMs(Math.hypot(x - X, y - Y), range),
-          () => {
-            const at = worldToRender(x, y, verticalScale());
-            const color = cardColor(selected.slug);
-            showHitFlash(this, at.x, at.y, ENEMY_R + 6, color);
-          },
+          () =>
+            showHitFlash(this, x, y, ENEMY_R + 6, cardColor(selected.slug), k),
         );
       }
     }
@@ -241,8 +220,7 @@ const PreviewScene = realizes(
       const pointer = this.input.activePointer;
       // Before the mouse first moves over the stage, aim at the enemies.
       if (pointer.x === 0 && pointer.y === 0) return 0;
-      const render = this.cameras.main.getWorldPoint(pointer.x, pointer.y);
-      const world = renderToWorld(render.x, render.y, verticalScale());
+      const world = cursorToWorld(this.cameras.main, pointer, verticalScale());
       return Math.atan2(world.y - Y, world.x - X);
     }
   },
