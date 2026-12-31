@@ -19,6 +19,9 @@ The grant used to depend on the account owning no cards at all, so a player who 
 The starter weapon is already granted on every life for the same reason ([SW-056](SW-056-every-life-starts-with-the-starter-weapon-equipped.md)): a returning player is poor, not helpless.
 
 Granting a second copy beside a surviving one was rejected, because each death would then add a card to sacrifice for bond XP.
+The one card each life does grant is deliberately left sacrificeable, for 20 bond XP like any other common.
+Sacrificing it before dying is therefore a per-life income, and that is accepted: a kill drops a card a quarter of the time and six in ten of those are common, so farming drops pays the same 20 XP without costing a life, and the curve asks about 4 500 commons for spirit level 30.
+What makes bond XP cheap is the trust boundary, not this card ([ARCH-007](ARCH-007-hand-changes-only-at-a-spirit-is-enforced-client-side-only.md) and the public reducers it names are where that is answered), and gating the grant again is what lost the starter card for good in the first place.
 
 **Verification Description**
 An integration test covers three deaths: with nothing attuned, with another card attuned, and with the starter card attuned.
@@ -40,3 +43,6 @@ In the second case the attuned card is still owned, and in the third the card is
 
 - **2026-12-31** — Set active: the fix for GitHub issue #179 began.
   The owner approved the spec, including that a surviving copy is reused.
+- **2026-12-31** — Recorded that the granted card stays sacrificeable on purpose.
+  A review of the fix asked whether the per-life grant should be worth no bond XP.
+  It should not: card drops already pay the same 20 XP without a death, so the route it closes is the expensive one, and re-gating the grant is the bug this spec exists to fix.
