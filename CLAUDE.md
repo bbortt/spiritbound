@@ -99,7 +99,7 @@ See the shared seam between ability-balancer and item-balancer in their `SKILL.m
 
 ## Tech Stack (decided)
 
-- **Client:** TypeScript + Phaser (2D/2.5D isometric), browser-based, cursor-aimed (PoE-style).
+- **Client:** TypeScript + Phaser (2D/2.5D oblique, see `ARCH-020`), browser-based, cursor-aimed (PoE-style).
 - **Game backend:** SpacetimeDB with TypeScript server modules (beta).
   - Reducers are thin shells; game rules live in plain TS functions in `rules/`.
   - Keep the codebase portable: rules are not SpacetimeDB-specific.

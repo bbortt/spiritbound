@@ -17,6 +17,7 @@ import {
 // because GameScene and the preview page import it from this module.
 import { strokeArea } from './castGeometry';
 export { strokeArea };
+import { WORLD_VERTICAL_SCALE, layOnGround, worldToRender } from './worldView';
 
 function drawMark(g: Phaser.GameObjects.Graphics, mark: Mark) {
   const { color, alpha } = mark;
@@ -66,6 +67,7 @@ function drawMark(g: Phaser.GameObjects.Graphics, mark: Mark) {
   }
 }
 
+/** Positions and lengths are in world space; drawing projects them. */
 export interface PlayedCast {
   slug: string;
   x: number;
@@ -79,8 +81,10 @@ export function showOutline(
   scene: Phaser.Scene,
   cast: Omit<PlayedCast, 'slug'>,
   color: number,
+  k: number = WORLD_VERTICAL_SCALE,
 ) {
   const outline = scene.add.graphics().setDepth(ATTACK_DEPTH);
+  layOnGround(outline, 0, 0, k);
   outline.lineStyle(1.5, color, 0.75);
   strokeArea(outline, cast.x, cast.y, cast.aim, cast.range, cast.halfAngle);
   scene.tweens.add({
@@ -92,15 +96,17 @@ export function showOutline(
 }
 
 /** Everything a card's cast draws on the ground. */
-export function playCastEffect(scene: Phaser.Scene, cast: PlayedCast) {
-  showOutline(scene, cast, cardColor(cast.slug));
+export function playCastEffect(
+  scene: Phaser.Scene,
+  cast: PlayedCast,
+  k: number = WORLD_VERTICAL_SCALE,
+) {
+  showOutline(scene, cast, cardColor(cast.slug), k);
 
   const effect = effectOf(cast.slug);
   if (!effect) return;
-  const g = scene.add
-    .graphics()
-    .setPosition(cast.x, cast.y)
-    .setDepth(ATTACK_DEPTH);
+  const g = scene.add.graphics().setDepth(ATTACK_DEPTH);
+  layOnGround(g, cast.x, cast.y, k);
   scene.tweens.addCounter({
     from: 0,
     to: EFFECT_MS,
@@ -116,15 +122,17 @@ export function playCastEffect(scene: Phaser.Scene, cast: PlayedCast) {
   if (theme && THEMES[theme].shakes) scene.cameras.main.shake(140, 0.004);
 }
 
-/** Marks a struck enemy. */
+/** Marks a struck enemy: its upright body, so only the position is projected. */
 export function showHitFlash(
   scene: Phaser.Scene,
   x: number,
   y: number,
   radius: number,
   color: number,
+  k: number = WORLD_VERTICAL_SCALE,
 ) {
-  const flash = scene.add.graphics().setPosition(x, y).setDepth(1.5);
+  const at = worldToRender(x, y, k);
+  const flash = scene.add.graphics().setPosition(at.x, at.y).setDepth(1.5);
   flash.fillStyle(color, 0.7).fillCircle(0, 0, radius);
   scene.tweens.add({
     targets: flash,
