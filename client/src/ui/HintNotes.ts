@@ -15,7 +15,10 @@ const CSS = `
   background: #17131f; color: #e8e4d8; font: 13px/1.55 monospace;
   border: 2px solid #7a5a1e;
   box-shadow: 0 -4px #ffd75e, 0 4px #c8922a, -4px 0 #f0b93c, 4px 0 #f0b93c;
+  animation: sb-hint-in 0.5s ease-out;
 }
+@keyframes sb-hint-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .sb-hint { animation: none; } }
 .sb-hint h3 { margin: 0 0 6px; font: 700 15px/1.3 monospace; color: #ffd75e; }
 .sb-hint p { margin: 0 0 12px; }
 .sb-hint button {

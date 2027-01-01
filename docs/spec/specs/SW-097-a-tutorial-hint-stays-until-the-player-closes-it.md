@@ -8,6 +8,7 @@ A tutorial hint stays on screen until the player closes it, and only then counts
 **Description**
 A tutorial hint is a framed note in the top-right corner of the game view, below the level, spirit and marks lines.
 It has a title, a text and one button, and only a click on that button closes it.
+It fades in over half a second, or appears at once for a player whose system asks for reduced motion.
 It has no timer, and neither an event in the game nor the character's death removes it.
 
 Several open hints are stacked, the oldest on top, and each closes on its own.
