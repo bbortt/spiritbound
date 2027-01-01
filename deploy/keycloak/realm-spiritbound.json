@@ -10,6 +10,14 @@
   "resetPasswordAllowed": false,
   "verifyEmail": false,
   "rememberMe": true,
+  "bruteForceProtected": true,
+  "permanentLockout": false,
+  "failureFactor": 10,
+  "waitIncrementSeconds": 60,
+  "maxFailureWaitSeconds": 900,
+  "maxDeltaTimeSeconds": 43200,
+  "quickLoginCheckMilliSeconds": 1000,
+  "minimumQuickLoginWaitSeconds": 60,
   "loginTheme": "keycloak.v2",
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 1800,
@@ -29,17 +37,11 @@
       "frontchannelLogout": true,
       "rootUrl": "https://spiritbound.timon-borter.ch",
       "baseUrl": "/",
-      "redirectUris": [
-        "https://spiritbound.timon-borter.ch/*",
-        "http://localhost:5173/*"
-      ],
-      "webOrigins": [
-        "https://spiritbound.timon-borter.ch",
-        "http://localhost:5173"
-      ],
+      "redirectUris": ["https://spiritbound.timon-borter.ch/*"],
+      "webOrigins": ["https://spiritbound.timon-borter.ch"],
       "attributes": {
         "pkce.code.challenge.method": "S256",
-        "post.logout.redirect.uris": "https://spiritbound.timon-borter.ch/*##http://localhost:5173/*"
+        "post.logout.redirect.uris": "https://spiritbound.timon-borter.ch/*"
       },
       "protocolMappers": [
         {

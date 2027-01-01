@@ -233,8 +233,22 @@ Serving it from the same origin as the database avoids both mixed content and
 CORS, and every call the SDK makes sits under `/v1/` — the subscribe socket at
 `/v1/database/<name>/subscribe`, plus `/v1/identity/websocket-token` for a
 returning player with a stored token.
-Keep the matcher at `/v1/*`: narrowing it to the socket path alone logs
-everyone out who already has a token.
+
+Forward **those two paths and no more**.
+An earlier version of this document said to keep the matcher at `/v1/*`, which
+is wrong in a way that matters now that the server is about to be public:
+`/v1/` also carries `POST /v1/identity`, which mints an anonymous identity, and
+`PUT /v1/database/<name>`, which publishes a module.
+Exposed together they let a stranger host their own database on this Pi, using
+the memory and disk the game needs — `scripts/publish-module.mjs` does exactly
+that sequence locally, and nothing about it requires being local.
+
+The warning that prompted the wildcard still stands, though: narrowing to the
+socket path _alone_ logs out everyone holding a token, because
+`/v1/identity/websocket-token` is how a returning player trades it in.
+Both paths, neither more nor fewer.
+Those two are all the SDK builds, checked against `spacetimedb` 2.19.0 rather
+than assumed.
 
 The repository ships that configuration as `deploy/Caddyfile`, with the real
 hostnames rather than a placeholder, because the login server's hostname is
@@ -347,6 +361,46 @@ Keycloak is published on `127.0.0.1:8080` only, so Caddy is its single public
 surface, exactly as it is the database's.
 Never forward 8080.
 
+### Reaching the admin console
+
+`deploy/Caddyfile` proxies `/realms/spiritbound/*` and `/resources/*`, and
+answers 404 for everything else.
+That is not tidiness: with the whole host proxied, `/admin/master/console/`
+answers 200 from the internet, and so does
+`/realms/master/protocol/openid-connect/token`, which is where someone would
+guess the bootstrap admin's password.
+One success there hands over the realm, its users and its signing keys — and
+with the signing keys, the ability to mint a token for any player's identity.
+Both were checked against a running container, not assumed.
+
+So the admin console is reached through loopback:
+
+```sh
+ssh -L 8080:127.0.0.1:8080 pi@raspberrypi.local
+# then open http://localhost:8080/admin/
+```
+
+The realm itself turns on brute-force protection, but `master` — where the
+admin account lives — is not in `realm-spiritbound.json` and does not inherit
+it.
+Turn it on there by hand, once, through that tunnel.
+
+### Why the realm has no localhost redirect
+
+`spiritbound-client` accepts redirects only to
+`https://spiritbound.timon-borter.ch/*`.
+It is tempting to add `http://localhost:5173/*` so the dev server can log in,
+and that would be a mistake: any program listening on that port on a player's
+machine could then start its own flow and have Keycloak hand it a code for
+their account.
+PKCE does not help, because the attacker chose the challenge.
+
+Nothing is lost by leaving it out.
+Local development does not log in at all — it connects without a token and
+SpacetimeDB mints an anonymous identity, which is the whole reason the issuer
+allowlist in the module is configuration rather than a literal.
+CI gets its own client when it needs one.
+
 ### The memory cap that is not there
 
 The unit passes `--memory 1200m` and it does nothing.
@@ -373,6 +427,22 @@ and the limit warning is what exposed the missing controller.
 `deploy/keycloak/realm-spiritbound.json` is the realm as code, and it is baked
 into the image rather than mounted, so a container started by hand cannot come
 up realm-less and look healthy.
+
+Baking it in has a cost, and it is worth stating plainly because it caught the
+person who wrote this file within the hour: **editing the JSON does nothing
+until you rebuild the image.**
+A verification run against a freshly edited realm came back with brute-force
+protection still off and the old redirect URIs still accepted, because the
+container was running the previous build.
+Rebuild, then restart:
+
+```sh
+docker build -t spiritbound-auth:local deploy/keycloak
+systemctl --user restart spiritbound-auth
+```
+
+The rebuild is cheap — the realm is the last layer, so `kc.sh build` is cached
+and it takes about a second.
 
 But `--import-realm` only _creates_.
 It will not update a realm that already exists in the database, so editing the
@@ -405,8 +475,17 @@ daemon=300
 protocol=<provider>
 login=<provider-specific>
 password=<provider-specific>
-play.example.com
+spiritbound.timon-borter.ch
 ```
+
+There are two public hostnames now, not one.
+The simplest arrangement is to make `auth.spiritbound.timon-borter.ch` a CNAME
+to `spiritbound.timon-borter.ch`, so there is still only one address for
+`ddclient` to keep current and the login server follows the game automatically.
+If you prefer two A records instead, list both hostnames here, or the game page
+will load after the home address changes while nobody can log in — and Caddy
+cannot obtain the `auth.` certificate at all until that name resolves to this
+Pi.
 
 `daemon=300` refreshes every five minutes.
 Everything in angle brackets is the provider's, so take it from their documentation.
