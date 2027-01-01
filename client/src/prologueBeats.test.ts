@@ -5,7 +5,12 @@ import { describe, it, expect } from 'vitest';
 // `?raw` rather than node:fs: this package is browser-only and has no node
 // types, and vite's own declaration covers the import.
 import POEM from '../../docs/PROLOGUE.md?raw';
-import { PROLOGUE_BEATS, type Beat } from './prologueBeats';
+import {
+  PROLOGUE_BEATS,
+  VERSE_WASH,
+  VOICE_COLOR,
+  type Beat,
+} from './prologueBeats';
 import {
   verifies,
   ArchTraceables,
@@ -81,5 +86,31 @@ verifies(
         expect(after.flatMap((beat) => beat.lines)).toEqual([]);
       });
     });
+  },
+);
+
+verifies(
+  SwTraceables.SW_099_THE_PROLOGUES_VERSE_IS_READABLE_ON_EVERY_PLATE,
+  () => {
+    const channels = (rgb: number) => [rgb >> 16, (rgb >> 8) & 255, rgb & 255];
+    const luminance = (rgb: number[]) => {
+      const [r, g, b] = rgb.map((v) =>
+        v / 255 <= 0.04045
+          ? v / 255 / 12.92
+          : ((v / 255 + 0.055) / 1.055) ** 2.4,
+      );
+      return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    };
+
+    it.each(Object.entries(VOICE_COLOR))(
+      'the %s voice is readable on a white plate',
+      (_voice, color) => {
+        const washed = channels(VERSE_WASH.color).map(
+          (v) => v * VERSE_WASH.alpha + 255 * (1 - VERSE_WASH.alpha),
+        );
+        const text = luminance(channels(parseInt(color.slice(1), 16)));
+        expect((text + 0.05) / (luminance(washed) + 0.05)).toBeGreaterThan(4.5);
+      },
+    );
   },
 );

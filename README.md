@@ -4,7 +4,7 @@
 Gear is your body.
 Death takes the body.**
 
-![A warrior kneels on a cliff at sunset while their cards drift away into the light](client/public/prologue/XIV.1.png)
+![An ink and watercolour drawing: a knight kneels on a cliff while a grieving spirit looks on and the knight's cards drift away on the wind](client/public/prologue/XIV.1.png)
 
 Spiritbound is an online co-op RPG with the heart of a soulslike.
 You aim every strike yourself, you read every warning on the ground, and when you fall, that character is gone for good.
