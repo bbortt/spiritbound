@@ -235,22 +235,18 @@ CORS, and every call the SDK makes sits under `/v1/` — the subscribe socket at
 returning player with a stored token.
 Keep the matcher at `/v1/*`: narrowing it to the socket path alone logs
 everyone out who already has a token.
-With Caddy:
 
-```caddy
-play.example.com {
-	handle /v1/* {
-		reverse_proxy 127.0.0.1:3000
-	}
-	handle {
-		root * /srv/spiritbound/app/client
-		file_server
-	}
-}
+The repository ships that configuration as `deploy/Caddyfile`, with the real
+hostnames rather than a placeholder, because the login server's hostname is
+permanent and cannot be one:
+
+```sh
+sudo install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
+sudo systemctl reload caddy
 ```
 
-Then the build URI is simply `wss://play.example.com` — same host, same port,
-no second certificate.
+Then the build URI is simply `wss://spiritbound.timon-borter.ch` — same host,
+same port, no second certificate for the game itself.
 
 A page served over `https` cannot open a `ws://` socket; browsers block it as
 mixed content.
@@ -259,6 +255,138 @@ them behind one origin.
 Caddy obtains a certificate automatically when ports 80 and 443 reach it from
 the internet, and a port-forward on the home router provides exactly that
 ([#91](https://github.com/bbortt/spiritbound/issues/91)).
+
+## The login server
+
+Players authenticate against Keycloak, and the game module trusts the verified
+identity in the token rather than any credential
+([#214](https://github.com/bbortt/spiritbound/issues/214)).
+
+**The issuer URL is permanent.**
+It is `https://auth.spiritbound.timon-borter.ch/realms/spiritbound`, and
+SpacetimeDB computes each player's `Identity` from the exact `iss` and `sub`
+strings in their token.
+Rename the host or the realm afterwards and every player's identity changes,
+which is a wipe wearing a different hat.
+Neither string is a placeholder, and neither is safe to tidy up later.
+
+The Pi also has to reach that hostname _itself_, because SpacetimeDB fetches
+`{iss}/.well-known/openid-configuration` and the JWKS from the issuer rather
+than taking the browser's word for them.
+Behind one router that means hairpin NAT, or an `/etc/hosts` entry pointing
+`auth.spiritbound.timon-borter.ch` at `127.0.0.1`.
+Without it, every connection fails as unauthorized and nothing in the log says
+why.
+
+### Build the image
+
+```sh
+docker build -t spiritbound-auth:local deploy/keycloak
+```
+
+Built on the Pi, natively, because the official image is multi-arch but the
+build is not cross-architecture here.
+The base image is pinned by digest: quay republishes a patch tag as rebuilds
+land beside it, so a tag-only pin still moves.
+`node scripts/ensure-keycloak-image-pin.mjs` fails the lint job if a reference
+ever loses its digest, and runs in CI for exactly that reason.
+
+The build runs `kc.sh build` with the database vendor fixed, so the server
+starts `--optimized` and skips re-augmenting itself on every boot.
+On aarch64 that augmentation is slow enough to be worth removing once.
+
+### Configure it
+
+The database lives on another machine on the LAN, and its password does not
+belong in the repository.
+The unit reads an environment file instead:
+
+```sh
+mkdir -p ~/.config/spiritbound
+install -m 600 /dev/null ~/.config/spiritbound/auth.env
+```
+
+```text
+KC_DB_URL_HOST=<host on the LAN>
+KC_DB_URL_DATABASE=keycloak
+KC_DB_USERNAME=keycloak
+KC_DB_PASSWORD=<password>
+KC_BOOTSTRAP_ADMIN_USERNAME=<admin>
+KC_BOOTSTRAP_ADMIN_PASSWORD=<password>
+```
+
+The two bootstrap variables create the first admin account and are only read
+while no admin exists.
+Remove them from the file once you have logged in and made a proper account,
+because they are a standing password in plain text otherwise.
+
+The database has to exist and be reachable before Keycloak starts, and it is on
+a machine this Pi does not control.
+`RestartSec=30` in the unit is deliberate: retrying every five seconds against
+a box that is switched off produces nothing but log volume.
+
+### Run it
+
+Unlike `spiritbound-db.service`, this is a **user** unit.
+Docker on this host is rootless and its socket lives in the user's runtime
+directory, so a system unit cannot reach it.
+
+```sh
+mkdir -p ~/.config/systemd/user
+install -m 644 deploy/keycloak/spiritbound-auth.service ~/.config/systemd/user/
+systemctl --user daemon-reload
+systemctl --user enable --now spiritbound-auth
+loginctl enable-linger "$USER"
+```
+
+`enable-linger` is what keeps the container running when no session is open;
+without it the login server stops the moment you log out.
+`journalctl --user -u spiritbound-auth` shows why it will not start.
+
+Keycloak is published on `127.0.0.1:8080` only, so Caddy is its single public
+surface, exactly as it is the database's.
+Never forward 8080.
+
+### The memory cap that is not there
+
+The unit passes `--memory 1200m` and it does nothing.
+This Pi boots with `cgroup_disable=memory` on the kernel command line, so the
+memory controller is absent, and `docker run` discards the limit with a single
+warning.
+Systemd's `MemoryMax=` is discarded for the same reason, so there is no way to
+cap any service on this host today.
+
+What actually bounds Keycloak is `-Xmx512m` in the unit, which is the JVM's own
+limit and needs no controller.
+That is enough for a playtest, but it bounds the heap rather than the process.
+
+To get a real cap, remove `cgroup_disable=memory` from
+`/boot/firmware/cmdline.txt` — one line, no wrapping — and reboot.
+Then `--memory` and `MemoryMax=` begin working, here and for everything else
+this Pi runs.
+Measured, not assumed: a verification run of this image against a throwaway
+Postgres started in 45s, imported the realm, and served the issuer correctly,
+and the limit warning is what exposed the missing controller.
+
+### Changing the realm afterwards
+
+`deploy/keycloak/realm-spiritbound.json` is the realm as code, and it is baked
+into the image rather than mounted, so a container started by hand cannot come
+up realm-less and look healthy.
+
+But `--import-realm` only _creates_.
+It will not update a realm that already exists in the database, so editing the
+JSON and restarting changes nothing at all — a quiet failure mode worth
+knowing about before it wastes an afternoon.
+To apply a change, either edit the realm in the admin console and export it
+back into the file, or drop the realm and let the import recreate it, which
+logs everyone out and is only free before the first player exists.
+
+If that becomes a regular annoyance, `keycloak-config-cli` reconciles a
+declarative file against a running realm.
+It was left out on purpose: its releases track Keycloak's with a lag, and
+pinning two versions that have to agree costs more than it saves for one realm
+with one public client.
 
 ## Reach it from the internet
 
@@ -285,8 +413,9 @@ Everything in angle brackets is the provider's, so take it from their documentat
 Find the IP through a web lookup rather than the Pi's own interface, which holds the LAN address behind the router.
 That directive differs between `ddclient` versions, so take it from `man ddclient` on the host.
 
-Only 80 and 443 should ever be forwarded, never 3000.
-The database stays on `127.0.0.1` through the `--listen-addr` flag above, so the reverse proxy is the only public surface.
+Only 80 and 443 should ever be forwarded, never 3000 and never 8080.
+The database stays on `127.0.0.1` through the `--listen-addr` flag above, and Keycloak through its `--publish 127.0.0.1:8080:8080`, so the reverse proxy is the only public surface.
+Both hostnames resolve to the same address and the same two ports; Caddy tells them apart by name.
 Anything else this Pi runs must stay unreachable from the internet the same way.
 
 ## Redeploy

@@ -1,0 +1,38 @@
+# Caddy is the only public surface on this Pi. Everything it proxies listens on
+# loopback: the database on 3000 (`--listen-addr 127.0.0.1:3000`) and Keycloak
+# on 8080 (`--publish 127.0.0.1:8080:8080`). Forward only 80 and 443 at the
+# router — 80 as well, because Caddy needs it to obtain and renew both
+# certificates.
+#
+# Install with:
+#   sudo install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
+#   sudo systemctl reload caddy
+#
+# See docs/DEPLOY.md.
+
+spiritbound.timon-borter.ch {
+	encode zstd gzip
+
+	# Every call the generated SDK makes sits under /v1/ — the subscribe
+	# socket at /v1/database/<name>/subscribe, plus
+	# /v1/identity/websocket-token for a returning player with a stored
+	# token. Keep the matcher at /v1/*: narrowing it to the socket path
+	# alone logs out everyone who already has a token.
+	handle /v1/* {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	handle {
+		root * /srv/spiritbound/app/client
+		file_server
+	}
+}
+
+auth.spiritbound.timon-borter.ch {
+	encode zstd gzip
+
+	# This hostname is permanent. SpacetimeDB computes each player's
+	# Identity from the exact `iss` and `sub` strings in their token, and
+	# `iss` is this host plus the realm path. Renaming either is a wipe.
+	reverse_proxy 127.0.0.1:8080
+}
