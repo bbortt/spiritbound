@@ -35,6 +35,13 @@
   "combat": {
     "bareHandedMagicAffinity": 0.15
   },
+  "auth": {
+    "requireLogin": false,
+    "allowedIssuers": [
+      "https://auth.spiritbound.timon-borter.ch/realms/spiritbound"
+    ],
+    "audience": "spiritbound-client"
+  },
   "drops": {
     "despawnSeconds": 60,
     "pickupRangePx": 80

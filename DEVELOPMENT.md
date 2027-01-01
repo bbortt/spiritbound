@@ -28,6 +28,16 @@ A new database fills itself with cards, items, the first zone and its enemies.
 `spacetime:publish:local` always starts with an **empty** database.
 It removes the previous local one, including every character in it.
 
+### Logging in locally
+
+You do not.
+`auth.requireLogin` is `false` in `content/config.json`, so the module accepts the anonymous identity SpacetimeDB mints for a client that arrives without a token.
+That is how both `pnpm ui:start` and the integration suite connect.
+
+Turning it on refuses every one of them, `pnpm vitest:integration` included.
+The suite acts through identities minted by `POST /v1/identity`, whose issuer is the host itself rather than a login server, and a REST reducer call runs the connection hook exactly as a WebSocket does.
+Enabling the gate belongs to a deployment that has a login server, and to a client that can obtain a token from it.
+
 ## Previewing Card Effects and the View
 
 With the client running (`pnpm ui:start`), open `/preview.html` on the address it prints.

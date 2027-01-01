@@ -266,13 +266,16 @@ sudo install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 ```
 
-> **Not until the module checks tokens.**
+> **Not until the published module enforces the gate.**
 > This file's game-host block proxies `/v1/database/*/subscribe` to the
-> database, and the module in this tree has no `iss`/`aud` check
-> ([#214](https://github.com/bbortt/spiritbound/issues/214)), so installing it
-> publishes an unauthenticated database.
-> Until the gate lands, serve the auth hostname and leave the game hostname
-> returning 503 — Keycloak is meant to be public, the database is not.
+> database.
+> The module does now check `iss` and `aud`, but `content/config.json` ships
+> `auth.requireLogin` as `false`, so a module published from an unedited tree
+> still hands an anonymous identity to anyone who asks.
+> What decides this is the setting in the bundle you published, not that the
+> code exists ([#214](https://github.com/bbortt/spiritbound/issues/214)).
+> Until that setting is `true`, serve the auth hostname and leave the game
+> hostname returning 503 — Keycloak is meant to be public, the database is not.
 > Certificates still issue for both, because Caddy obtains them per hostname
 > regardless of what each one serves.
 
@@ -322,17 +325,19 @@ Players will authenticate against Keycloak, and the game module will trust the
 verified identity in the token rather than any credential
 ([#214](https://github.com/bbortt/spiritbound/issues/214)).
 
-> **Login is not enforced yet, so do not expose this host believing it is.**
+> **Login is not enforced by default, so do not expose this host believing it is.**
 > Everything below stands Keycloak up and locks the proxy down, which is the
 > first half of #214.
-> The second half — the module refusing a connection whose token is absent, or
-> whose `iss` or `aud` is not ours — is not in this tree.
-> Until it lands, `spacetimedb/src` has no issuer or audience check and
-> `client/src/db.ts` never asks Keycloak for a token, so anyone reaching
-> `/v1/database/spiritbound/subscribe` still gets an anonymous identity and can
-> call reducers, and a token from an unrelated OIDC provider would not be
-> turned away either.
-> Forward 80 and 443 once the gate exists, not before.
+> The second half is in the tree now: `clientConnected` refuses a connection
+> whose token is absent, or whose `iss` or `aud` is not ours.
+> It ships switched off, because `client/src/db.ts` never asks Keycloak for a
+> token, so turning it on today would refuse every player rather than protect
+> them.
+> While it is off, anyone reaching `/v1/database/spiritbound/subscribe` gets an
+> anonymous identity and can call reducers, and a token from an unrelated OIDC
+> provider is not turned away either.
+> Forward 80 and 443 once the client can obtain a token and the published
+> module has `auth.requireLogin` set to `true`, not before.
 
 **The issuer URL is permanent.**
 It is `https://auth.spiritbound.timon-borter.ch/realms/spiritbound`, and
@@ -695,8 +700,8 @@ The alpha is reachable through a port-forward on the home router and a dynamic D
 Forward TCP 80 and 443 to the Pi.
 
 **Not yet, though** — see the warning under [The login server](#the-login-server).
-The module does not check tokens in this tree, so forwarding these ports today exposes an unauthenticated database, whatever Keycloak is doing in front of it.
-Do this step once the issuer and audience gate exists.
+The module can check tokens, but ships with `auth.requireLogin` set to `false`, so forwarding these ports today exposes an unauthenticated database whatever Keycloak is doing in front of it.
+Do this step once the published module has that setting `true` and the client can obtain a token.
 Caddy needs 80 as well as 443, because it uses it to obtain and renew the certificate.
 If the router's WAN address differs from what a "what is my IP" site reports, the ISP shares one address between customers and no port-forward can work.
 
@@ -734,6 +739,19 @@ Anything else this Pi runs must stay unreachable from the internet the same way.
 
 ## Redeploy
 
+> **Check `auth.requireLogin` before every release build.**
+> The gate is a flag in the tracked `content/config.json`, and the bundle
+> bakes in whatever that file said when it was built.
+> A redeploy from a fresh or updated checkout therefore ships `false` again
+> and silently reopens a server that was closed, with nothing in the build or
+> the publish output to say so.
+> Until that flag comes from somewhere a checkout cannot reset, reading it
+> back is a manual step:
+>
+> ```sh
+> node -e "console.log(require('./content/config.json').auth)"
+> ```
+
 ```sh
 VITE_DB_URI=wss://play.example.com pnpm run build:release
 rsync -a --delete --exclude bin/ dist/ pi@raspberrypi.local:/srv/spiritbound/app/
@@ -746,6 +764,22 @@ On Windows, replace the `rsync` line with the client and module upload from _Wit
 
 The server itself does not need restarting for a module update.
 Players do need to reload the page, because their bundle is the old one.
+
+Turning `auth.requireLogin` on is the exception.
+A republish hot-swaps the module without dropping open sockets, and the gate runs only when a connection is made, so every client that connected while it was off keeps its subscriptions and can keep calling reducers until it disconnects.
+Restart `spiritbound-db` after that particular publish, or the change protects only the next player to arrive.
+
+Your own CLI identity keeps working.
+It is server-issued and so can never be on the allowlist, which is why the gate exempts whoever published the database: a REST call runs the connection check before `_requireOwner` sees the sender, and without that exemption enabling login would cost you `seed_cards`, `seed_items`, `seed_zones`, `spawn_enemy` and `grant_xp`.
+Reseed with that same publishing identity, not with a token from the realm — a realm token passes the gate and is then refused by the owner check, which is a confusing way to learn this.
+
+> **Enabling the gate strands every anonymous character.**
+> `Identity` is computed from the exact `iss` and `sub` in a token, so the
+> same person arriving with a Keycloak token instead of a host-minted one is
+> a different player with an empty account, while their old characters,
+> spirit and progress belong to an identity that can no longer connect.
+> There is no migration: turn the gate on before the first real playtest, or
+> accept that the playtest's characters end there.
 
 ## Breaking changes and wipes
 

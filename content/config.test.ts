@@ -515,3 +515,117 @@ verifies(
     });
   },
 );
+
+verifies(
+  ArchTraceables.ARCH_021_THE_ISSUER_ALLOWLIST_IS_OPERATOR_CONFIG_NOT_A_LITERAL,
+  () => {
+    describe('the auth block', () => {
+      it('ships with login off, because nothing without a login server passes', () => {
+        // An enforcing default refuses the integration suite outright: it acts
+        // through identities minted by `POST /v1/identity`, whose issuer is
+        // the host, and a REST reducer call runs the connection hook just as a
+        // WebSocket does — verified against a published module, where a gated
+        // reducer call answered `403 issuer is not allowed: localhost`.
+        // Enabling it belongs to a deployment with a login server.
+        expect(config.auth.requireLogin).toBe(false);
+      });
+
+      it('keeps the deployment issuer and audience, so enabling it is one flag', () => {
+        // Off with the allowlist already filled in, rather than off and empty:
+        // an operator turning login on should not also have to discover what
+        // to put here, since a wrong issuer is indistinguishable from an
+        // outage.
+        expect(config.auth.allowedIssuers.length).toBeGreaterThan(0);
+        expect(config.auth.audience.trim()).not.toBe('');
+      });
+
+      it('accepts a well-formed enforcing block', () => {
+        const raw = mutable();
+        raw.auth = {
+          requireLogin: true,
+          allowedIssuers: ['https://auth.example.test/realms/spiritbound'],
+          audience: 'spiritbound-client',
+        };
+        expect(() => parseConfig(raw)).not.toThrow();
+      });
+
+      it('refuses to start when login is on but no issuer is allowed', () => {
+        // An empty allowlist refuses every player, which reads as an outage
+        // rather than a typo. Better to not start at all.
+        const raw = mutable();
+        raw.auth = {
+          requireLogin: true,
+          allowedIssuers: [],
+          audience: 'spiritbound-client',
+        };
+        const result = validateConfig(raw);
+        expect(result.valid).toBe(false);
+        expect(result.errors.join('\n')).toContain('allowedIssuers');
+      });
+
+      it('refuses to start when login is on but the audience is blank', () => {
+        const raw = mutable();
+        raw.auth = {
+          requireLogin: true,
+          allowedIssuers: ['https://auth.example.test/realms/spiritbound'],
+          audience: '   ',
+        };
+        expect(validateConfig(raw).valid).toBe(false);
+      });
+
+      it('refuses an audience with stray whitespace, which would refuse every player', () => {
+        // Blank is already refused; this is the worse case, because it looks
+        // correct in the file and is compared verbatim against `aud`.
+        const raw = mutable();
+        raw.auth = {
+          requireLogin: true,
+          allowedIssuers: ['https://auth.example.test/realms/spiritbound'],
+          audience: 'spiritbound-client ',
+        };
+        const result = validateConfig(raw);
+        expect(result.valid).toBe(false);
+        expect(result.errors.join('\n')).toContain('audience');
+      });
+
+      it('refuses an issuer with a trailing slash, which would be a different issuer', () => {
+        const raw = mutable();
+        raw.auth = {
+          requireLogin: true,
+          allowedIssuers: ['https://auth.example.test/realms/spiritbound/'],
+          audience: 'spiritbound-client',
+        };
+        expect(validateConfig(raw).valid).toBe(false);
+      });
+
+      it('refuses a plaintext issuer, since the host fetches its discovery document', () => {
+        const raw = mutable();
+        raw.auth = {
+          requireLogin: true,
+          allowedIssuers: ['http://auth.example.test/realms/spiritbound'],
+          audience: 'spiritbound-client',
+        };
+        expect(validateConfig(raw).valid).toBe(false);
+      });
+
+      it('allows an empty allowlist while login is off', () => {
+        const raw = mutable();
+        raw.auth = {
+          requireLogin: false,
+          allowedIssuers: [],
+          audience: 'spiritbound-client',
+        };
+        expect(() => parseConfig(raw)).not.toThrow();
+      });
+
+      it('would still validate with login turned on, so the flag is all it takes', () => {
+        // The allowlist is configuration rather than a literal in the rule, so
+        // the shipped value is data like any other and has to satisfy the
+        // enforcing schema too. Otherwise turning login on trades a working
+        // server for a module that refuses to start.
+        const raw = mutable();
+        raw.auth = { ...config.auth, requireLogin: true };
+        expect(validateConfig(raw).valid).toBe(true);
+      });
+    });
+  },
+);
