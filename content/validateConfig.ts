@@ -5,6 +5,7 @@ import { z } from 'zod';
 import {
   realizes,
   concerns,
+  ArchTraceables,
   ConTraceables,
   SwTraceables,
   SysTraceables,
@@ -26,6 +27,13 @@ const RARITY = ['common', 'uncommon', 'rare', 'epic', 'legendary'] as const;
 /** Floating-point slack for the "weights sum to 1.0" check. */
 const SUM_EPSILON = 1e-9;
 
+/**
+ * An OIDC issuer: `https://host[:port]/path`, no trailing slash, no whitespace,
+ * no query or fragment. Deliberately a regular expression — see the note at
+ * `allowedIssuers`.
+ */
+const ISSUER_URL = /^https:\/\/[^\s/?#:]+(?::\d+)?(?:\/[^\s?#]*[^\s?#/])?$/;
+
 const chance = z.number().min(0).max(1);
 const positive = z.number().positive();
 
@@ -36,6 +44,88 @@ const RarityWeightsSchema = z.object({
   epic: chance,
   legendary: chance,
 });
+
+/**
+ * Who may connect: this is the operator's half of the connection check.
+ *
+ * `requireLogin` exists because local development has no login server:
+ * `pnpm db:start` with `pnpm ui:start` connects without credentials and
+ * SpacetimeDB mints an anonymous identity. A hardcoded issuer would make the
+ * game unplayable offline, which is why this lives here at all.
+ *
+ * It ships off, because nothing without a login server can satisfy the check:
+ * the integration suite acts through identities minted by `POST /v1/identity`,
+ * whose issuer is the host, and a REST reducer call runs the connection hook
+ * just as a WebSocket does. An enforcing default refuses the whole test suite.
+ *
+ * Turning it on belongs to the deployment, and only once the client can obtain
+ * a token from the login server; until then it would lock every player out.
+ *
+ * Turning it on without an issuer is refused rather than accepted, because
+ * that failure is silent and backwards: an empty allowlist rejects every
+ * player, which reads as a Keycloak outage rather than a typo, and an invalid
+ * config refuses to start the module.
+ */
+const AuthSchema = realizes(
+  ArchTraceables.ARCH_021_THE_ISSUER_ALLOWLIST_IS_OPERATOR_CONFIG_NOT_A_LITERAL,
+  z
+    .object({
+      requireLogin: z.boolean(),
+      /**
+       * Exact `iss` strings. Compared verbatim, because `Identity` is derived
+       * from the exact claim — a trailing slash is a different player, so the
+       * schema refuses one rather than quietly normalising it and leaving the
+       * operator to wonder why nobody can log in.
+       */
+      allowedIssuers: z.array(
+        z
+          .string()
+          // Matched by pattern rather than `z.string().url()`, which is not a
+          // style choice: zod's URL check calls the `URL` constructor, and
+          // SpacetimeDB's module runtime does not provide one. The schema
+          // then passes under Node and fails inside the module, where it
+          // surfaces as `Invalid URL` at publish time with nothing to say the
+          // value was fine. Measured, after publishing exactly that.
+          .regex(ISSUER_URL, {
+            message:
+              'an issuer must be an https URL with no trailing slash, e.g. https://auth.example.com/realms/spiritbound — it is fetched over the network, and `iss` is compared by exact string',
+          }),
+      ),
+      /** The OIDC client id this database's tokens must be issued for. */
+      audience: z.string(),
+    })
+    .superRefine((auth, ctx) => {
+      if (!auth.requireLogin) return;
+      if (auth.allowedIssuers.length === 0) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['allowedIssuers'],
+          message:
+            'requireLogin is true but no issuer is allowed, so every player would be refused',
+        });
+      }
+      if (auth.audience.trim() === '') {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['audience'],
+          message:
+            'requireLogin is true but no audience is set, so every token would be refused',
+        });
+      } else if (auth.audience !== auth.audience.trim()) {
+        // Compared verbatim against the token's `aud`, exactly as the issuer
+        // is, so a stray space is not cosmetic: it validates, the module
+        // starts, and then every player is told the token was issued for
+        // another application. Refused rather than trimmed, for the same
+        // reason a trailing slash on an issuer is refused.
+        ctx.addIssue({
+          code: 'custom',
+          path: ['audience'],
+          message:
+            'the audience has leading or trailing whitespace, and is compared verbatim against the token\u2019s `aud`, so every token would be refused',
+        });
+      }
+    }),
+);
 
 /**
  * A weight table that does not sum to 1.0 silently biases the rarity roll:
@@ -240,6 +330,7 @@ export const ConfigSchema = concerns(
     combat: z.object({
       bareHandedMagicAffinity: BareHandedMagicAffinitySchema,
     }),
+    auth: AuthSchema,
     drops: z.object({
       despawnSeconds: positive,
       pickupRangePx: positive,

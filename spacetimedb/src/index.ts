@@ -49,6 +49,7 @@ import {
   SACRIFICE_XP,
   type CardForRetention,
 } from './rules/death';
+import { decideConnection } from './rules/auth';
 import { computeKillXpReward } from './rules/leveling';
 import { computeKillMarks } from './rules/currency';
 import { decideExpand, hasRoomForOne, startingSlots } from './rules/inventory';
@@ -893,7 +894,55 @@ const ZERO_STAT_MODIFIERS: StatBlock = {
 // LIFECYCLE HOOKS
 // ═══════════════════════════════════════════════════════════════════════════════
 
+/**
+ * Refuses a connection that is not one of ours.
+ *
+ * SpacetimeDB has already verified the token's signature against whatever
+ * issuer the token itself named, and derived `Identity` from `iss` and `sub`.
+ * What it has not done is care *which* issuer, and it never looks at `aud` at
+ * all — so a correctly signed Google token authenticates, and a token the
+ * right issuer minted for a different application does too. This is the only
+ * place that can be refused.
+ *
+ * This covers HTTP as well as the WebSocket, which is more than it looks.
+ * Tested against a published module: with the gate on, a reducer call and a
+ * SQL query over REST, carrying a host-minted token, both answer
+ * `403 issuer is not allowed: localhost`. A REST call is a connection and
+ * runs this hook, so the reverse proxy's path allowlist is a second line
+ * rather than the only one.
+ *
+ * That is also why `content/config.json` ships with `requireLogin` off: the
+ * integration suite acts entirely through REST identities minted by the host,
+ * whose issuer is `localhost` and is not on any real allowlist, so an
+ * enforcing default refuses every test and every local publish.
+ */
+const _requireAllowedIssuer = realizes(
+  ConTraceables.CON_054_A_CONNECTION_MUST_CARRY_A_TOKEN_FROM_AN_ALLOWED_ISSUER_FOR_THIS_AUDIENCE,
+  function _requireAllowedIssuer(ctx: any): void {
+    const decision = decideConnection(CONFIG.auth, {
+      isInternal: Boolean(ctx.senderAuth?.isInternal),
+      // The publisher's own identity. Server-issued, so it can never be on
+      // the allowlist — without this the operator loses `seed_*` and
+      // `grant_xp` the moment login is enforced, because this hook runs
+      // before `_requireOwner` gets to see the sender.
+      isOwner: Boolean(ctx.db.moduleOwner?.ownerIdentity.find(ctx.sender)),
+      jwt: ctx.senderAuth?.jwt
+        ? {
+            issuer: ctx.senderAuth.jwt.issuer,
+            audience: ctx.senderAuth.jwt.audience ?? [],
+          }
+        : null,
+    });
+    if (!decision.allowed) throw new SenderError(decision.reason);
+  },
+);
+
 export const onConnect = db.clientConnected((ctx) => {
+  // Before anything else, and before any row is written: a refused connection
+  // must not leave an `accountProgress` row behind for an identity that was
+  // never allowed in.
+  _requireAllowedIssuer(ctx);
+
   // Repeating schedules are backfilled here, not only in `init`: `init` runs
   // once per database, on its very first publish, so a schedule added to this
   // module later never starts on a database that already exists. Regen shipped
