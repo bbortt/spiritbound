@@ -21,12 +21,28 @@ spiritbound.timon-borter.ch {
 	# spacetimedb 2.19.0, which constructs `v1/identity/websocket-token`
 	# and `v1/database/${name}/subscribe` and nothing else.
 	#
-	# The name stays a wildcard because `VITE_DB_NAME` can change the
-	# database this client talks to; the `/subscribe` suffix is what does
-	# the work. Publishing is `PUT /v1/database/<name>` with no suffix, so
-	# it cannot match here and stays on loopback where it belongs.
-	@sdk path /v1/identity/websocket-token /v1/database/*/subscribe
-	handle @sdk {
+	# The method is matched as well as the path, and that is not belt and
+	# braces. Caddy matches the *decoded* path, so
+	# `PUT /v1/database/x%2Fsubscribe` satisfies the path pattern below and
+	# would otherwise be forwarded to the publish route — measured against
+	# this very config, not assumed. Pinning the method is what actually
+	# keeps `PUT /v1/database/<name>` out.
+	#
+	# The database name stays a wildcard because `VITE_DB_NAME` can change
+	# which database this client talks to.
+	@subscribe {
+		method GET
+		path /v1/database/*/subscribe
+	}
+	handle @subscribe {
+		reverse_proxy 127.0.0.1:3000
+	}
+
+	@websocket_token {
+		method POST
+		path /v1/identity/websocket-token
+	}
+	handle @websocket_token {
 		reverse_proxy 127.0.0.1:3000
 	}
 

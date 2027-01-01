@@ -8,6 +8,18 @@ updates:
       default-days: 7
     assignees:
       - bbortt
+  # The login server is internet-facing, so a Keycloak CVE matters more here
+  # than a dependency bump does anywhere else in this repository. The image is
+  # pinned by digest on both `FROM` lines of `deploy/keycloak/Dockerfile`
+  # precisely so this can see it and offer the bump.
+  - package-ecosystem: 'docker'
+    directory: '/deploy/keycloak'
+    schedule:
+      interval: 'daily'
+    cooldown:
+      default-days: 7
+    assignees:
+      - bbortt
   - package-ecosystem: 'npm'
     directories:
       - '/'

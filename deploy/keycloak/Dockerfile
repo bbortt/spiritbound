@@ -9,11 +9,18 @@
 #
 # The base is pinned by digest, not by tag. Quay republishes `26.8.4` as
 # rebuilds land beside it (`26.8.4-0`, `-1`, `-2` …), so the tag alone still
-# moves under you. `scripts/ensure-keycloak-image-pin.mjs` fails the lint job
-# if any reference here loses its digest or the two stages disagree.
-ARG KEYCLOAK_IMAGE=quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
-
-FROM ${KEYCLOAK_IMAGE} AS builder
+# moves under you.
+#
+# Spelled out on both `FROM` lines rather than hoisted into an `ARG`, even
+# though that repeats 80 characters of digest. Dependabot's docker ecosystem
+# reads `FROM` lines, and a reference it cannot see is a reference it never
+# offers to update — which on an internet-facing login server means sitting on
+# a known CVE until somebody notices by chance.
+# The duplication is safe because it is checked:
+# `scripts/ensure-keycloak-image-pin.mjs` fails the lint job if either
+# reference loses its digest or the two stages drift apart, which would have
+# `kc.sh build` augment one version while `--optimized` starts another.
+FROM quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165 AS builder
 
 # Postgres lives on another machine on the LAN; this only fixes the vendor so
 # the JDBC driver and the schema are built in. The connection itself is
@@ -22,7 +29,7 @@ ENV KC_DB=postgres
 
 RUN /opt/keycloak/bin/kc.sh build
 
-FROM ${KEYCLOAK_IMAGE}
+FROM quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d3696a7bd839d6452189ad19b454bb165
 
 COPY --from=builder /opt/keycloak/ /opt/keycloak/
 
