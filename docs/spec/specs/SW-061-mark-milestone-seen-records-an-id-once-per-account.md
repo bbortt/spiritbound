@@ -17,11 +17,10 @@ server does not know what any id means: the hint content is the client's
 
 **Rationale**
 Idempotence is load-bearing rather than defensive.
-The client calls this the
-moment it draws a hint, so a second trigger firing before the subscription
-delivers the updated row would otherwise append the same id twice, and two
-triggers in the same frame is the normal case, not the exotic one — a kill
-can drop a card and a gear piece together.
+The client calls this when the player closes a hint
+([SW-097](SW-097-a-tutorial-hint-stays-until-the-player-closes-it.md)), and the
+same account can have that hint open in two windows, so the same id can arrive
+twice.
 
 Keeping the id vocabulary client-side follows the same split as
 `zone.masteredMessage` and the content JSON: the server owns whether a
@@ -44,3 +43,8 @@ unchanged, and that an uninitialised account is rejected.
 - [SW-060](SW-060-a-tutorial-hint-shows-at-most-once-per-account-on-its-trigger-event.md) — the selection this records the outcome of
 - [CON-038](CON-038-a-milestone-id-outside-the-servers-ceiling-is-rejected.md) — the bound on what this will store
 - [CON-036](CON-036-the-prologue-flag-is-account-scoped-server-held-and-flips-at-most-once.md) — the same account-scoped, server-held shape for the prologue
+
+## Changes
+
+- **2027-01-01** — The client now calls this when a hint is closed, not when it is drawn.
+  The reducer is unchanged.

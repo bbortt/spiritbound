@@ -127,3 +127,8 @@ someone who has finished it.
 - [CON-036](../specs/CON-036-the-prologue-flag-is-account-scoped-server-held-and-flips-at-most-once.md) — the flag shape this copies
 - [CON-008](../specs/CON-008-first-reaching-level-ten-stamps-tutorial-completed-exactly-once.md) — where the arc ends and these stop
 - [SW-052](../specs/SW-052-tutorial-completion-keys-off-the-zones-max-level-and-shows-a-one-time-message.md) — the one-time message that needs no persisted flag, and why this one does
+
+## Changes
+
+- **2027-01-01** — Hints are no longer toasts with a hold duration.
+  They are framed notes that stay until the player closes them ([SW-097](../specs/SW-097-a-tutorial-hint-stays-until-the-player-closes-it.md), GitHub issue #217), which brings the dismissable hint listed under "Out of scope" into the game.

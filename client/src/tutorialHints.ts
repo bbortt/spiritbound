@@ -43,9 +43,10 @@ export interface TutorialHint {
    */
   readonly id: number;
   readonly trigger: HintTrigger;
+  readonly title: string;
   readonly text: string;
-  /** How long the toast holds, sized to the reading length of `text`. */
-  readonly holdMs: number;
+  /** What the player says to close it. */
+  readonly button: string;
 }
 
 /**
@@ -64,63 +65,51 @@ const HINTS: readonly TutorialHint[] = [
   {
     id: 1,
     trigger: 'firstEnemyAggro',
-    text:
-      'It has noticed you.\n' +
-      'Right-click to swing, press 1 for Ember Strike.\n' +
-      'Break off and your wounds close on their own.',
-    holdMs: 6000,
+    title: 'It has seen you.',
+    text: 'Right-click, and your weapon answers. Press 1, and Ember Strike does. Or walk away: once it is far behind you, your wounds close on their own.',
+    button: 'I see it, too.',
   },
   {
     id: 2,
     trigger: 'firstCardDrop',
-    text:
-      'A card.\n' +
-      'Stand over it and press F to take it — it lies there for a minute, then it is gone.',
-    holdMs: 5000,
+    title: 'A card, lying in the grass.',
+    text: 'Stand over it and press F. It will wait a minute for you. It will not wait two.',
+    button: 'Then I will not linger.',
   },
   {
     id: 3,
     trigger: 'firstCardOwned',
-    text:
-      'Cards sit in your collection — press C to look.\n' +
-      'Holding one is not wielding it: a card only does something once you equip it at a spirit.',
-    holdMs: 7000,
+    title: 'To hold is not to wield.',
+    text: 'Press C to see the cards you carry. They sleep there, every one, until you equip them at your spirit.',
+    button: 'Let them sleep a while.',
   },
   {
     id: 4,
     trigger: 'firstSpiritProximity',
-    text:
-      'Your spirit.\n' +
-      'Press E beside it to manage your hand.\n' +
-      'Feed it cards you do not want and its level rises — and its level is what decides how much you keep when you die.',
-    holdMs: 8500,
+    title: 'Your spirit.',
+    text: 'Press E beside it to choose the cards you wield. Feed it the ones you can spare, and it grows. Attune the ones you cannot, and it keeps them for you when you die. The stronger it is, the more it can keep.',
+    button: 'We understand each other.',
   },
   {
     id: 5,
     trigger: 'firstGearDrop',
-    text:
-      'Gear is not a card.\n' +
-      'F to bag it, I to open the bag.\n' +
-      'Everything you are wearing is destroyed when you die, every time.',
-    holdMs: 6000,
+    title: 'Gear is not a card.',
+    text: 'Press F to take it and I to open your bag. Wear it well, and wear it while you can. When you die it is gone: every piece, every time.',
+    button: 'Nothing lasts. I know.',
   },
   {
     id: 6,
     trigger: 'firstLevelUp',
-    text:
-      'A level.\n' +
-      'Each one refills your HP and MP outright.\n' +
-      'Hollow Vale stops paying XP once you reach level 10 — that is the end of the valley, not of the game.',
-    holdMs: 7500,
+    title: 'You are more than you were.',
+    text: 'Your wounds are closed and your mana is full, as they will be with every level. Hollow Vale pays XP until level 10. That is the end of the valley. It is not the end of the road.',
+    button: 'The road goes on.',
   },
   {
     id: 7,
     trigger: 'firstDeath',
-    text:
-      'That character is gone for good.\n' +
-      'Only the cards you attuned at your spirit come with you.\n' +
-      'Everything else — your gear, your level, the rest of your collection — stays here.',
-    holdMs: 9000,
+    title: 'That life is over.',
+    text: 'It will not come back, and neither will what it wore. Only the cards you attuned to your spirit come with you. The rest stays here: the gear, the level, and the cards you meant to save.',
+    button: 'I will remember.',
   },
 ];
 

@@ -87,19 +87,19 @@ verifies(
           expect(hint.id).toBeLessThanOrEqual(MILESTONE_ID_MAX);
         }
       });
-
-      it('holds each hint long enough to read', () => {
-        for (const hint of TUTORIAL_HINTS) {
-          // The content is sized at ~20 characters a second (~240 wpm, an
-          // unhurried read); 24 is the bound, leaving room to reword a line
-          // without retuning its hold. The floor is the real target: a hint
-          // must never inherit the 1.6s hold sized for "Picked up: Dagger".
-          expect(hint.holdMs).toBeGreaterThanOrEqual(2500);
-          expect(hint.holdMs).toBeGreaterThanOrEqual(
-            (hint.text.length / 24) * 1000,
-          );
-        }
-      });
     });
+  },
+);
+
+verifies(
+  SwTraceables.SW_097_A_TUTORIAL_HINT_STAYS_UNTIL_THE_PLAYER_CLOSES_IT,
+  () => {
+    it.each(TUTORIAL_HINTS)(
+      'hint $id has a title, a text and a button',
+      ({ title, text, button }) => {
+        for (const part of [title, text, button])
+          expect(part.trim()).not.toBe('');
+      },
+    );
   },
 );
