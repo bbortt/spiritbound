@@ -9,6 +9,10 @@
 # The database is deliberately absent from this file: `KC_DB_URL_HOST`,
 # `KC_DB_USERNAME` and `KC_DB_PASSWORD` come from an environment file that is
 # not in the repository, because the last of those is a password.
+#
+# That file lives outside any checkout, so no `.gitignore` entry stands between
+# it and a careless `git add -A`. Keep it at mode 600: systemd does not care,
+# but every other account on the host does.
 
 [Unit]
 Description=spiritbound login server (Keycloak)
@@ -23,13 +27,12 @@ EnvironmentFile=%h/.config/spiritbound/auth.env
 # reviewable. A JVM left to itself sizes its heap from total RAM, and this Pi
 # has other tenants. 512 MiB is generous for a playtest's worth of sessions.
 #
-# This is the cap that actually holds. The `--memory` flag below is the belt to
-# its braces, and on this host the belt is currently missing: the kernel boots
-# with `cgroup_disable=memory`, so the memory controller does not exist and
-# both `--memory` and systemd's own `MemoryMax=` are silently discarded
-# (`docker run` says so, once, in a warning nobody reads). The flag is kept
-# because it starts working the moment that is fixed — see docs/DEPLOY.md — but
-# do not mistake it for a live guardrail today.
+# This is the cap that actually holds, and it needs no cgroup controller. The
+# `--memory` flag below is the belt to its braces, and on a Raspberry Pi as
+# shipped the belt is missing: the OS boots with `cgroup_disable=memory`, so
+# the memory controller does not exist and both `--memory` and systemd's own
+# `MemoryMax=` are silently discarded (`docker run` says so once, in a warning
+# nobody reads). docs/DEPLOY.md has the one-line override that fixes it.
 Environment="JAVA_OPTS_KC_HEAP=-Xms256m -Xmx512m"
 
 # `docker run` in the foreground, so systemd supervises the container rather

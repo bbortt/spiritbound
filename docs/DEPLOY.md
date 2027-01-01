@@ -5,6 +5,13 @@ SpacetimeDB runs natively on a 64-bit Raspberry Pi — the release ships
 host.
 Docker stays a local development convenience only.
 
+> This file is published, so it describes **what to do**, not what any
+> particular network is.
+> Addresses, hardware, the shape of whatever sits in front of the host and the
+> state of a given deployment belong in a file on that host, outside this
+> repository.
+> Where something here says "the host" or `<placeholder>`, that is deliberate.
+
 ## Before you build
 
 A checkout, Node 24 and pnpm — nothing else.
@@ -259,6 +266,16 @@ sudo install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
 sudo systemctl reload caddy
 ```
 
+> **Not until the module checks tokens.**
+> This file's game-host block proxies `/v1/database/*/subscribe` to the
+> database, and the module in this tree has no `iss`/`aud` check
+> ([#214](https://github.com/bbortt/spiritbound/issues/214)), so installing it
+> publishes an unauthenticated database.
+> Until the gate lands, serve the auth hostname and leave the game hostname
+> returning 503 — Keycloak is meant to be public, the database is not.
+> Certificates still issue for both, because Caddy obtains them per hostname
+> regardless of what each one serves.
+
 Then the build URI is simply `wss://spiritbound.timon-borter.ch` — same host,
 same port, no second certificate for the game itself.
 
@@ -266,9 +283,38 @@ A page served over `https` cannot open a `ws://` socket; browsers block it as
 mixed content.
 So the client and the database both need TLS, which is the main reason to put
 them behind one origin.
-Caddy obtains a certificate automatically when ports 80 and 443 reach it from
-the internet, and a port-forward on the home router provides exactly that
-([#91](https://github.com/bbortt/spiritbound/issues/91)).
+It is also why the client never needs port 3000 from outside: the socket is a
+path on the same origin, and Caddy proxies it to loopback.
+
+### TLS has to terminate on the host, not in front of it
+
+If another reverse proxy sits between the internet and this host — which is
+common, and is the case here — it must pass the TCP connection through for
+these two hostnames, routed by SNI, rather than decrypting and re-proxying
+them.
+
+Three things depend on that.
+Caddy here can only hold the certificates if it sees the TLS handshake.
+The path allowlist below is only worth having if it sits beside the services it
+protects rather than on another machine.
+And a second proxy would rewrite `X-Forwarded-Proto`, leaving Keycloak to build
+redirect URLs on the wrong scheme, which breaks the login flow in a way that
+looks like a Keycloak fault.
+
+Confirmed in production rather than assumed: both certificates were issued
+through **`tls-alpn-01`**, after which the auth hostname served its discovery
+document over HTTPS while `/admin/` answered 404.
+Because TLS-ALPN-01 runs over 443, the certificates do not depend on port 80
+reaching this host at all ([#91](https://github.com/bbortt/spiritbound/issues/91)).
+
+The same test settled the other question this design rests on: **the host can
+reach its own public issuer URL.** Fetching
+`https://auth.spiritbound.timon-borter.ch/realms/spiritbound/.well-known/openid-configuration`
+from the host, and from inside a container, both answered 200 with the right
+issuer and a JWKS offering RS256.
+Behind one router that needs hairpin NAT, or an `/etc/hosts` entry.
+That is exactly the fetch SpacetimeDB makes before it will verify a token, so
+the hairpin concern raised earlier in this file is resolved for this network.
 
 ## The login server
 
@@ -329,8 +375,23 @@ The unit reads an environment file instead:
 
 ```sh
 mkdir -p ~/.config/spiritbound
-install -m 600 /dev/null ~/.config/spiritbound/auth.env
+[ -e ~/.config/spiritbound/auth.env ] ||
+  install -m 600 /dev/null ~/.config/spiritbound/auth.env
+chmod 600 ~/.config/spiritbound/auth.env
 ```
+
+The guard is not pedantry.
+`install -m 600 /dev/null <path>` truncates whatever is already there, so the
+plain form would empty a populated file — silently, with no backup — the moment
+anyone re-ran this section to fix the mode.
+Keycloak would then start with no `KC_DB_*` values and fail closed, and the
+password would have to come from wherever else you kept it.
+
+Mode 600 is the point of that command, not decoration.
+The file holds the database password and the bootstrap admin's, and a default
+`umask` leaves it readable by every other account on the host.
+It also sits outside any checkout on purpose, so that no `.gitignore` entry is
+all that stands between it and a careless `git add -A`.
 
 ```text
 KC_DB_URL_HOST=<host on the LAN>
@@ -421,24 +482,78 @@ file asks of the admin console.
 Get a token, then use it:
 
 ```sh
-T=$(curl -s -X POST http://localhost:8080/realms/master/protocol/openid-connect/token \
-  -d grant_type=password -d client_id=admin-cli \
-  -d username="$KC_ADMIN" -d password="$KC_ADMIN_PASSWORD" \
+# Typed in, not read from auth.env: this has to keep working after the
+# bootstrap variables are deleted, and it has to run at either end of the
+# tunnel, where that file may not exist at all.
+read -r  -p 'Keycloak admin username: ' KC_ADMIN
+read -rs -p 'Keycloak admin password: ' KC_ADMIN_PW; echo
+
+T=$(printf '%s' "$KC_ADMIN_PW" |
+  curl -sf -X POST http://localhost:8080/realms/master/protocol/openid-connect/token \
+    -d grant_type=password -d client_id=admin-cli \
+    --data-urlencode "username=$KC_ADMIN" \
+    --data-urlencode 'password@-' \
   | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).access_token')
+unset KC_ADMIN_PW
+
+# The token is a credential too, and `-H "Authorization: …"` is argv.
+H=$(mktemp); chmod 600 "$H"
+printf 'Authorization: Bearer %s\n' "$T" > "$H"; unset T
 
 # Brute-force protection on master, which realm-spiritbound.json cannot set
-curl -sf -X PUT -H "Authorization: Bearer $T" -H 'Content-Type: application/json' \
-  http://localhost:8080/admin/realms/master \
-  --data '{"realm":"master","bruteForceProtected":true,"failureFactor":10,"permanentLockout":false}'
+printf '%s' '{"realm":"master","bruteForceProtected":true,"failureFactor":10,"permanentLockout":false}' |
+  curl -sf -X PUT -H @"$H" -H 'Content-Type: application/json' \
+    --data @- http://localhost:8080/admin/realms/master
 
 # A player, since registration is disabled
-curl -sf -X POST -H "Authorization: Bearer $T" -H 'Content-Type: application/json' \
-  http://localhost:8080/admin/realms/spiritbound/users \
-  --data '{"username":"<name>","enabled":true,"credentials":[{"type":"password","value":"<password>","temporary":false}]}'
+read -r  -p 'New player username: ' PLAYER
+read -rs -p 'New player password: ' PLAYER_PW; echo
+PLAYER="$PLAYER" PLAYER_PW="$PLAYER_PW" node -e '
+  process.stdout.write(JSON.stringify({
+    username: process.env.PLAYER, enabled: true,
+    credentials: [{ type: "password", value: process.env.PLAYER_PW, temporary: false }],
+  }))' |
+  curl -sf -X POST -H @"$H" -H 'Content-Type: application/json' \
+    --data @- http://localhost:8080/admin/realms/spiritbound/users
+unset PLAYER_PW
+
+rm -f "$H"
 ```
 
-Both were run against this image: the master update answered 204 and read back
-`bruteForceProtected: true`, and the user creation answered 201 and read back.
+Every awkward thing about that block is load-bearing.
+
+**Nothing secret goes in `argv`.**
+`/proc/<pid>/cmdline` is world-readable, so `-d password=…`, `-H "Authorization:
+Bearer …"` and `--data '{"…password…"}'` all hand the secret to any other
+account on the host — which would undo the point of keeping `auth.env` at mode 600.
+Passwords go over stdin, the bearer token goes in a mode-600 header file
+read with `-H @file`, and the JSON body arrives through `--data @-`.
+The
+player's password reaches `node` through the environment rather than arguments,
+because `/proc/<pid>/environ` is readable only by its owner while `cmdline` is
+readable by everyone.
+
+**`-d` does not URL-encode.**
+Measured against an echo server: a password of `p@ss&w%2Bord+with spaces` sent
+as `-d` data is parsed by the server as just `p@ss`, truncated at the
+ampersand, and the request fails as "invalid credentials" with nothing in any
+log to explain it. `--data-urlencode 'password@-'` round-trips it exactly.
+
+**The credentials are typed in rather than sourced from `auth.env`,** and that
+is not a style preference. `auth.env` is a systemd `EnvironmentFile`, not a
+shell script, and systemd does not require quoting.
+Sourcing it with `.` hands
+the file to the shell: measured with the very password above,
+`. auth.env` printed `w%2Bord: command not found`, executed the embedded
+`echo pwned`, and left the variable unset.
+A `$` is expanded, a `;` or `$(…)` runs.
+Typing the credentials also means the block still works once the two bootstrap
+variables have been deleted as advised above, and from a laptop at the far end
+of the tunnel where `auth.env` does not exist.
+
+Both calls were run against this image: the master update answered 204 and read
+back `bruteForceProtected: true`, and the user creation answered 201 and read
+back.
 If the web console does turn out to bounce, either use these calls or set the
 master realm's Frontend URL to `http://localhost:8080` and document it.
 
@@ -463,26 +578,51 @@ SpacetimeDB mints an anonymous identity, which is the whole reason the module's
 issuer allowlist has to be configuration rather than a literal when it arrives.
 CI gets its own client when it needs one.
 
-### The memory cap that is not there
+### The memory cap, and the reboot it took to get one
 
-The unit passes `--memory 1200m` and it does nothing.
-This Pi boots with `cgroup_disable=memory` on the kernel command line, so the
-memory controller is absent, and `docker run` discards the limit with a single
-warning.
-Systemd's `MemoryMax=` is discarded for the same reason, so there is no way to
-cap any service on this host today.
+The unit passes `--memory 1200m`, and on a Raspberry Pi as shipped that does
+nothing at all.
+Raspberry Pi OS boots with `cgroup_disable=memory`, so the memory controller
+does not exist; `docker run` discards the limit with a single warning, and
+systemd's `MemoryMax=` is discarded silently.
+Nothing on the host can be capped, this service included.
 
-What actually bounds Keycloak is `-Xmx512m` in the unit, which is the JVM's own
-limit and needs no controller.
-That is enough for a playtest, but it bounds the heap rather than the process.
+The flag is **not** in `/boot/firmware/cmdline.txt`, which is the first place
+anyone looks.
+The firmware supplies it as part of the device tree's default bootargs, and
+every blob in `/boot/firmware` carries it:
 
-To get a real cap, remove `cgroup_disable=memory` from
-`/boot/firmware/cmdline.txt` — one line, no wrapping — and reboot.
-Then `--memory` and `MemoryMax=` begin working, here and for everything else
-this Pi runs.
-Measured, not assumed: a verification run of this image against a throwaway
-Postgres started in 45s, imported the realm, and served the issuer correctly,
-and the limit warning is what exposed the missing controller.
+```sh
+fdtget /boot/firmware/<your-board>.dtb /chosen bootargs
+```
+
+It sits there among `coherent_pool` and `numa_policy`.
+Editing the blob would work until the next firmware update overwrote it, so the
+fix is an override appended to `cmdline.txt`, which the kernel parses after the
+firmware's arguments:
+
+```text
+<existing arguments — do not remove any> cgroup_enable=memory cgroup_memory=1
+```
+
+That file must stay a single line with no wrapping, so append rather than edit,
+and keep a copy first.
+Both flags end up on `/proc/cmdline` together with the firmware's
+`cgroup_disable=memory`; the later `cgroup_enable` is the one that wins.
+
+Measured after the reboot, rather than assumed:
+
+- `/sys/fs/cgroup/cgroup.controllers` gained `memory`, and the user slice now
+  has it delegated, so `--memory` and `MemoryMax=` both work from here on.
+- Keycloak came back on its own, because the unit is enabled and the user has
+  lingering, and served the right issuer without being touched.
+- It settles at about **560 MiB against the 1200 MiB cap**, which is where
+  `-Xmx512m` was aimed.
+  The JVM limit still does the real work; the cgroup is
+  now a genuine backstop rather than a comment.
+- The second start took 28s rather than 56s, the schema already being in place,
+  and logged `Realm 'spiritbound' already exists. Import skipped` — the
+  create-only behaviour described below, observed rather than predicted.
 
 ### Changing the realm afterwards
 
