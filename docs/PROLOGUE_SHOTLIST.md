@@ -3,7 +3,7 @@
 **Not one image per chapter — one image per _subject_.**
 A stanza that stays on the same thing shares a plate; a stanza that moves gets a new
 one.
-That comes to **23 unique generations plus 3 cheap variants**, and it fixes the biggest
+That comes to **29 plates**, and it fixes the biggest
 risk in a sequence like this, which is not quality — it's fourteen wide shots in a row
 and a player's eye going flat by panel six.
 
@@ -20,223 +20,361 @@ This is the spine.
 Each is the same composition shown twice, warm then wrong — so the second one hurts
 without a word of explanation.
 
-| Motif                | First | Again                  | What the repeat does                                                                                                                                                                                |
-| -------------------- | ----- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **A · The Mote**     | I.1   | VII.1 → XIII.1 → XIV.1 | The spark the Voice struck is the same light that opens its hands on you. Literally the same rendered asset, retinted.                                                                              |
-| **B · Cupped Hands** | VII.1 | XIV.2                  | Hands closed around a light / hands open and empty. Opening your hands is dropping something _or_ letting it go. The image is the ambiguity.                                                        |
-| **C · Three Panes**  | V.R   | VIII.R → XII.R → XIV.R | The refrain gets a recurring plate, not a new image. One base, three repaints. Fourth time a pane is cracked.                                                                                       |
-| **D · The Keeping**  | XI.3  | XIII.2                 | A wisp drawing a light out of a dying person's chest and _holding_ it — then the identical shot where it closes around the light instead. Teaches the death mechanic and the villain in two frames. |
+| Motif                | First | Again                  | What the repeat does                                                                                                                                                                         |
+| -------------------- | ----- | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **A · The Mote**     | I.1   | VII.1 → XIII.1 → XIV.1 | The spark the Voice struck is the same light that opens its hands on you. Always painted in the same way, after the drawing.                                                                 |
+| **B · Cupped Hands** | VII.1 | XIV.2                  | Hands closed around a light / hands open and empty. Opening your hands is dropping something _or_ letting it go. The image is the ambiguity.                                                 |
+| **C · Three Panes**  | V.R   | VIII.R → XII.R → XIV.R | The refrain gets a recurring plate, not a new image. Four states of three stacked sheets. The fourth time one is torn.                                                                       |
+| **D · The Keeping**  | XI.3  | XIII.2                 | A spirit bends over a dying person and carries their light on — then the same shot, where a dark one takes the light and keeps it. Teaches the death mechanic and the villain in two frames. |
+
+---
+
+## The Look
+
+Ink and watercolour, as if someone drew the story while telling it.
+Fine black pen lines, a few pale washes, and a lot of empty paper.
+
+**The paper carries the mood.**
+It is night-dark with pale ink until the world is made (I to III and IV.1), light from IV.2 on, colourless in X, and darker again from XIII.
+
+**Gold is the light.**
+It belongs to the spark, the spirit lights and the law that runs through the three sheets.
+Everything else stays out of gold, or the light stops being special.
+The first set of plates failed on exactly this: its style block asked for "warm gold" in every prompt, and hair, dragons and outlines all glowed.
+
+**Keep it minimal.**
+Few figures, no crowds, no full-colour scenes.
+
+**The bottom 250 px belong to the verse.**
+A dark wash covers them in the game, so the subject of a plate has to sit above.
 
 ---
 
 ## The Shots
 
-Append the style block (bottom of file) to every prompt.
+Append the style block (below) to every prompt.
 Shot sizes: **XW** extreme wide · **W** wide · **M** medium · **CU** close-up.
+"Night" means the drawing was inverted into pale ink on dark paper.
 
 ### I — The Silence
 
-**I.1 · XW · ⭐ MOTIF A**
-`an infinite black void filled with faint distant stars, a single warm point of golden light suspended alone in the emptiness, nothing else, vast negative space, immense scale`
-→ Save this mote as a separate transparent asset.
-It is reused four times.
+**I.1 · XW**
+
+`a wide empty sheet of pale paper with a few tiny scattered black ink dots and faint specks of splattered ink, almost nothing, vast blank space`
+
+Seed 7.
+
+Motif A.
+Only the spark is gold.
+The stars are the drawing at half size, repeated.
 
 ### II — The Waking
 
 **II.1 · XW**
-`countless tiny motes of pale light drifting through a deep starfield, faint and formless, some clustered together like a shoal of fish, cosmic scale, empty dark space`
 
-**II.2 · W · optional**
-`streams of small lights flowing between enormous distant stars, leaving faint trails, dancing in a spiral, dark cosmic emptiness, lonely and beautiful`
-→ Cuttable.
-II.1 with good parallax may carry both stanzas.
+`a swarm of tiny ink dots like a shoal of fish in a long curve through vast blank empty space, a few drops with thin short tails, minimal`
+
+Seed 33, PyraCanny guide (stop 0.5, weight 0.6) on the previous plate.
+
+Night.
+
+**II.2 · W**
+
+`thin ink lines dance in a great open spiral galaxy, small ink drops with tails, scattered tiny stars, vast blank space`
+
+Seed 11, PyraCanny guide (stop 0.5, weight 0.6) on the previous plate.
+
+Night.
 
 ### III — The Dreaming
 
 **III.1 · W**
-`translucent ghostly cities and impossible spires made of pure light, half-real and unfinished, floating in a starless void, no ground beneath them, dreamlike architecture`
 
-**III.2 · M · first close beat**
-`a single small light hovering at the edge of a translucent dream-creature with luminous wings, reaching toward it, passing through it, unable to touch, longing, dark void background`
-→ This images _"nothing they made could be held"_.
-First time the sequence gets small and sad.
-Don't cut it — it's what makes the gift in IV feel earned.
+`a ghostly city of thin impossible towers floating in empty space on a drifting island, unfinished, dissolving into drips of ink below`
+
+Seed 7.
+
+Night.
+No light in it: nothing here is real yet.
+
+**III.2 · M**
+
+`a graceful transparent winged dragon with antlers made of thin flowing ink lines and pale blue wash bows its head to a tiny drop with a long thin tail, blank background`
+
+Seed 33, PyraCanny guide (stop 0.5, weight 0.6) on the previous plate.
+
+Night.
+The light reaches for the creature and cannot hold it.
 
 ### IV — The Gift
 
-**IV.1 · XW · vertical composition**
-`a great silent presence of radiant light high above, threads of shimmering magic descending like rain onto drifting motes of light below, the motes brightening where the threads touch, cosmic awe, gold and violet`
+**IV.1 · XW**
+
+`a vast gentle presence made of flowing cloud and thin ink lines opens its two hands high above, threads fall like rain from the hands onto tiny drops far below, blank background`
+
+Seed 11, PyraCanny guide (stop 0.5, weight 0.6) on the previous plate.
+
+Night.
+The presence is light and two hands, never a face.
 
 **IV.2 · XW**
-The motes, now wielding the gift: shaping a green world out of light, the dreamt creatures made solid around it.
+
+`a new green world under a great curved horizon, waterfalls, forests, a stag and birds, unfinished at the edges where the drawing fades into blank paper`
+
+Seed 33, PyraCanny guide (stop 0.5, weight 0.6) on the previous plate.
+
+**The first light paper.** The world has become real.
 
 ### V — The World Made
 
-**V.R · W · ⭐ MOTIF C — REFRAIN PLATE (base)**
-`three vast transparent layers stacked like panes of glass, a starfield above, a shimmering veil of light between, a green living world below, perfectly aligned, symmetrical, sacred geometry, luminous, dark background`
-→ Generate this once, well.
-Everything after is inpaint variants.
-Each pane must be a separate parallax plane — the parallax _is_ the idea.
+**V.R · W**
+
+Motif C.
+Three sheets in perspective: night sky, veil, land.
+Built from `stars`, `veil` and `land` below.
 
 **V.1 · M**
-`figures forming out of streams of golden light and wet clay on a hillside at dawn, bodies half light and half flesh, taking shape, warm morning glow, wonder`
+
+`two big hands made of wet brown clay rise out of the muddy earth on a hillside and open towards the sunrise, drips of brown ink, first light`
+
+Seed 103.
+
+Hands instead of whole bodies: "a shape that their hands could take hold".
 
 ### VI — The Choosing
 
 **VI.1 · W**
-`great golden dragons and running wolves and strange beasts forming out of streams of light across a wide landscape at dawn, many different shapes emerging at once, epic, painterly`
 
-**VI.2 · M · ⭐ KEYSTONE — split composition**
-`on the left three figures standing on grass casting long shadows, an elf a dwarf and a human, solid and real, on the right formless lights hovering above the same grass casting no shadow at all, dawn light, quiet, symbolic`
-→ **The whole panel is legible or it isn't, in one glance: the bodied touch the ground,
-the lights don't.**
-If the shadows don't read, regenerate.
-Nothing else in this shot matters.
+`a great dragon with wide wings flies over a wide valley at sunrise, running wolves, horses and a stag below, birds`
+
+Seed 22, PyraCanny guide (stop 0.5, weight 0.6) on the previous plate.
+
+**VI.2 · M**
+
+`an elf woman in a long green dress and cloak, a short stout dwarf with a big beard in a leather coat and a human man in a tunic and cloak stand side by side on a grassy hill, long dark shadows on the grass, wide empty sky on the right`
+
+Seed 11, PyraCanny guide (stop 0.5, weight 0.6) on the previous plate.
+
+Keystone.
+The bodied stand on the ground and cast shadows, the lights do neither.
 
 ### VII — The Bond
 
-**VII.1 · CU · ⭐ MOTIF A + B · TITLE CARD**
-`close up of two cupped hands holding a small glowing wisp of light, warm gold light spilling between the fingers, dark background, illuminating a face above from below, gentle, intimate, sacred`
-→ Composition note: frame this so the **empty version** works.
-XIV.2 is this shot with the light gone.
-Same crop, same hands, same angle.
+**VII.1 · CU**
+
+`two open cupped hands side by side seen from above, palms up, empty, simple sleeves, blank background`
+
+Seed 7, PyraCanny guide (stop 0.4, weight 0.7) on the previous plate.
+
+Motifs A and B, title card.
+Night, with the light between the hands.
+XIV.2 is the same drawing without it.
 
 **VII.2 · CU**
-The light keeps hold when the body is done: a soul rising from a sleeper and passed on, down a line of the living, to a newborn.
+
+`everyone fully clothed in long modest medieval robes, an old man lies peacefully on a bed, his family stands beside him in a row, a woman, a man, and a young mother holding a newborn baby, quiet, tender, pale morning light`
+
+Seed 7, PyraCanny guide (stop 0.4, weight 0.7) on the previous plate.
+
+A small light passes from the old man to the newborn.
 
 ### VIII — The Law
 
 **VIII.1 · XW**
-`stars and green forests and great beasts and dark oceans bursting outward from a single point of light, creation expanding, joyous, immense, gold and deep blue`
 
-**VIII.R · W · MOTIF C variant 1**
-Inpaint the base plate: add a single thin line of light running cleanly through all
-three panes.
-Nothing else changes.
+`a whole world bursting outward from one blank point in the centre, stars, waves, a whale, forests, birds and mountains flung outwards in all directions, joyful`
+
+Seed 7.
+
+**VIII.R · W**
+
+Motif C with one golden line through all three sheets: the law.
 
 ### IX — The First Breaking
 
 **IX.1 · M**
-`robed figures pulling streams of glowing magic into themselves, hoarding the light, other figures around them going dim and grey, greed, beautiful and wrong, ancient white architecture`
-→ Show the _crime_ before the _war_.
-The taking is the sin; the burning is only the consequence.
+
+`a greedy sorcerer king with a crown in a long black cloak sucks streams of blue light out of the air into his chest, around him on the ground thin grey starving people in rags collapse and stretch out their hands to him`
+
+Seed 41, PyraCanny guide (stop 0.6, weight 0.75) on the previous plate.
+
+Show the crime before the war.
+The stolen magic is blue, because gold belongs to the light.
 
 **IX.2 · W**
-`a magnificent ancient city at war, towers of white stone cracking and burning, torrents of wild magic tearing through the streets, figures wielding blinding light against one another, beautiful and terrible`
+
+`a great white city of towers collapses in flames, black smoke clouds, red and orange watercolour fire, two mages in long coats fight with bolts of light`
+
+Seed 22, PyraCanny guide (stop 0.5, weight 0.6) on the previous plate.
 
 ### X — The Silence Returns
 
 **X.1 · W**
-`the ruins of a great city under a dead grey sky, thick dust, broken statues half buried in rubble, no light anywhere, desolate, muted palette`
 
-**X.2 · low angle · ⭐ near-empty frame**
-`a single small figure kneeling at the very bottom of the frame among grey rubble, above them nothing but vast empty overcast grey sky filling most of the image, no light, no birds, utter emptiness`
-→ The emotional floor.
-**Kill the parallax entirely on this one** — one plane, no motion, hold it two beats
-longer than anything else.
-Stillness is the effect.
+`ruins of a great city in grey dust, broken arches, a fallen giant stone statue head half buried in rubble, grey ink washes only, colourless, desolate`
+
+Seed 7, PyraCanny guide (stop 0.4, weight 0.7) on the previous plate.
+
+No colour at all.
+
+**X.2 · W**
+
+`a tiny lonely kneeling person far away at the bottom edge, low broken ruins on the horizon, above an enormous empty grey cloudy sky, grey ink wash, colourless, huge emptiness`
+
+Seed 52, PyraCanny guide (stop 0.8, weight 1.0) on the previous plate.
+
+The emotional floor.
+No parallax, no motion.
+Moved up by 205 px, so that the figure stays above the verse.
 
 ### XI — The Mending
 
 **XI.1 · W**
-`people of three kinds rebuilding a village together at sunrise, green shoots pushing through cracked stone, hopeful, warm golden morning light, painterly`
 
-**XI.2 · M · the song being made**
-`an elder telling a story to children around a small fire at night, the children listening, simple village, warm firelight, intimate, storybook`
-→ Diegetic payoff: the player is watching the poem they're currently hearing get
-written.
+`an elf woman in a green dress plants a small young tree, a bearded dwarf in a leather coat lays a stone, a man in a tunic builds a wooden frame, ruins and new houses behind, sunrise, fresh green`
 
-**XI.3 · CU · ⭐ MOTIF D**
-`a gentle wisp of light hovering above the chest of a peacefully dying old man in a bed, drawing a soft small light up out of him and cradling it, warm, tender, sorrowful but kind, dim room`
-→ **This teaches the death-and-retention mechanic with no tutorial text.**
-Frame it so the identical shot works with the emotion reversed.
-XIII.2 is this shot, wrong.
+Seed 33, PyraCanny guide (stop 0.5, weight 0.6) on the previous plate.
+
+Colour returns.
+
+**XI.2 · M**
+
+`small silhouettes of an old storyteller with a raised hand and a few listening children in medieval clothes around a small campfire on a bare hill, one pale grey blue wash for the night sky, soft orange glow`
+
+Seed 133, minimal style block.
+
+The song being made.
+Moved up by 135 px.
+
+**XI.3 · CU**
+
+`an old bearded man in a thick wool shirt sleeps in a bed under blankets, above him a gentle hooded ghost in a long flowing gown made of thin ink lines and mist holds its two cupped hands over his chest, dim room, peaceful`
+
+Seed 11, PyraCanny guide (stop 0.5, weight 0.6) on the previous plate.
+
+Motif D.
+Teaches death and retention without tutorial text.
 
 ### XII — The Long Peace
 
-**XII.1 · W · ⭐ WARMEST FRAME IN THE SEQUENCE**
-`a bright sunlit fantasy village square during a festival, colorful banners and flower garlands, humans dwarves and elves celebrating together, glowing wisps drifting above a flower covered shrine, joyful, warm, welcoming, storybook illustration`
-→ Most motion of any panel.
-This is the promise the game breaks; if it isn't lovely, nothing later lands.
+**XII.1 · W**
 
-**XII.R · W · MOTIF C variant 2**
-Inpaint the base plate warm — sunlight through the panes, the world-pane green and
-full.
+`a single blossoming tree with pale pink washes, beneath it three small figures in medieval clothes dance hand in hand, a woman in a long dress, a short bearded dwarf and a man in a tunic, a thin string of little flags, empty paper around them`
+
+Seed 133, minimal style block.
+
+Three peoples hold hands with the light: the thread ends in it.
+Quiet, not a crowd.
+Moved up by 62 px.
+
+**XII.R · W**
+
+Motif C, warmer.
 
 ### XIII — The Second Turning
 
-**XIII.1 · M · ⭐ MOTIF A**
-`a single wisp of light with darkness creeping in at its edges, hovering over a sleeping village at dusk, the grass directly beneath it greying and curling, subtle wrongness, still beautiful, muted blue evening light`
+**XIII.1 · M**
 
-**XIII.2 · CU · ⭐ MOTIF D — inverted**
-`a wisp of light closing around a small glowing soul it has drawn from the chest of a young woman who is awake and afraid, the wisp dark at its edges, the light being pulled in and not released, dim room, quiet horror`
-→ Same crop and angle as XI.3.
-Held / kept.
-That pair is the entire cosmology in two frames.
+`a sleeping village at dusk with a few lit windows and a stone bridge, in the foreground dead grey withered grass spreads through a green flower meadow, a thin black wisp of smoke above it, deep blue evening wash, uneasy`
+
+Seed 33, PyraCanny guide (stop 0.5, weight 0.6) on the previous plate.
+
+Darkened.
+The grass in front is washed grey.
+
+**XIII.2 · CU**
+
+`a frightened young woman with long dark hair in a high collared wool shirt lies in bed with wide open eyes and looks up, a tall faceless shadow in a black hooded cloak bends over her, its cloak melts into black ink that floods the dark room`
+
+Seed 52, PyraCanny guide (stop 0.7, weight 0.85) on XI.3.
+
+Motif D inverted.
+Drawn over XI.3, so that the pair matches.
+Darkened.
 
 ### XIV — You
 
-**XIV.R · W · MOTIF C variant 3**
-Inpaint the base plate: one pane cracked, the alignment slipped, the line of light from
-VIII.R broken.
+**XIV.R · W**
 
-**XIV.1 · W · ⭐ MOTIF A**
-`a lone warrior at the edge of a high cliff at dusk, a large luminous spirit looming over him with an anguished sorrowful presence, glowing cards torn from his chest and scattering on the wind, dramatic backlight, tragic, painterly`
-→ ⚠️ **Grief, not rage.**
-If the spirit reads as a monster the betrayal-or-rescue question is answered in minute
-four and the arc is dead.
-If a generation looks menacing, discard it however good it is.
+Motif C: the night sheet torn, the sheets out of line, the land grey, the golden line broken.
 
-**XIV.2 · CU · ⭐ MOTIF B — inverted · final frame**
-`close up of two empty open cupped hands in darkness, no light in them, the last faint glow fading from the fingers, cold blue, loss, emptiness`
-→ Hard cut to black.
-Then gameplay.
+**XIV.1 · W**
+
+`a lone warrior in armour and a torn red cloak kneels with bowed head at the edge of a cliff on the left, a vast sorrowful ghost made of thin ink lines and mist fills the sky on the right and reaches out a hand, blank white paper cards blow away on the wind, violet grey dusk`
+
+Seed 22, PyraCanny guide (stop 0.5, weight 0.6) on the previous plate.
+
+**Grief, not rage.** If the spirit reads as a monster, the betrayal-or-rescue question is answered too early.
+The spirit is a second drawing (`ghost`), and the cards are added afterwards.
+
+**XIV.2 · CU**
+
+`two open cupped hands side by side seen from above, palms up, empty, simple sleeves, blank background`
+
+Seed 7, PyraCanny guide (stop 0.4, weight 0.7) on the previous plate.
+
+Motif B inverted, last frame.
+Night, without the light.
+
+### Parts
+
+**stars**
+
+`a wide empty sheet of pale paper with a few tiny scattered black ink dots and faint specks of splattered ink, almost nothing, vast blank space`
+
+Seed 7.
+
+**veil**
+
+`soft flowing waves of pale violet and blue watercolour wash covering the whole sheet edge to edge, many thin curved ink lines like silk folds, abstract pattern`
+
+Seed 11.
+
+**land**
+
+`bird eye view of a green valley with a winding river, forests and small mountains, map-like landscape filling the whole sheet`
+
+Seed 7.
+
+**ghost**
+
+`a huge sorrowful spirit woman made only of thin flowing ink lines and pale mist, veiled head bowed in grief, long flowing gown and veil dissolving into clouds, one arm reaches down to the left, on a completely blank sheet of paper`
+
+Seed 41.
 
 ---
 
-## Getting 23 Consistent Images Out of Fooocus
+## Making a Plate in Fooocus
 
-The hard part is not any single image — it's that image 19 still looks like image 3.
+- **Model:** `juggernautXL_ragnarokBy`, no refiner, no LoRA.
+- **Styles:** none.
+  The Fooocus styles add "35mm photo" to the prompt, and the prompt expansion adds "cinematic", and both pull away from a drawing.
+- **Settings:** Speed (30 steps), 1344×768, guidance 5.
+- **Composition:** to keep the layout of an existing plate, load it as an image prompt of type **PyraCanny**.
+  It copies the lines and not the colours.
+  The type `ImagePrompt` copies the colours too.
+- **People:** say what each person wears.
+  "Robes" turns everyone into monks, and with no clothing named the model may draw none.
 
-**1 — Generate the palette anchors first**, in this order: **XII.1** (warmest), **X.2**
-(coldest), **VII.1** (intimate).
-Those three define the range.
-Everything else has to live between them, so make them good before making anything
-else.
+**Style block:**
 
-**2 — Then lock consistency with Image Prompt.**
-Take the best anchor, load it under Input Image → **Image Prompt** in `ImagePrompt`
-mode at weight ~0.4–0.6, and leave it there for every remaining generation.
-This is the actual consistency lever in Fooocus.
-A fixed seed will _not_ do it — seeds only hold across identical prompts.
+> `ink and watercolour illustration, fine black ink linework, pale washes on aged cream paper, muted colours, sparse composition`
 
-**3 — Lock one checkpoint and one style set** and don't touch them mid-sequence.
-Fooocus V2 + Fooocus Masterpiece + a fantasy-art style is a reasonable start.
-Changing the base model halfway will show.
+**Minimal style block:**
 
-**4 — Generate in blocks**, not in story order: cosmic (I–IV, VIII.1), world (V–VI, IX,
-XI), intimate (VII.1, XI.3, XIII.2, XIV.2), turn (XIII.1, XIV.1).
-Drift within a block matters much less than drift between neighbouring shots.
+> `minimalist ink and watercolour illustration, fine black ink linework, mostly blank aged cream paper, very few pale muted washes, large empty space, sparse, quiet`
 
-**5 — Outpaint every keeper** ~20% left and right at 1344×768 before cutting planes.
-Pan across a viewport-sized plate and the edge shows within a second.
+**Negative, every prompt:**
 
-**6 — Then cut 3 planes and inpaint the holes** — far / mid / near, filling what the
-moving foreground reveals.
+> `nude, naked, bare chest, cleavage, revealing clothes, lingerie, photo, photorealistic, 3d render, digital art, book, open book, candle, torch, lantern, frame, border, text, letters, signature, watermark, glitter, lens flare, busy, deformed hands, extra fingers`
 
-**Style block — append to every prompt:**
+**Afterwards, in an image editor:**
 
-> `ethereal high fantasy illustration, painterly oil texture, luminous, warm gold and deep indigo palette, soft volumetric light, storybook, wide cinematic composition`
-
-**Negative — every prompt:**
-
-> `text, watermark, signature, frame, border, photorealistic, 3d render, glowing bokeh particles, modern clothing, cluttered composition`
-
-The `glowing bokeh particles` exclusion is deliberate and load-bearing: **do not let the
-model paint the wisps.**
-Painted wisps are static wisps, and they appear in nine of these shots.
-Spawn them as a Phaser particle emitter over the top — one emitter, reused everywhere,
-and it's what will make the whole thing read as a cutscene instead of a slideshow.
+- **Night paper:** invert the drawing.
+  Fooocus keeps the paper white whatever the prompt says.
+- **The light:** paint it last, as a small pale core in a soft golden glow, the same way on every plate.
+- **Signatures:** the model likes to scribble one into a corner.
+  Remove it.
 
 ---
 
@@ -244,6 +382,5 @@ and it's what will make the whole thing read as a cutscene instead of a slidesho
 
 Trim in this order: **II.2**, then **VI.1**, then **XI.2**, then **IX.1**.
 
-Never cut **VI.2** (the fork), **VII.1 / XIV.2** (the hands), **XI.3 / XIII.2** (the
-keeping), or **X.2** (just sky).
+Never cut **VI.2** (the fork), **VII.1 / XIV.2** (the hands), **XI.3 / XIII.2** (the keeping), or **X.2** (just sky).
 Four of those five are halves of a pair — cutting one costs both.

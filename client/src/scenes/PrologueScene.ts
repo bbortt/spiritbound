@@ -2,19 +2,17 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 import Phaser from 'phaser';
-import { PROLOGUE_BEATS, type Beat } from '../prologueBeats';
+import {
+  PROLOGUE_BEATS,
+  VERSE_WASH,
+  VOICE_COLOR,
+  type Beat,
+} from '../prologueBeats';
 import { concerns, SwTraceables } from '../../../src/clew/traceables/clew';
 
 export type PrologueSceneData = {
   /** Called exactly once, on the last beat or on a skip. */
   onDone: () => void;
-};
-
-const VOICE_COLOR: Record<Beat['voice'], string> = {
-  spoken: '#e8e4d8',
-  sung: '#ffd700',
-  // The stanzas nobody sings, in somebody else's handwriting.
-  'other-hand': '#9ab0c8',
 };
 
 /**
@@ -34,6 +32,7 @@ export class PrologueScene extends Phaser.Scene {
   private index = 0;
   private advanceTimer?: Phaser.Time.TimerEvent;
   private plane!: Phaser.GameObjects.Container;
+  private wash!: Phaser.GameObjects.Graphics;
   private verse!: Phaser.GameObjects.Text;
   private titleCard!: Phaser.GameObjects.Text;
   private finished = false;
@@ -64,8 +63,24 @@ export class PrologueScene extends Phaser.Scene {
     this.add.rectangle(0, 0, W, H, 0x000000).setOrigin(0).setDepth(0);
     this.plane = this.add.container(W / 2, H / 2).setDepth(1);
 
+    const { color, alpha } = VERSE_WASH;
+    this.wash = this.add
+      .graphics()
+      // fillLinearGradient, not fillGradientStyle: the latter is a no-op in
+      // Phaser's Canvas renderer, which Phaser.AUTO falls back to without WebGL,
+      // and the fade would come out as a hard band of the previous fill.
+      .fillLinearGradient(0, H - 250, 0, H - 170, [
+        { color, alpha: 0 },
+        { color, alpha },
+      ])
+      .fillRect(0, H - 250, W, 80)
+      .fillStyle(color, alpha)
+      .fillRect(0, H - 170, W, 170)
+      .setDepth(2)
+      .setAlpha(0);
+
     this.verse = this.add
-      .text(W / 2, H - 150, '', {
+      .text(W / 2, H - 36, '', {
         fontSize: '18px',
         color: VOICE_COLOR.spoken,
         fontFamily: 'monospace',
@@ -76,7 +91,7 @@ export class PrologueScene extends Phaser.Scene {
       .setDepth(3);
 
     this.titleCard = this.add
-      .text(W / 2, H / 2, 'SPIRITBOUND', {
+      .text(W / 2, H * 0.12, 'SPIRITBOUND', {
         fontSize: '64px',
         color: '#ffffff',
         fontFamily: 'monospace',
@@ -88,8 +103,10 @@ export class PrologueScene extends Phaser.Scene {
     this.add
       .text(W - 16, 16, 'Skip  [Esc]', {
         fontSize: '12px',
-        color: '#8a8a8a',
+        color: '#e8e4d8',
         fontFamily: 'monospace',
+        backgroundColor: '#0d0f1ccc',
+        padding: { x: 8, y: 4 },
       })
       .setOrigin(1, 0)
       .setDepth(5)
@@ -137,7 +154,7 @@ export class PrologueScene extends Phaser.Scene {
 
     // Without this the previous beat's tweens keep writing over the reset
     // below, and a clicked-through recitation accumulates one per beat.
-    this.tweens.killTweensOf([this.verse, this.titleCard]);
+    this.tweens.killTweensOf([this.wash, this.verse, this.titleCard]);
 
     // Consecutive beats can name the same plate (two stanzas on one image):
     // hold the image and let its push-in run on, rather than cutting
@@ -166,6 +183,11 @@ export class PrologueScene extends Phaser.Scene {
       alpha: 1,
       duration: 900,
     });
+    this.tweens.add({
+      targets: this.wash,
+      alpha: beat.plate && beat.lines.length > 0 ? 1 : 0,
+      duration: 900,
+    });
 
     // The only use the single-plane art has for the parallax data: a slow push
     // in, scaled by the near plane. X.2's zeroes hold it perfectly still.
@@ -187,6 +209,9 @@ export class PrologueScene extends Phaser.Scene {
     const W = this.cameras.main.width;
     const H = this.cameras.main.height;
     const img = this.add.image(0, 0, `plate:${plate}`);
+    // The game is pixel art and scales without smoothing, which breaks up the
+    // plates' fine pen lines.
+    img.texture.setFilter(Phaser.Textures.FilterMode.LINEAR);
     // Cover the screen; the push-in tween scales the plane past it anyway.
     img.setScale(Math.max(W / img.width, H / img.height));
     this.plane.add(img);

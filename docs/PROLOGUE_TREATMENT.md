@@ -316,7 +316,7 @@ It's called **parallax** (the film term is the **multiplane camera**).
 Combined with a slow push-in, that's the **Ken Burns effect**.
 In a 2D engine it's trivial and it looks far more expensive than it is.
 
-> Production notes previously in this section are superseded by `PROLOGUE_SHOTLIST.md`, which carries the overscan, plane-cutting, consistency and style-block guidance in more detail.
+> Production notes previously in this section are superseded by `PROLOGUE_SHOTLIST.md`, which carries the look, the prompts and the production steps.
 > One point is worth repeating because it is easy to undo by accident: **do not let the model paint the wisps.**
 > Painted wisps are static wisps.
 > Spawn them as a Phaser particle emitter over the top.

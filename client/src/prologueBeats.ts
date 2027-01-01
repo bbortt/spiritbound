@@ -435,3 +435,16 @@ export const PROLOGUE_BEATS = realizes(
     BEATS,
   ),
 );
+
+export const VOICE_COLOR: Record<Beat['voice'], string> = {
+  spoken: '#e8e4d8',
+  sung: '#ffd700',
+  // The stanzas nobody sings, in somebody else's handwriting.
+  'other-hand': '#9ab0c8',
+};
+
+/** The ink wash behind the verse, dark enough for every voice on white paper. */
+export const VERSE_WASH = realizes(
+  SwTraceables.SW_099_THE_PROLOGUES_VERSE_IS_READABLE_ON_EVERY_PLATE,
+  { color: 0x0d0f1c, alpha: 0.8 },
+);
