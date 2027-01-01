@@ -8,7 +8,7 @@ import {
   type SubscriptionHandle,
 } from './generated/index';
 import { unauthorizedRecovery } from './auth/tokenStore';
-import { isUnauthorizedError } from './auth/connectionError';
+import { classifyTokenRejection } from './auth/connectionError';
 export type { DbConnection, ErrorContext, EventContext, SubscriptionHandle };
 
 export * from './generated/types';
@@ -60,8 +60,16 @@ export function connect(
     })
     .onConnectError((_ctx, err) => {
       console.error('[spacetime] connect error:', err);
-      if (!isUnauthorizedError(err)) return;
-      if (unauthorizedRecovery(tokenStore) === 'reload') {
+      const rejection = classifyTokenRejection(err);
+      if (rejection === null) return;
+      // Only a 401 says this token is finished. A 403 is the server refusing
+      // the connection, and for an anonymous player that token is the sole
+      // record of their identity — clearing it strands every character they
+      // have, so a 403 is reported and nothing is discarded.
+      if (
+        rejection === 'unauthorized' &&
+        unauthorizedRecovery(tokenStore) === 'reload'
+      ) {
         console.warn('[spacetime] stale token — clearing and reloading');
         window.location.reload();
         return;
