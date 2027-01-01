@@ -3,7 +3,14 @@
 
 import Phaser from 'phaser';
 import type { Identity } from 'spacetimedb';
-import { connect, callReducer, type DbConnection } from '../db';
+import {
+  connect,
+  callReducer,
+  type DbConnection,
+  type TokenStore,
+} from '../db';
+import { anonymousTokenStore, TOKEN_STORE_KEY } from '../auth/tokenStore';
+import { reportConnectionRefused } from '../auth/session';
 import type {
   Character,
   PersonalSpirit,
@@ -510,36 +517,43 @@ export class GameScene extends Phaser.Scene {
     this._setupInput();
 
     // ── SpacetimeDB ───────────────────────────────────────────────────────────
-    this.conn = connect(this._tokenStore(), (conn) => {
-      // The row cache, not this.localCharacter: the SDK emits `applied` before
-      // it dispatches the insert callbacks, so _onCharInsert has not run yet
-      // and the field is still null even when this account has a live life.
-      const mine = this._ownCharacters(conn);
-      if (mine.some((row) => row.alive)) return;
-      // "Before the first life" means no character has ever existed — a dead
-      // one means this account is reloading into a respawn, not a prologue.
-      if (mine.length === 0 && this._prologueUnseen(conn)) {
-        // Launched instead of, not alongside, startLife: the recitation must
-        // not play over a live character standing in the tutorial zone.
-        // Both flags: KeyboardPlugin.isActive() never consults
-        // InputPlugin.enabled, so the panel keys (and the ESC that closes a
-        // panel, which would finish the recitation) stay live without this.
-        this.input.enabled = false;
-        if (this.input.keyboard) this.input.keyboard.enabled = false;
-        this.scene.launch('Prologue', {
-          onDone: () => {
-            this.input.enabled = true;
-            if (this.input.keyboard) this.input.keyboard.enabled = true;
-            callReducer('markPrologueSeen', () =>
-              conn.reducers.markPrologueSeen({}),
-            );
-            this._startFirstLife(conn);
-          },
-        } satisfies PrologueSceneData);
-        return;
-      }
-      this._startFirstLife(conn);
-    });
+    this.conn = connect(
+      this._tokenStore(),
+      (conn) => {
+        // The row cache, not this.localCharacter: the SDK emits `applied` before
+        // it dispatches the insert callbacks, so _onCharInsert has not run yet
+        // and the field is still null even when this account has a live life.
+        const mine = this._ownCharacters(conn);
+        if (mine.some((row) => row.alive)) return;
+        // "Before the first life" means no character has ever existed — a dead
+        // one means this account is reloading into a respawn, not a prologue.
+        if (mine.length === 0 && this._prologueUnseen(conn)) {
+          // Launched instead of, not alongside, startLife: the recitation must
+          // not play over a live character standing in the tutorial zone.
+          // Both flags: KeyboardPlugin.isActive() never consults
+          // InputPlugin.enabled, so the panel keys (and the ESC that closes a
+          // panel, which would finish the recitation) stay live without this.
+          this.input.enabled = false;
+          if (this.input.keyboard) this.input.keyboard.enabled = false;
+          this.scene.launch('Prologue', {
+            onDone: () => {
+              this.input.enabled = true;
+              if (this.input.keyboard) this.input.keyboard.enabled = true;
+              callReducer('markPrologueSeen', () =>
+                conn.reducers.markPrologueSeen({}),
+              );
+              this._startFirstLife(conn);
+            },
+          } satisfies PrologueSceneData);
+          return;
+        }
+        this._startFirstLife(conn);
+      },
+      // A refused connection is the gate saying “not one of ours”, and it
+      // arrives as a bare disconnect. Without this the player stares at an
+      // empty world.
+      reportConnectionRefused,
+    );
 
     this.conn.db.character.onInsert((_ctx, row) => this._onCharInsert(row));
     this.conn.db.character.onUpdate?.((_ctx, old, row) =>
@@ -3117,16 +3131,18 @@ export class GameScene extends Phaser.Scene {
 
   // ── Token persistence ─────────────────────────────────────────────────────────
 
-  private _tokenStore() {
-    return {
-      get: (): string | undefined =>
-        localStorage.getItem('sb_token') ?? undefined,
-      set: (t: string): void => {
-        localStorage.setItem('sb_token', t);
-      },
-      clear: (): void => {
-        localStorage.removeItem('sb_token');
-      },
-    };
+  /**
+   * The store `main.ts` chose for this boot: the login server's session when
+   * this build has one, the anonymous `localStorage` token when it does not.
+   *
+   * The fallback covers a scene built outside the normal boot — `preview.ts`
+   * does exactly that — where there is no login flow and an anonymous token is
+   * the only thing that could be meant.
+   */
+  private _tokenStore(): TokenStore {
+    return (
+      (this.registry.get(TOKEN_STORE_KEY) as TokenStore | undefined) ??
+      anonymousTokenStore(localStorage)
+    );
   }
 }

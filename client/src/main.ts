@@ -4,15 +4,45 @@
 import Phaser from 'phaser';
 import { GameScene } from './scenes/GameScene';
 import { PrologueScene } from './scenes/PrologueScene';
+import { bootAuth } from './auth/session';
+import { TOKEN_STORE_KEY } from './auth/tokenStore';
 
-new Phaser.Game({
-  type: Phaser.AUTO,
-  // The tileset is 32 px pixel art scaled up in-world — keep it crisp.
-  pixelArt: true,
-  width: 1280,
-  height: 720,
-  backgroundColor: '#1a1a2e',
-  audio: { noAudio: true },
-  // GameScene first: it owns the connection, and launches Prologue on top.
-  scene: [GameScene, PrologueScene],
-});
+/**
+ * Sign in first, then start the game.
+ *
+ * The order matters: GameScene opens the connection in `create`, and a
+ * connection opened without a token the server accepts is refused at the
+ * handshake. Booting the game first would show the player a world that never
+ * loads, and would mint an anonymous identity on every attempt.
+ *
+ * With no login server configured — every development build — `bootAuth`
+ * returns immediately with the anonymous token store and nothing below
+ * changes.
+ */
+async function boot(): Promise<void> {
+  const auth = await bootAuth(import.meta.env);
+
+  // A login screen or a redirect to the login server owns the page now.
+  if (auth.kind === 'halted') return;
+
+  new Phaser.Game({
+    type: Phaser.AUTO,
+    // The tileset is 32 px pixel art scaled up in-world — keep it crisp.
+    pixelArt: true,
+    width: 1280,
+    height: 720,
+    backgroundColor: '#1a1a2e',
+    audio: { noAudio: true },
+    // GameScene first: it owns the connection, and launches Prologue on top.
+    scene: [GameScene, PrologueScene],
+    // preBoot rather than after construction: it is the one hook guaranteed to
+    // run before any scene's `create`, which is where the store is read.
+    callbacks: {
+      preBoot: (game) => {
+        game.registry.set(TOKEN_STORE_KEY, auth.tokenStore);
+      },
+    },
+  });
+}
+
+void boot();

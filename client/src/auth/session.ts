@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0
+// Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
+
+/**
+ * auth/session.ts — the browser shell around the boot decision.
+ *
+ * Everything decidable lives in `bootDecision.ts` and `authConfig.ts`, which
+ * are pure and tested. This file is the part that cannot be: it talks to
+ * `window`, to `localStorage` and to the login server, and it is proven by
+ * signing in against the deployed realm rather than by a unit test.
+ *
+ * The protocol itself is `oidc-client-ts`, not hand-rolled. Authorization code
+ * with PKCE, `state`, nonce, discovery and token refresh are exactly the code
+ * that should not be written twice, and the client is a public one, so the
+ * code verifier is the only thing standing between an intercepted redirect and
+ * someone else's token.
+ */
+
+import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts';
+import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
+import { showLoginScreen } from '../ui/LoginScreen';
+import type { TokenStore } from '../db';
+import { readAuthConfig, type AuthConfig, type AuthEnv } from './authConfig';
+import { decideBoot, type CallbackParams } from './bootDecision';
+import { anonymousTokenStore, signedInTokenStore } from './tokenStore';
+
+/** What the caller does next. */
+export type AuthBoot =
+  /** Start the game with this token store. */
+  | { readonly kind: 'play'; readonly tokenStore: TokenStore }
+  /** A redirect or a login screen owns the page now; do not start the game. */
+  | { readonly kind: 'halted' };
+
+let _manager: UserManager | null = null;
+let _user: User | null = null;
+let _config: AuthConfig | null = null;
+
+function _createManager(config: AuthConfig): UserManager {
+  const manager = new UserManager({
+    authority: config.issuer,
+    client_id: config.clientId,
+    redirect_uri: config.redirectUri,
+    post_logout_redirect_uri: config.redirectUri,
+    response_type: 'code',
+    scope: 'openid profile email',
+    // localStorage, not the default sessionStorage: a reload of a playtest
+    // should not cost the player another round trip to the login server.
+    userStore: new WebStorageStateStore({ store: window.localStorage }),
+    // The access token lives about five minutes. SpacetimeDB checks expiry
+    // only when a token is presented, so an open connection survives it — but
+    // a reconnect does not, and that is what this keeps alive.
+    automaticSilentRenew: true,
+  });
+  manager.events.addUserLoaded((user) => {
+    _user = user;
+  });
+  manager.events.addUserUnloaded(() => {
+    _user = null;
+  });
+  return manager;
+}
+
+/** The current access token, read live so a renewed one is picked up. */
+export function currentAccessToken(): string | undefined {
+  return _user?.access_token;
+}
+
+function _paramsFrom(search: string): CallbackParams {
+  const query = new URLSearchParams(search);
+  return {
+    code: query.get('code'),
+    state: query.get('state'),
+    error: query.get('error'),
+    errorDescription: query.get('error_description'),
+  };
+}
+
+/**
+ * Removes the authorization code from the address bar.
+ *
+ * Not cosmetic: the code and state stay in history and in any referrer
+ * otherwise, and a reload would re-run an exchange that the login server has
+ * already spent, which fails and looks like a broken game.
+ */
+function _clearCallbackFromUrl(): void {
+  window.history.replaceState(
+    {},
+    document.title,
+    window.location.pathname + window.location.hash,
+  );
+}
+
+function _signIn(): void {
+  void _manager?.signinRedirect().catch((error: unknown) => {
+    console.error('[auth] could not reach the login server:', error);
+    showLoginScreen({
+      headline: 'The login server is not answering',
+      detail: 'Check the connection and try again.',
+      actionLabel: 'Try again',
+      onAction: _signIn,
+    });
+  });
+}
+
+/**
+ * Called when a connection is closed before it was ever established, which is
+ * how the module's refusal arrives: the upgrade succeeds and the server then
+ * drops the connection without a close frame, so nothing reaches the browser
+ * that says why. The server's own log has the reason; the player's browser
+ * never does, which is why the text below cannot quote it.
+ */
+export function reportConnectionRefused(): void {
+  if (_config === null) {
+    console.error(
+      '[auth] the server refused this connection, and this build has no login server configured',
+    );
+    return;
+  }
+  showLoginScreen({
+    headline: 'The server refused this session',
+    detail:
+      'This server did not accept your sign-in. Signing in again usually fixes it; if it does not, the server may not be accepting players yet.',
+    actionLabel: 'Sign in again',
+    onAction: _signIn,
+  });
+}
+
+export const bootAuth = realizes(
+  SwTraceables.SW_098_THE_CLIENT_SIGNS_IN_WITH_THE_LOGIN_SERVER_WHEN_ONE_IS_CONFIGURED,
+  async function bootAuth(env: AuthEnv): Promise<AuthBoot> {
+    const configResult = readAuthConfig(env, window.location.origin);
+
+    // Short-circuited before anything is constructed: a development build must
+    // not depend on a login server existing, not even to ask it a question.
+    if (configResult.kind === 'anonymous') {
+      return {
+        kind: 'play',
+        tokenStore: anonymousTokenStore(window.localStorage),
+      };
+    }
+
+    if (configResult.kind === 'configured') {
+      _config = configResult.config;
+      _manager = _createManager(configResult.config);
+      _user = await _manager.getUser();
+    }
+
+    const decision = decideBoot({
+      configResult,
+      params: _paramsFrom(window.location.search),
+      storedToken: _user?.access_token,
+      nowMs: Date.now(),
+    });
+
+    switch (decision.kind) {
+      case 'play-anonymous':
+        return {
+          kind: 'play',
+          tokenStore: anonymousTokenStore(window.localStorage),
+        };
+
+      case 'misconfigured':
+        // No action offered: nothing the player does can fix a build.
+        console.error('[auth] misconfigured:', decision.reason);
+        showLoginScreen({
+          headline: 'This build cannot sign you in',
+          detail: decision.reason,
+        });
+        return { kind: 'halted' };
+
+      case 'complete-sign-in':
+        try {
+          _user = await _manager!.signinRedirectCallback();
+          _clearCallbackFromUrl();
+          return {
+            kind: 'play',
+            tokenStore: signedInTokenStore(currentAccessToken),
+          };
+        } catch (error) {
+          // A spent code, a stale `state`, a clock far enough out to fail the
+          // nonce — all recover by starting the flow again, so the URL has to
+          // be cleaned first or the same dead code is retried forever.
+          console.error('[auth] sign-in could not be completed:', error);
+          _clearCallbackFromUrl();
+          showLoginScreen({
+            headline: 'That sign-in did not complete',
+            detail: 'The login server sent something this page could not use.',
+            actionLabel: 'Sign in again',
+            onAction: _signIn,
+          });
+          return { kind: 'halted' };
+        }
+
+      case 'play-signed-in':
+        return {
+          kind: 'play',
+          tokenStore: signedInTokenStore(currentAccessToken),
+        };
+
+      case 'sign-in-failed':
+        // The error and its description are read out of the URL, so anyone can
+        // choose them: a crafted link would otherwise put an attacker's
+        // sentence on the game's own origin, under a heading the player has no
+        // reason to distrust — and this page then removes the evidence from
+        // the address bar. They go to the console, where a developer can read
+        // them and no player is being addressed.
+        console.error(
+          '[auth] the login server refused the sign-in:',
+          decision.error,
+          decision.description ?? '',
+        );
+        _clearCallbackFromUrl();
+        showLoginScreen({
+          headline: 'The login server turned you away',
+          detail: 'That sign-in was not accepted. Try again.',
+          actionLabel: 'Try again',
+          onAction: _signIn,
+        });
+        return { kind: 'halted' };
+
+      case 'sign-in-required':
+        // A button rather than an immediate redirect: an automatic one makes
+        // the page unreachable when the login server is down, and a player who
+        // lands here from a bookmark deserves to see where they are going.
+        showLoginScreen({
+          headline: 'spiritbound',
+          detail: 'Sign in to play.',
+          actionLabel: 'Sign in',
+          onAction: _signIn,
+        });
+        return { kind: 'halted' };
+    }
+  },
+);

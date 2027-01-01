@@ -7,6 +7,8 @@ import {
   type EventContext,
   type SubscriptionHandle,
 } from './generated/index';
+import { unauthorizedRecovery } from './auth/tokenStore';
+import { isUnauthorizedError } from './auth/connectionError';
 export type { DbConnection, ErrorContext, EventContext, SubscriptionHandle };
 
 export * from './generated/types';
@@ -23,28 +25,58 @@ export type TokenStore = {
   clear(): void;
 };
 
+/**
+ * Opens the connection.
+ *
+ * `onRefused` is how the module's gate reaches the player. A refused
+ * connection completes its websocket upgrade first — the handshake answers
+ * `101` — and the server then drops the TCP connection without sending a close
+ * frame at all, so there is no close code and no reason to read: the refusal
+ * is indistinguishable from the server going away, unless the client
+ * remembers whether it was ever connected in the first place. Measured against
+ * a gated database, whose log records the rejection the socket never carries.
+ * Without this callback the only symptom is a game that never starts.
+ */
 export function connect(
   tokenStore?: TokenStore,
   onSubscribed?: (conn: DbConnection) => void,
+  onRefused?: () => void,
 ): DbConnection {
+  let established = false;
+
   return DbConnection.builder()
     .withUri(DB_URI)
     .withDatabaseName(DB_NAME)
     .withToken(tokenStore?.get())
     .onConnect((conn, identity, token) => {
+      established = true;
       console.log('[spacetime] connected:', identity.toHexString());
+      // A signed-in store ignores this: the token the database issues belongs
+      // to the identity it connected as, and storing it over the login
+      // server's would lock the player out on their next reload — see the
+      // token store for why it refuses the write.
       tokenStore?.set(token);
       _subscribeSlice(conn, onSubscribed);
     })
     .onConnectError((_ctx, err) => {
       console.error('[spacetime] connect error:', err);
-      if (String(err).includes('Unauthorized') && tokenStore?.get()) {
+      if (!isUnauthorizedError(err)) return;
+      if (unauthorizedRecovery(tokenStore) === 'reload') {
         console.warn('[spacetime] stale token — clearing and reloading');
-        tokenStore.clear();
         window.location.reload();
+        return;
       }
+      onRefused?.();
     })
     .onDisconnect((_ctx, err) => {
+      if (!established) {
+        // Not a disconnect at all: this connection was refused at the door.
+        console.error(
+          '[spacetime] connection refused before it was established',
+        );
+        onRefused?.();
+        return;
+      }
       if (err) console.error('[spacetime] disconnected with error:', err);
       else console.log('[spacetime] disconnected');
     })

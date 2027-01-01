@@ -56,6 +56,25 @@ build machine could use.
 VITE_DB_URI=wss://play.example.com pnpm run build:release
 ```
 
+Set `VITE_AUTH_ISSUER` to the login server's issuer URL for a build that signs
+players in.
+It is as load-bearing as the database URI and fails the same way: unset means
+"this build has no login server", so the client connects with no token at all,
+and against a module with the gate on every player is refused.
+The value is the realm URL with **no** trailing slash, because it is compared
+with the token's `iss` by exact string:
+
+```sh
+VITE_DB_URI=wss://play.example.com \
+  VITE_AUTH_ISSUER=https://auth.example.com/realms/spiritbound \
+  pnpm run build:release
+```
+
+Set `VITE_AUTH_CLIENT_ID` too if the OIDC client is not `spiritbound-client`;
+it has to match both the realm's client and the module's `auth.audience`.
+The client takes no redirect URI: it returns the player to the origin the page
+was served from, which the realm must allow in its `redirectUris`.
+
 Set `VITE_DB_NAME` as well if the database is published under something other
 than `spiritbound`, `SKIP_CLI=1` to skip the 70 MB binary download, `OUT` to
 write somewhere other than `dist/`, and `TARGET` when the build machine is not
@@ -328,16 +347,23 @@ verified identity in the token rather than any credential
 > **Login is not enforced by default, so do not expose this host believing it is.**
 > Everything below stands Keycloak up and locks the proxy down, which is the
 > first half of #214.
-> The second half is in the tree now: `clientConnected` refuses a connection
-> whose token is absent, or whose `iss` or `aud` is not ours.
-> It ships switched off, because `client/src/db.ts` never asks Keycloak for a
-> token, so turning it on today would refuse every player rather than protect
-> them.
+> The second half is in the tree: `clientConnected` refuses a connection whose
+> token is absent, or whose `iss` or `aud` is not ours, and the client signs in
+> with the login server when it is built with `VITE_AUTH_ISSUER`.
+> It still ships switched off, because the flag lives in the tracked
+> `content/config.json` and a development checkout has to connect without a
+> login server at all.
 > While it is off, anyone reaching `/v1/database/spiritbound/subscribe` gets an
 > anonymous identity and can call reducers, and a token from an unrelated OIDC
 > provider is not turned away either.
-> Forward 80 and 443 once the client can obtain a token and the published
-> module has `auth.requireLogin` set to `true`, not before.
+> Forward 80 and 443 once **all three** of these hold, not before:
+>
+> 1. the published module has `auth.requireLogin` set to `true`,
+> 2. the deployed client was built with `VITE_AUTH_ISSUER`, and
+> 3. the realm's client lists this site's origin in its `redirectUris`.
+>
+> Any one of them missing is a server that refuses every player, or one that
+> accepts everybody — and the first is the failure you would rather have.
 
 **The issuer URL is permanent.**
 It is `https://auth.spiritbound.timon-borter.ch/realms/spiritbound`, and
@@ -752,8 +778,19 @@ Anything else this Pi runs must stay unreachable from the internet the same way.
 > node -e "console.log(require('./content/config.json').auth)"
 > ```
 
+> **The client's issuer is a build-time value too, and is lost the same way.**
+> `VITE_AUTH_ISSUER` lives only in the environment of the build, never in the
+> tracked tree, so a redeploy that omits it ships a client that connects with
+> no token at all.
+> Against a module with the gate on that refuses every player, and the build
+> has no login server configured, so it cannot even offer them a sign-in — it
+> logs to the console and shows an empty world.
+> Pass it on every release build, not only the first.
+
 ```sh
-VITE_DB_URI=wss://play.example.com pnpm run build:release
+VITE_DB_URI=wss://play.example.com \
+  VITE_AUTH_ISSUER=https://auth.example.com/realms/spiritbound \
+  pnpm run build:release
 rsync -a --delete --exclude bin/ dist/ pi@raspberrypi.local:/srv/spiritbound/app/
 # on the host:
 /srv/spiritbound/bin/spacetimedb-cli publish \
