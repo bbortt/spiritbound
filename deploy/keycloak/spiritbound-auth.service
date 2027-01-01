@@ -39,6 +39,7 @@ ExecStart=/usr/bin/docker run --rm --name spiritbound-auth \
   --publish 127.0.0.1:8080:8080 \
   --memory 1200m \
   --env KC_HOSTNAME=https://auth.spiritbound.timon-borter.ch \
+  --env KC_HOSTNAME_ADMIN=http://localhost:8080 \
   --env KC_HTTP_ENABLED=true \
   --env KC_PROXY_HEADERS=xforwarded \
   --env KC_DB_URL_HOST \
@@ -59,6 +60,14 @@ RestartSec=30
 
 # Published on loopback only; Caddy is the single public surface, exactly as
 # the database is. Never forward 8080.
+#
+# `KC_HOSTNAME_ADMIN` is what makes the admin console usable at all. With only
+# `KC_HOSTNAME` set, the console builds its own URLs on the public hostname,
+# where `deploy/Caddyfile` answers 404 for `/admin/*` and `/realms/master/*` —
+# so an SSH tunnel to this port would load a console that immediately sends the
+# browser somewhere unreachable, and nobody could create a player or replace
+# the bootstrap admin. Pointing it at the tunnel's own address keeps the whole
+# admin flow on loopback, which is where it should have been anyway.
 
 [Install]
 WantedBy=default.target

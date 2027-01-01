@@ -272,9 +272,21 @@ the internet, and a port-forward on the home router provides exactly that
 
 ## The login server
 
-Players authenticate against Keycloak, and the game module trusts the verified
-identity in the token rather than any credential
+Players will authenticate against Keycloak, and the game module will trust the
+verified identity in the token rather than any credential
 ([#214](https://github.com/bbortt/spiritbound/issues/214)).
+
+> **Login is not enforced yet, so do not expose this host believing it is.**
+> Everything below stands Keycloak up and locks the proxy down, which is the
+> first half of #214.
+> The second half — the module refusing a connection whose token is absent, or
+> whose `iss` or `aud` is not ours — is not in this tree.
+> Until it lands, `spacetimedb/src` has no issuer or audience check and
+> `client/src/db.ts` never asks Keycloak for a token, so anyone reaching
+> `/v1/database/spiritbound/subscribe` still gets an anonymous identity and can
+> call reducers, and a token from an unrelated OIDC provider would not be
+> turned away either.
+> Forward 80 and 443 once the gate exists, not before.
 
 **The issuer URL is permanent.**
 It is `https://auth.spiritbound.timon-borter.ch/realms/spiritbound`, and
@@ -380,6 +392,24 @@ ssh -L 8080:127.0.0.1:8080 pi@raspberrypi.local
 # then open http://localhost:8080/admin/
 ```
 
+This only works because the unit also sets
+`KC_HOSTNAME_ADMIN=http://localhost:8080`.
+With `KC_HOSTNAME` alone the console builds its own URLs on the public
+hostname, where Caddy answers 404, so the tunnel would load a console that
+immediately sends the browser somewhere unreachable — and with registration
+disabled, nobody could create a player at all.
+
+Use `localhost`, not `127.0.0.1`.
+Keycloak matches `KC_HOSTNAME_ADMIN` against the `Host` header, so
+`http://127.0.0.1:8080/admin/` answers 404 while `http://localhost:8080/admin/`
+redirects into the console.
+That one cost a verification round to find.
+
+Measured over such a tunnel: `/admin/` redirects to the console on `localhost`,
+an admin token can be obtained from the master realm, and creating a player
+through `POST /admin/realms/spiritbound/users` answers 201.
+The browser login form itself was not driven, only the endpoints behind it.
+
 The realm itself turns on brute-force protection, but `master` — where the
 admin account lives — is not in `realm-spiritbound.json` and does not inherit
 it.
@@ -397,8 +427,8 @@ PKCE does not help, because the attacker chose the challenge.
 
 Nothing is lost by leaving it out.
 Local development does not log in at all — it connects without a token and
-SpacetimeDB mints an anonymous identity, which is the whole reason the issuer
-allowlist in the module is configuration rather than a literal.
+SpacetimeDB mints an anonymous identity, which is the whole reason the module's
+issuer allowlist has to be configuration rather than a literal when it arrives.
 CI gets its own client when it needs one.
 
 ### The memory cap that is not there
@@ -449,8 +479,22 @@ It will not update a realm that already exists in the database, so editing the
 JSON and restarting changes nothing at all — a quiet failure mode worth
 knowing about before it wastes an afternoon.
 To apply a change, either edit the realm in the admin console and export it
-back into the file, or drop the realm and let the import recreate it, which
-logs everyone out and is only free before the first player exists.
+back into the file, or drop the realm and let the import recreate it.
+
+Be clear about what that second option costs, because "re-import the realm"
+sounds administrative and is not.
+Dropping the realm **deletes every user account in it**, along with their
+credentials.
+Recreating a player afterwards gives them a new `sub`, and since SpacetimeDB
+computes `Identity` from `iss` and `sub`, that is a different person as far as
+the game is concerned: their characters, their spirit and their account
+progress are all still in the database, belonging to an identity nobody can log
+in as again.
+It is free before the first player exists and catastrophic afterwards.
+
+So: once anyone has an account, change the realm through the admin console and
+export it back into the file.
+Never by dropping it.
 
 If that becomes a regular annoyance, `keycloak-config-cli` reconciles a
 declarative file against a running realm.
