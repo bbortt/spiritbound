@@ -26,6 +26,7 @@ import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 import { showLoginScreen } from '../ui/LoginScreen';
 import type { TokenStore } from '../db';
 import { readAuthConfig, type AuthConfig, type AuthEnv } from './authConfig';
+import type { ConnectionFailure } from './connectionError';
 import { decideBoot, type CallbackParams } from './bootDecision';
 import { anonymousTokenStore, signedInTokenStore } from './tokenStore';
 
@@ -59,6 +60,10 @@ function _createManager(config: AuthConfig): UserManager {
     // only when a token is presented, so an open connection survives it — but
     // a reconnect does not, and that is what this keeps alive.
     automaticSilentRenew: true,
+    // Without this the discovery and code-exchange fetches have no abort at
+    // all: an authority that accepts connections and then never answers leaves
+    // `bootAuth` waiting indefinitely on a page that has drawn nothing.
+    requestTimeoutInSeconds: 10,
   });
   manager.events.addUserLoaded((user) => {
     _user = user;
@@ -73,26 +78,52 @@ function _createManager(config: AuthConfig): UserManager {
   // failure worth stopping for is the login server itself refusing, which
   // will not clear on its own.
   manager.events.addSilentRenewError((error) => {
-    // `invalid_grant` lives in `error.error`; oidc-client-ts builds
-    // `error.message` from `error_description` instead, so testing the
-    // message misses it whenever the server explains itself — "Session not
-    // active" — and an ended session would be retried forever.
-    const code = error instanceof ErrorResponse ? error.error : undefined;
-    const detail =
-      code ?? (error instanceof Error ? error.message : String(error));
-    if (code && /^(invalid_grant|invalid_token|unauthorized)$/.test(code)) {
-      console.warn('[auth] login server refused the session:', detail);
+    if (_isTerminalRenewError(error)) {
+      console.warn(
+        '[auth] login server refused the session:',
+        _describe(error),
+      );
       return;
     }
-    if (_renewRetry !== null) return; // one attempt in flight, not a pile-up
-    _renewRetry = setTimeout(() => {
-      _renewRetry = null;
-      void manager.signinSilent().catch(() => {
-        // The error event raises this handler again, which reschedules it.
-      });
-    }, RENEW_RETRY_MS);
+    _retryRenew(manager);
   });
   return manager;
+}
+
+/** `invalid_grant` and friends: the login server has ended this session. */
+function _isTerminalRenewError(error: unknown): boolean {
+  if (!(error instanceof ErrorResponse)) return false;
+  return /^(invalid_grant|invalid_token|unauthorized)$/.test(error.error ?? '');
+}
+
+function _describe(error: unknown): string {
+  if (error instanceof ErrorResponse) return error.error ?? error.message;
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Try again in a moment, and keep trying until it works or is refused.
+ *
+ * The rescheduling has to happen in this call's own rejection handler: only
+ * the silent-renew service raises `silentRenewError`, and a direct
+ * `signinSilent()` simply rejects — so relying on the event would make the
+ * retry happen exactly once and then stop for good.
+ */
+function _retryRenew(manager: UserManager): void {
+  if (_renewRetry !== null) return; // one attempt in flight, not a pile-up
+  _renewRetry = setTimeout(() => {
+    _renewRetry = null;
+    void manager.signinSilent().catch((error) => {
+      if (_isTerminalRenewError(error)) {
+        console.warn(
+          '[auth] login server refused the session:',
+          _describe(error),
+        );
+        return;
+      }
+      _retryRenew(manager);
+    });
+  }, RENEW_RETRY_MS);
 }
 
 /** The current access token, read live so a renewed one is picked up. */
@@ -144,7 +175,23 @@ function _signIn(): void {
  * that says why. The server's own log has the reason; the player's browser
  * never does, which is why the text below cannot quote it.
  */
-export function reportConnectionRefused(): void {
+export function reportConnectionRefused(
+  failure: ConnectionFailure = 'refused',
+): void {
+  // Nothing answered at all. Sending this player to the login server would
+  // ask them to fix a problem the login server never caused, and it would
+  // hide the one useful fact: the host is not reachable.
+  if (failure === 'unreachable') {
+    showLoginScreen({
+      headline: 'Could not reach the game server',
+      detail:
+        'The server did not answer. It may be restarting, or this device may have lost its connection.',
+      actionLabel: 'Try again',
+      onAction: () => window.location.reload(),
+    });
+    return;
+  }
+
   if (_config === null) {
     console.error(
       '[auth] the server refused this connection, and this build has no login server configured',
@@ -189,12 +236,28 @@ export const bootAuth = realizes(
         );
         _user = null;
       }
+
+      // An expired access token with a live refresh token is still a session.
+      // oidc-client-ts will not renew it for us — its expiring timer is
+      // cancelled for a user who is already expired — so without this every
+      // reload of a tab left open for five minutes asks the player to sign in
+      // again while their refresh token sits there unused.
+      if (_user?.expired && _user.refresh_token) {
+        try {
+          _user = (await _manager.signinSilent()) ?? _user;
+        } catch (error) {
+          // Falls through to `decideBoot`, which will send the player to the
+          // login server — correct, because the refresh token was refused.
+          console.warn('[auth] stored session could not be renewed:', error);
+        }
+      }
     }
 
     const decision = decideBoot({
       configResult,
       params: _paramsFrom(window.location.search),
       storedToken: _user?.access_token,
+      storedExpiresAtMs: _user?.expires_at,
       nowMs: Date.now(),
     });
 

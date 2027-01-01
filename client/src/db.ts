@@ -8,7 +8,10 @@ import {
   type SubscriptionHandle,
 } from './generated/index';
 import { unauthorizedRecovery } from './auth/tokenStore';
-import { classifyTokenRejection } from './auth/connectionError';
+import {
+  classifyTokenRejection,
+  type ConnectionFailure,
+} from './auth/connectionError';
 export type { DbConnection, ErrorContext, EventContext, SubscriptionHandle };
 
 export * from './generated/types';
@@ -36,13 +39,21 @@ export type TokenStore = {
  * remembers whether it was ever connected in the first place. Measured against
  * a gated database, whose log records the rejection the socket never carries.
  * Without this callback the only symptom is a game that never starts.
+ *
+ * The reason is carried because the two failures need different answers: the
+ * gate refusing a token is fixed by signing in again, whereas a host that
+ * never answered is not, and saying so would send the player to the login
+ * server to repair something it never touched.
  */
 export function connect(
   tokenStore?: TokenStore,
   onSubscribed?: (conn: DbConnection) => void,
-  onRefused?: () => void,
+  onRefused?: (failure: ConnectionFailure) => void,
 ): DbConnection {
   let established = false;
+  // Set once something has been said about this connection, so the two
+  // handlers that can both fire for one failure do not say it twice.
+  let reported: ConnectionFailure | null = null;
 
   return DbConnection.builder()
     .withUri(DB_URI)
@@ -61,7 +72,6 @@ export function connect(
     .onConnectError((_ctx, err) => {
       console.error('[spacetime] connect error:', err);
       const rejection = classifyTokenRejection(err);
-      if (rejection === null) return;
       // Only a 401 says this token is finished. A 403 is the server refusing
       // the connection, and for an anonymous player that token is the sole
       // record of their identity — clearing it strands every character they
@@ -74,15 +84,24 @@ export function connect(
         window.location.reload();
         return;
       }
-      onRefused?.();
+      // Anything that is not a 401 or a 403 is the host or the token
+      // exchange failing, not the gate: the SDK fetches the websocket token
+      // before it ever opens the socket, so this fires with no connection in
+      // flight and nothing else on the page is listening for it.
+      reported = rejection === null ? 'unreachable' : 'refused';
+      onRefused?.(reported);
     })
     .onDisconnect((_ctx, err) => {
       if (!established) {
-        // Not a disconnect at all: this connection was refused at the door.
+        if (reported !== null) return; // already said so, and how
+        // Not a disconnect at all: the upgrade succeeded and the server
+        // dropped the socket without a close frame, which is what a gate
+        // refusal looks like from here.
         console.error(
           '[spacetime] connection refused before it was established',
         );
-        onRefused?.();
+        reported = 'refused';
+        onRefused?.('refused');
         return;
       }
       if (err) console.error('[spacetime] disconnected with error:', err);

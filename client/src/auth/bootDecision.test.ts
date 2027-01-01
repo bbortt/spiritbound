@@ -142,6 +142,32 @@ verifies(
         });
       });
 
+      it('trusts the stored expiry when the two clocks disagree', () => {
+        // The login server stamps `exp` with its own clock while `expires_at`
+        // comes from `expires_in` measured here, so a device running five
+        // minutes fast would reject every token it is ever handed if only the
+        // claim were read — and send the player to sign in on every reload.
+        const fastClock = jwt({ exp: NOW_S - 120 });
+        expect(
+          boot({ storedToken: fastClock, storedExpiresAtMs: NOW_MS + 180_000 }),
+        ).toEqual({
+          kind: 'play-signed-in',
+          config,
+          token: fastClock,
+        });
+      });
+
+      it('sends the player back when this clock says the session is over', () => {
+        // The same value the other way round: a token whose claim still looks
+        // live cannot rescue a session the device already knows has ended.
+        expect(
+          boot({ storedToken: live, storedExpiresAtMs: NOW_MS - 60_000 }),
+        ).toEqual({
+          kind: 'sign-in-required',
+          config,
+        });
+      });
+
       it('sends an unreadable stored value back to the login server', () => {
         expect(boot({ storedToken: 'garbage' })).toEqual({
           kind: 'sign-in-required',

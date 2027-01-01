@@ -5,7 +5,7 @@ import Phaser from 'phaser';
 import { GameScene } from './scenes/GameScene';
 import { PrologueScene } from './scenes/PrologueScene';
 import { bootAuth } from './auth/session';
-import { showLoginScreen } from './ui/LoginScreen';
+import { showLoginScreen, hideLoginScreen } from './ui/LoginScreen';
 import { TOKEN_STORE_KEY } from './auth/tokenStore';
 
 /**
@@ -21,10 +21,19 @@ import { TOKEN_STORE_KEY } from './auth/tokenStore';
  * changes.
  */
 async function boot(): Promise<void> {
+  // Nothing is drawn while the exchange with the login server runs, so an
+  // authority that accepts the connection and then never answers leaves a
+  // blank page. Only worth showing when there is an authority to ask: a
+  // development build answers locally and would flash this on every reload.
+  const needsLogin = Boolean(import.meta.env.VITE_AUTH_ISSUER);
+  if (needsLogin) showLoginScreen({ headline: 'Signing you in…' });
+
   const auth = await bootAuth(import.meta.env);
 
-  // A login screen or a redirect to the login server owns the page now.
+  // A login screen or a redirect to the login server owns the page now —
+  // including the message it put up itself, which must not be wiped here.
   if (auth.kind === 'halted') return;
+  if (needsLogin) hideLoginScreen();
 
   new Phaser.Game({
     type: Phaser.AUTO,

@@ -16,7 +16,7 @@
 
 import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 import type { AuthConfig, AuthConfigResult } from './authConfig';
-import { isWorthPresenting } from './tokenClaims';
+import { isWorthPresenting, EXPIRY_SKEW_SECONDS } from './tokenClaims';
 
 /** The query parameters the login server sends back, if any. */
 export type CallbackParams = {
@@ -53,6 +53,15 @@ export type BootInput = {
   readonly configResult: AuthConfigResult;
   readonly params: CallbackParams;
   readonly storedToken: string | null | undefined;
+  /**
+   * When the stored session says it expires, on this device's clock.
+   *
+   * Preferable to reading `exp` out of the token: the login server stamps
+   * `exp` with its own clock, while `expires_at` is derived from `expires_in`
+   * at the moment of signing in and so shares the device's. A machine running
+   * five minutes fast would otherwise reject every token it is ever handed.
+   */
+  readonly storedExpiresAtMs?: number | null;
   readonly nowMs: number;
 };
 
@@ -62,7 +71,8 @@ const _blank = (value: string | null | undefined): boolean =>
 export const decideBoot = realizes(
   SwTraceables.SW_098_THE_CLIENT_SIGNS_IN_WITH_THE_LOGIN_SERVER_WHEN_ONE_IS_CONFIGURED,
   function decideBoot(input: BootInput): BootDecision {
-    const { configResult, params, storedToken, nowMs } = input;
+    const { configResult, params, storedToken, storedExpiresAtMs, nowMs } =
+      input;
 
     // Checked first: a build that cannot produce an acceptable token must say
     // so at boot rather than send the player on a round trip that ends in a
@@ -98,7 +108,14 @@ export const decideBoot = realizes(
       return { kind: 'complete-sign-in', config };
     }
 
-    if (isWorthPresenting(storedToken, nowMs)) {
+    // The stored session's own expiry when it has one, because that clock and
+    // this one agree; the token's `exp` only when there is nothing better.
+    const usable =
+      storedExpiresAtMs !== undefined && storedExpiresAtMs !== null
+        ? storedExpiresAtMs > nowMs + EXPIRY_SKEW_SECONDS * 1000
+        : isWorthPresenting(storedToken, nowMs);
+
+    if (usable) {
       return { kind: 'play-signed-in', config, token: storedToken as string };
     }
 

@@ -27,6 +27,16 @@ import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 /** How the server answered a token it would not accept. */
 export type TokenRejection = 'unauthorized' | 'forbidden';
 
+/**
+ * What to tell the player, as opposed to what to do about the token.
+ *
+ * Kept apart because they call for different actions: a refusal means sign in
+ * again, while an unreachable host means wait or retry — and reporting the
+ * second as the first sends a player to the login server to fix a problem the
+ * login server never caused.
+ */
+export type ConnectionFailure = 'refused' | 'unreachable';
+
 export const classifyTokenRejection = realizes(
   SwTraceables.SW_098_THE_CLIENT_SIGNS_IN_WITH_THE_LOGIN_SERVER_WHEN_ONE_IS_CONFIGURED,
   function classifyTokenRejection(error: unknown): TokenRejection | null {
