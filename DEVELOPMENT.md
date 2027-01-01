@@ -36,7 +36,14 @@ That is how both `pnpm ui:start` and the integration suite connect.
 
 Turning it on refuses every one of them, `pnpm vitest:integration` included.
 The suite acts through identities minted by `POST /v1/identity`, whose issuer is the host itself rather than a login server, and a REST reducer call runs the connection hook exactly as a WebSocket does.
-Enabling the gate belongs to a deployment that has a login server, and to a client that can obtain a token from it.
+Enabling the gate belongs to a deployment that has a login server.
+
+The client side of it is off by the same default, and for a reason of its own: `VITE_AUTH_ISSUER` is unset, so `bootAuth` returns the anonymous token store before it constructs anything, and no login server has to exist for the game to start.
+Setting that variable is what turns the flow on, and it then refuses to connect without a token rather than falling back — a half-configured build should not look like a working one.
+
+To exercise the login flow locally you need a login server of your own, and the realm's client must list `http://localhost:5173/` in its `redirectUris` and `http://localhost:5173` in its `webOrigins`; the deployed realm lists only the public site, so a development build cannot borrow it.
+The trailing slash on the redirect is not a typo: the client returns the player to the page's origin with one, Keycloak compares a non-wildcard redirect exactly, and the mismatch shows up as `Invalid parameter: redirect_uri` before the login form ever renders.
+The decision itself does not need any of that: `client/src/auth/bootDecision.ts` is pure, and its tests cover every branch, including the one where a `?code=` on a development page is ignored rather than exchanged.
 
 ## Previewing Card Effects and the View
 
