@@ -12,12 +12,16 @@ updates:
   # than a dependency bump does anywhere else in this repository. The image is
   # pinned by digest on both `FROM` lines of `deploy/keycloak/Dockerfile`
   # precisely so this can see it and offer the bump.
+  #
+  # No cooldown, unlike the other two. Dependabot has no separate security
+  # channel for container images, so a cooldown delays the fix for an exploited
+  # authentication bug by exactly as long as it delays a cosmetic bump. The
+  # week of soak time that is worth having on a dependency tree is worth less
+  # than a week of running a known-vulnerable login server.
   - package-ecosystem: 'docker'
     directory: '/deploy/keycloak'
     schedule:
       interval: 'daily'
-    cooldown:
-      default-days: 7
     assignees:
       - bbortt
   - package-ecosystem: 'npm'
