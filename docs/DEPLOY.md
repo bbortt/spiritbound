@@ -406,9 +406,41 @@ redirects into the console.
 That one cost a verification round to find.
 
 Measured over such a tunnel: `/admin/` redirects to the console on `localhost`,
-an admin token can be obtained from the master realm, and creating a player
-through `POST /admin/realms/spiritbound/users` answers 201.
-The browser login form itself was not driven, only the endpoints behind it.
+and the console's own config carries `authUrl: http://localhost:8080`.
+
+But **the web console's login form has never actually been driven here**, and
+that page also carries `authServerUrl: https://auth.spiritbound.timon-borter.ch`
+alongside the localhost one.
+If the adapter reaches for the second, the login bounces to a URL Caddy answers
+404 for.
+This Pi cannot run Chromium — `libatk-1.0.so.0` is missing — so the question was
+not settled, and it is recorded here rather than quietly assumed.
+
+The admin **API** over the same tunnel is verified, and it does everything this
+file asks of the admin console.
+Get a token, then use it:
+
+```sh
+T=$(curl -s -X POST http://localhost:8080/realms/master/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=admin-cli \
+  -d username="$KC_ADMIN" -d password="$KC_ADMIN_PASSWORD" \
+  | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).access_token')
+
+# Brute-force protection on master, which realm-spiritbound.json cannot set
+curl -sf -X PUT -H "Authorization: Bearer $T" -H 'Content-Type: application/json' \
+  http://localhost:8080/admin/realms/master \
+  --data '{"realm":"master","bruteForceProtected":true,"failureFactor":10,"permanentLockout":false}'
+
+# A player, since registration is disabled
+curl -sf -X POST -H "Authorization: Bearer $T" -H 'Content-Type: application/json' \
+  http://localhost:8080/admin/realms/spiritbound/users \
+  --data '{"username":"<name>","enabled":true,"credentials":[{"type":"password","value":"<password>","temporary":false}]}'
+```
+
+Both were run against this image: the master update answered 204 and read back
+`bruteForceProtected: true`, and the user creation answered 201 and read back.
+If the web console does turn out to bounce, either use these calls or set the
+master realm's Frontend URL to `http://localhost:8080` and document it.
 
 The realm itself turns on brute-force protection, but `master` — where the
 admin account lives — is not in `realm-spiritbound.json` and does not inherit
@@ -496,6 +528,21 @@ So: once anyone has an account, change the realm through the admin console and
 export it back into the file.
 Never by dropping it.
 
+**Export from the admin console, never with `kc.sh export`.**
+A full export writes the realm's private signing keys into the file, and by
+default its users along with their password hashes.
+This file is tracked in git and baked into the image, so committing one hands
+anybody who can read the repository the ability to sign a token with the real
+`iss` and any player's `sub` — which is every player's account, permanently,
+because the issuer and subject are exactly what `Identity` is computed from.
+Rotating out of that means changing the realm keys and is not a thing you want
+to discover you need.
+
+The admin console's realm export masks secrets and excludes users unless you
+ask for them, which is the export this file is written from.
+If you ever do run `kc.sh export`, treat its output as a credential: read what
+you need out of it and delete it.
+
 If that becomes a regular annoyance, `keycloak-config-cli` reconciles a
 declarative file against a running realm.
 It was left out on purpose: its releases track Keycloak's with a lag, and
@@ -506,6 +553,10 @@ with one public client.
 
 The alpha is reachable through a port-forward on the home router and a dynamic DNS hostname.
 Forward TCP 80 and 443 to the Pi.
+
+**Not yet, though** — see the warning under [The login server](#the-login-server).
+The module does not check tokens in this tree, so forwarding these ports today exposes an unauthenticated database, whatever Keycloak is doing in front of it.
+Do this step once the issuer and audience gate exists.
 Caddy needs 80 as well as 443, because it uses it to obtain and renew the certificate.
 If the router's WAN address differs from what a "what is my IP" site reports, the ISP shares one address between customers and no port-forward can work.
 
