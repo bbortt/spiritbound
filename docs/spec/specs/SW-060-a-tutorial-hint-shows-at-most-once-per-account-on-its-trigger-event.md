@@ -19,12 +19,13 @@ The `seenIds` test still
 holds there, so the exception can only ever pay out a hint the account
 never received.
 `TUTORIAL_HINTS` declares
-exactly one hint per trigger, each with a stable id, the text, and a hold
-duration sized to that text.
+exactly one hint per trigger, each with a stable id, a title, the text, and a button label.
 The scene passes the union of
 `accountProgress.unlockedMilestoneIds` and the ids it has drawn this
-session, so a hint cannot show twice while `markMilestoneSeen`'s round
-trip is still in flight.
+session, so a hint cannot show twice while it is open or while
+`markMilestoneSeen`'s round trip is still in flight.
+A hint is recorded when the player closes it, so "at most once" counts closed
+hints: one that was still open at a reload is shown again ([SW-097](SW-097-a-tutorial-hint-stays-until-the-player-closes-it.md)).
 
 **Rationale**
 The arc `GAME_DESIGN.md` scopes to levels 1-10 "introduces combat, the
@@ -51,7 +52,7 @@ other ids being seen, and yields nothing for every trigger but death when
 `tutorialCompleted` is true — death yielding its hint to a graduated
 account that never saw it, and nothing to one that did; plus that the
 content declares each trigger exactly once, has unique ids inside the
-server's recorded range, and holds each hint long enough to read.
+server's recorded range.
 
 ## Relations
 
@@ -72,3 +73,6 @@ server's recorded range, and holds each hint long enough to read.
   transaction, so the original wording suppressed the permadeath hint on the
   first death at the zone's level cap — the one death it exists to explain.
   The per-id test is unchanged and still bounds it to once per account.
+- **2027-01-01** — Replaced the hold duration by a title and a button label, and counted a hint as seen when it is closed (SW-097).
+  Hints faded before they were read, and a missed one never came back.
+  Which hint an event shows is unchanged.

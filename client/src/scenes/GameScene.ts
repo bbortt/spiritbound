@@ -22,6 +22,7 @@ import type { PrologueSceneData } from './PrologueScene';
 import { CollectionPanel } from '../ui/CollectionPanel';
 import { InventoryPanel } from '../ui/InventoryPanel';
 import { CharacterSheet } from '../ui/CharacterSheet';
+import { HintNotes } from '../ui/HintNotes';
 import { computeEffectiveStats, wardSources } from '../effectiveStats';
 import { equippedPassives } from '../passiveSlots';
 import { xpProgress } from '../levelCurve';
@@ -497,6 +498,7 @@ export class GameScene extends Phaser.Scene {
 
     // ── HUD (must run before _rebuildCasts so slot1X/Y are set) ──────────────
     this._createHud();
+    this.hintNotes = new HintNotes(this.game.canvas);
 
     // ── Death overlay (hidden by default) ────────────────────────────────────
     this._createDeathOverlay();
@@ -1742,14 +1744,13 @@ export class GameScene extends Phaser.Scene {
   /** Toasts currently on screen, top-down, so a new one stacks under them. */
   private readonly activeToasts: Phaser.GameObjects.Text[] = [];
 
-  private _showToast(message: string, holdMs = 1600) {
+  private _showToast(message: string) {
     const W = this.cameras.main.width;
-    // Stacked rather than overlaid: a hint and the pickup toast that triggered
-    // it are drawn in the same frame, and so are the two hints a kill dropping
-    // both a card and gear fires. Measured from the lowest live toast rather
-    // than by summing heights, because they expire out of order and the ones
-    // left behind keep the y they were given. Top-aligned so the offset is
-    // exact without knowing this toast's own height.
+    // Stacked rather than overlaid: two can be drawn in the same frame.
+    // Measured from the lowest live toast rather than by summing heights,
+    // because they expire out of order and the ones left behind keep the y they
+    // were given. Top-aligned so the offset is exact without knowing this
+    // toast's own height.
     const y = this.activeToasts.reduce(
       (lowest, t) => Math.max(lowest, t.y + t.height + 8),
       100,
@@ -1774,7 +1775,7 @@ export class GameScene extends Phaser.Scene {
       alpha: 1,
       duration: 150,
       yoyo: true,
-      hold: holdMs,
+      hold: 1600,
       onComplete: () => {
         this.activeToasts.splice(this.activeToasts.indexOf(txt), 1);
         txt.destroy();
@@ -1785,14 +1786,11 @@ export class GameScene extends Phaser.Scene {
   // ── Tutorial hints ────────────────────────────────────────────────────────────
 
   /**
-   * Hint ids drawn this session, before the server's row catches up.
-   *
-   * `markMilestoneSeen` is a round trip, so two triggers firing back to back
-   * would both read an `unlockedMilestoneIds` that does not list either yet.
-   * The reducer is idempotent, so the duplicate write is harmless — the
-   * duplicate *toast* is what this prevents.
+   * Hint ids drawn this session. The server learns of a hint only when it is
+   * closed, so this is what keeps the same event from opening it twice.
    */
   private readonly hintsShownThisSession = new Set<number>();
+  private hintNotes!: HintNotes;
 
   /**
    * Whether a drop is one the local player can actually see lying there.
@@ -1819,7 +1817,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   /**
-   * Show the hint this trigger owes, if any, and record it.
+   * Show the hint this trigger owes, if any, and record it once it is closed.
    *
    * Reads the account row live rather than caching it: the subscription keeps
    * it current, and a missing identity or row means "say nothing" for the same
@@ -1841,9 +1839,10 @@ export class GameScene extends Phaser.Scene {
     if (!hint) return;
 
     this.hintsShownThisSession.add(hint.id);
-    this._showToast(hint.text, hint.holdMs);
-    callReducer('mark_milestone_seen', () =>
-      this.conn.reducers.markMilestoneSeen({ milestoneId: hint.id }),
+    this.hintNotes.show(hint, () =>
+      callReducer('mark_milestone_seen', () =>
+        this.conn.reducers.markMilestoneSeen({ milestoneId: hint.id }),
+      ),
     );
   }
 
