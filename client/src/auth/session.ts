@@ -16,7 +16,12 @@
  * someone else's token.
  */
 
-import { UserManager, WebStorageStateStore, type User } from 'oidc-client-ts';
+import {
+  ErrorResponse,
+  UserManager,
+  WebStorageStateStore,
+  type User,
+} from 'oidc-client-ts';
 import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
 import { showLoginScreen } from '../ui/LoginScreen';
 import type { TokenStore } from '../db';
@@ -68,9 +73,15 @@ function _createManager(config: AuthConfig): UserManager {
   // failure worth stopping for is the login server itself refusing, which
   // will not clear on its own.
   manager.events.addSilentRenewError((error) => {
-    const message = error instanceof Error ? error.message : String(error);
-    if (/invalid_grant|invalid_token|unauthorized/i.test(message)) {
-      console.warn('[auth] login server refused the session:', message);
+    // `invalid_grant` lives in `error.error`; oidc-client-ts builds
+    // `error.message` from `error_description` instead, so testing the
+    // message misses it whenever the server explains itself — "Session not
+    // active" — and an ended session would be retried forever.
+    const code = error instanceof ErrorResponse ? error.error : undefined;
+    const detail =
+      code ?? (error instanceof Error ? error.message : String(error));
+    if (code && /^(invalid_grant|invalid_token|unauthorized)$/.test(code)) {
+      console.warn('[auth] login server refused the session:', detail);
       return;
     }
     if (_renewRetry !== null) return; // one attempt in flight, not a pile-up
