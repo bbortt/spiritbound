@@ -4,6 +4,10 @@
 # router — 80 as well, because Caddy needs it to obtain and renew both
 # certificates.
 #
+# Both site blocks are allowlists rather than catch-alls. Proxying everything
+# behind them would publish the SpacetimeDB publish API and the Keycloak admin
+# console to the internet, which is the opposite of the point.
+#
 # Install with:
 #   sudo install -m 644 deploy/Caddyfile /etc/caddy/Caddyfile
 #   sudo systemctl reload caddy
@@ -13,13 +17,25 @@
 spiritbound.timon-borter.ch {
 	encode zstd gzip
 
-	# Every call the generated SDK makes sits under /v1/ — the subscribe
-	# socket at /v1/database/<name>/subscribe, plus
-	# /v1/identity/websocket-token for a returning player with a stored
-	# token. Keep the matcher at /v1/*: narrowing it to the socket path
-	# alone logs out everyone who already has a token.
-	handle /v1/* {
+	# The only two paths the browser SDK ever builds — checked against
+	# spacetimedb 2.19.0, which constructs `v1/identity/websocket-token`
+	# and `v1/database/${name}/subscribe` and nothing else.
+	#
+	# The name stays a wildcard because `VITE_DB_NAME` can change the
+	# database this client talks to; the `/subscribe` suffix is what does
+	# the work. Publishing is `PUT /v1/database/<name>` with no suffix, so
+	# it cannot match here and stays on loopback where it belongs.
+	@sdk path /v1/identity/websocket-token /v1/database/*/subscribe
+	handle @sdk {
 		reverse_proxy 127.0.0.1:3000
+	}
+
+	# Deliberately not proxied: `POST /v1/identity`, which mints an
+	# anonymous identity, and `PUT /v1/database/<name>`, which publishes a
+	# module. Exposed together they let a stranger host their own database
+	# on this Pi.
+	handle /v1/* {
+		respond 404
 	}
 
 	handle {
@@ -34,5 +50,25 @@ auth.spiritbound.timon-borter.ch {
 	# This hostname is permanent. SpacetimeDB computes each player's
 	# Identity from the exact `iss` and `sub` strings in their token, and
 	# `iss` is this host plus the realm path. Renaming either is a wipe.
-	reverse_proxy 127.0.0.1:8080
+
+	# One realm, plus the login page's own assets. Verified against the
+	# rendered login page, which references `/realms/` and `/resources/`
+	# and no other absolute prefix.
+	#
+	# `/realms/spiritbound/*` rather than `/realms/*` on purpose:
+	# `/realms/master/protocol/openid-connect/token` is where an attacker
+	# would guess the bootstrap admin's password, and it answers 200.
+	@realm path /realms/spiritbound/* /resources/*
+	handle @realm {
+		reverse_proxy 127.0.0.1:8080
+	}
+
+	# Everything else, and in particular `/admin/*` and `/realms/master/*`.
+	# The admin console answers 200 when it is reachable, so reach it
+	# through loopback instead:
+	#   ssh -L 8080:127.0.0.1:8080 pi@<pi>
+	# then http://localhost:8080/admin/
+	handle {
+		respond 404
+	}
 }
