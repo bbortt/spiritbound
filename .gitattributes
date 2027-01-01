@@ -1,3 +1,4 @@
 # Generated art is large and regenerated wholesale; keep it out of clone history.
 client/public/prologue/** filter=lfs diff=lfs merge=lfs -text
 client/public/paperdoll/**/*.png filter=lfs diff=lfs merge=lfs -text
+client/public/landing/** filter=lfs diff=lfs merge=lfs -text

@@ -68,6 +68,26 @@ export type BootInput = {
 const _blank = (value: string | null | undefined): boolean =>
   value === null || value === undefined || value === '';
 
+/**
+ * Is this page load the return leg from the login server?
+ *
+ * The landing page asks before it draws. The player pressed its button one
+ * redirect ago, so greeting them again would repeat a step they have already
+ * taken — and the code in the address bar is good for this load only, so the
+ * page would be standing in front of a sign-in that expires behind it.
+ *
+ * Deliberately the same two conditions `decideBoot` answers with
+ * `sign-in-failed` and `complete-sign-in`: those are exactly the loads that
+ * belong to a sign-in already under way.
+ */
+export const isSignInCallback = realizes(
+  SwTraceables.SW_100_A_LANDING_PAGE_STANDS_BEFORE_THE_GAME,
+  function isSignInCallback(params: CallbackParams): boolean {
+    if (!_blank(params.error)) return true;
+    return !_blank(params.code) && !_blank(params.state);
+  },
+);
+
 export const decideBoot = realizes(
   SwTraceables.SW_098_THE_CLIENT_SIGNS_IN_WITH_THE_LOGIN_SERVER_WHEN_ONE_IS_CONFIGURED,
   function decideBoot(input: BootInput): BootDecision {
