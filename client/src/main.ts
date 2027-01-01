@@ -5,6 +5,7 @@ import Phaser from 'phaser';
 import { GameScene } from './scenes/GameScene';
 import { PrologueScene } from './scenes/PrologueScene';
 import { bootAuth } from './auth/session';
+import { showLoginScreen } from './ui/LoginScreen';
 import { TOKEN_STORE_KEY } from './auth/tokenStore';
 
 /**
@@ -45,4 +46,15 @@ async function boot(): Promise<void> {
   });
 }
 
-void boot();
+// Nothing else on the page runs if `boot` rejects — no Phaser, no login
+// screen, no message — so a stored session that cannot be parsed used to leave
+// a blank page that only clearing site data by hand could fix.
+void boot().catch((error) => {
+  console.error('[boot] failed:', error);
+  showLoginScreen({
+    headline: 'The game could not start',
+    detail: error instanceof Error ? error.message : String(error),
+    actionLabel: 'Try again',
+    onAction: () => window.location.reload(),
+  });
+});

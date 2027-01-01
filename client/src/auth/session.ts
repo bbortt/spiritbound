@@ -35,6 +35,10 @@ let _manager: UserManager | null = null;
 let _user: User | null = null;
 let _config: AuthConfig | null = null;
 
+/** One pending renew retry, so a flapping network cannot queue them up. */
+let _renewRetry: ReturnType<typeof setTimeout> | null = null;
+const RENEW_RETRY_MS = 5_000;
+
 function _createManager(config: AuthConfig): UserManager {
   const manager = new UserManager({
     authority: config.issuer,
@@ -56,6 +60,26 @@ function _createManager(config: AuthConfig): UserManager {
   });
   manager.events.addUserUnloaded(() => {
     _user = null;
+  });
+  // The renew service gives up after the first failure and never schedules
+  // another attempt, so a wifi blip or a Keycloak restart at the moment the
+  // five-minute token is due would end the session while the player is still
+  // in the game. Retrying here is what keeps the connection alive; the only
+  // failure worth stopping for is the login server itself refusing, which
+  // will not clear on its own.
+  manager.events.addSilentRenewError((error) => {
+    const message = error instanceof Error ? error.message : String(error);
+    if (/invalid_grant|invalid_token|unauthorized/i.test(message)) {
+      console.warn('[auth] login server refused the session:', message);
+      return;
+    }
+    if (_renewRetry !== null) return; // one attempt in flight, not a pile-up
+    _renewRetry = setTimeout(() => {
+      _renewRetry = null;
+      void manager.signinSilent().catch(() => {
+        // The error event raises this handler again, which reschedules it.
+      });
+    }, RENEW_RETRY_MS);
   });
   return manager;
 }
@@ -142,7 +166,18 @@ export const bootAuth = realizes(
     if (configResult.kind === 'configured') {
       _config = configResult.config;
       _manager = _createManager(configResult.config);
-      _user = await _manager.getUser();
+      // A stored user that cannot be read is not a session. Letting `getUser`
+      // throw here would reject `boot()`, which starts nothing else, so one
+      // truncated localStorage entry meant a permanent blank page.
+      try {
+        _user = await _manager.getUser();
+      } catch (error) {
+        console.warn(
+          '[auth] stored session unreadable, starting signed out:',
+          error,
+        );
+        _user = null;
+      }
     }
 
     const decision = decideBoot({
