@@ -27,8 +27,21 @@ import { showLoginScreen } from '../ui/LoginScreen';
 import type { TokenStore } from '../db';
 import { readAuthConfig, type AuthConfig, type AuthEnv } from './authConfig';
 import type { ConnectionFailure } from './connectionError';
-import { decideBoot, type CallbackParams } from './bootDecision';
+import {
+  decideBoot,
+  isSignInCallback,
+  type CallbackParams,
+} from './bootDecision';
 import { anonymousTokenStore, signedInTokenStore } from './tokenStore';
+
+/** How this boot was asked for. */
+export type BootOptions = {
+  /**
+   * The player pressed a button to get here, so a sign-in that is required
+   * should start rather than ask again.
+   */
+  readonly startedByPlayer?: boolean;
+};
 
 /** What the caller does next. */
 export type AuthBoot =
@@ -131,6 +144,16 @@ export function currentAccessToken(): string | undefined {
   return _user?.access_token;
 }
 
+/**
+ * Is this page load the return leg from the login server?
+ *
+ * The reading of the address bar lives here, with the rest of what cannot be
+ * pure; `isSignInCallback` is what decides.
+ */
+export function isReturningFromLoginServer(): boolean {
+  return isSignInCallback(_paramsFrom(window.location.search));
+}
+
 function _paramsFrom(search: string): CallbackParams {
   const query = new URLSearchParams(search);
   return {
@@ -209,7 +232,10 @@ export function reportConnectionRefused(
 
 export const bootAuth = realizes(
   SwTraceables.SW_098_THE_CLIENT_SIGNS_IN_WITH_THE_LOGIN_SERVER_WHEN_ONE_IS_CONFIGURED,
-  async function bootAuth(env: AuthEnv): Promise<AuthBoot> {
+  async function bootAuth(
+    env: AuthEnv,
+    opts: BootOptions = {},
+  ): Promise<AuthBoot> {
     const configResult = readAuthConfig(env, window.location.origin);
 
     // Short-circuited before anything is constructed: a development build must
@@ -331,6 +357,16 @@ export const bootAuth = realizes(
         // A button rather than an immediate redirect: an automatic one makes
         // the page unreachable when the login server is down, and a player who
         // lands here from a bookmark deserves to see where they are going.
+        //
+        // Unless the player has just pressed one. The landing page answers
+        // both concerns — it is the reachable page, and pressing its button is
+        // saying where they want to go — so a second button here would only be
+        // a step between them and the login server. An unreachable login
+        // server is still reported: `_signIn` puts up its own screen.
+        if (opts.startedByPlayer) {
+          _signIn();
+          return { kind: 'halted' };
+        }
         showLoginScreen({
           headline: 'spiritbound',
           detail: 'Sign in to play.',

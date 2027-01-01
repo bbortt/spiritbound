@@ -10,7 +10,7 @@
  */
 
 import { describe, expect, it } from 'vitest';
-import { decideBoot } from './bootDecision';
+import { decideBoot, isSignInCallback } from './bootDecision';
 import type { AuthConfig, AuthConfigResult } from './authConfig';
 import { verifies, SwTraceables } from '../../../src/clew/traceables/clew';
 
@@ -189,3 +189,32 @@ verifies(
     });
   },
 );
+
+verifies(SwTraceables.SW_100_A_LANDING_PAGE_STANDS_BEFORE_THE_GAME, () => {
+  describe('the return leg from the login server', () => {
+    it('is a code and a state together', () => {
+      expect(isSignInCallback({ code: 'abc', state: 'xyz' })).toBe(true);
+    });
+
+    it('is an error on its own, and beats a leftover code', () => {
+      expect(isSignInCallback({ error: 'access_denied' })).toBe(true);
+      expect(isSignInCallback({ error: 'access_denied', code: 'abc' })).toBe(
+        true,
+      );
+    });
+
+    it('is not a code without the state that ties it to this client', () => {
+      // The exchange is refused without `state`, so the landing page is still
+      // the right thing to show: nothing is waiting to be completed.
+      expect(isSignInCallback({ code: 'abc' })).toBe(false);
+      expect(isSignInCallback({ state: 'xyz' })).toBe(false);
+    });
+
+    it('is not an ordinary load', () => {
+      expect(isSignInCallback({})).toBe(false);
+      expect(isSignInCallback({ code: '', state: '', error: null })).toBe(
+        false,
+      );
+    });
+  });
+});

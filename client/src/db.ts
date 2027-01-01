@@ -8,6 +8,7 @@ import {
   type SubscriptionHandle,
 } from './generated/index';
 import { unauthorizedRecovery } from './auth/tokenStore';
+import { markRestart } from './restart';
 import {
   classifyTokenRejection,
   type ConnectionFailure,
@@ -81,6 +82,16 @@ export function connect(
         unauthorizedRecovery(tokenStore) === 'reload'
       ) {
         console.warn('[spacetime] stale token — clearing and reloading');
+        // Marked, so the reload goes back into the game rather than stopping
+        // at the landing page the player has already pressed past. Guarded
+        // because blocked site data makes this throw, and the reload is what
+        // actually recovers the session — a landing page after it is a far
+        // smaller problem than no reload at all.
+        try {
+          markRestart(window.sessionStorage);
+        } catch (error) {
+          console.warn('[spacetime] session storage unavailable:', error);
+        }
         window.location.reload();
         return;
       }
