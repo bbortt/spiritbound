@@ -1,0 +1,60 @@
+{
+  "realm": "spiritbound",
+  "displayName": "spiritbound",
+  "enabled": true,
+  "sslRequired": "external",
+  "registrationAllowed": false,
+  "registrationEmailAsUsername": false,
+  "loginWithEmailAllowed": true,
+  "duplicateEmailsAllowed": false,
+  "resetPasswordAllowed": false,
+  "verifyEmail": false,
+  "rememberMe": true,
+  "loginTheme": "keycloak.v2",
+  "accessTokenLifespan": 300,
+  "ssoSessionIdleTimeout": 1800,
+  "ssoSessionMaxLifespan": 36000,
+  "clients": [
+    {
+      "clientId": "spiritbound-client",
+      "name": "spiritbound game client",
+      "description": "The browser client. Public, because a bundle cannot keep a secret.",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": true,
+      "standardFlowEnabled": true,
+      "implicitFlowEnabled": false,
+      "directAccessGrantsEnabled": false,
+      "serviceAccountsEnabled": false,
+      "frontchannelLogout": true,
+      "rootUrl": "https://spiritbound.timon-borter.ch",
+      "baseUrl": "/",
+      "redirectUris": [
+        "https://spiritbound.timon-borter.ch/*",
+        "http://localhost:5173/*"
+      ],
+      "webOrigins": [
+        "https://spiritbound.timon-borter.ch",
+        "http://localhost:5173"
+      ],
+      "attributes": {
+        "pkce.code.challenge.method": "S256",
+        "post.logout.redirect.uris": "https://spiritbound.timon-borter.ch/*##http://localhost:5173/*"
+      },
+      "protocolMappers": [
+        {
+          "name": "spiritbound-audience",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "consentRequired": false,
+          "config": {
+            "included.client.audience": "spiritbound-client",
+            "access.token.claim": "true",
+            "id.token.claim": "false",
+            "introspection.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ]
+}

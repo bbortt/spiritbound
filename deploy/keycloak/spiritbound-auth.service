@@ -1,0 +1,64 @@
+# spiritbound's login server.
+#
+# A *user* unit, not a system one, unlike `deploy/spiritbound-db.service`.
+# Docker on this host is rootless and its socket lives in the user's runtime
+# directory, so a system unit cannot reach it. Install with
+# `systemctl --user` and keep `loginctl enable-linger` on, or the container
+# stops the moment the session ends. See `docs/DEPLOY.md`.
+#
+# The database is deliberately absent from this file: `KC_DB_URL_HOST`,
+# `KC_DB_USERNAME` and `KC_DB_PASSWORD` come from an environment file that is
+# not in the repository, because the last of those is a password.
+
+[Unit]
+Description=spiritbound login server (Keycloak)
+Requires=docker.service
+After=docker.service network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=%h/.config/spiritbound/auth.env
+
+# Quoted here rather than in the environment file so the heap cap is
+# reviewable. A JVM left to itself sizes its heap from total RAM, and this Pi
+# has other tenants. 512 MiB is generous for a playtest's worth of sessions.
+#
+# This is the cap that actually holds. The `--memory` flag below is the belt to
+# its braces, and on this host the belt is currently missing: the kernel boots
+# with `cgroup_disable=memory`, so the memory controller does not exist and
+# both `--memory` and systemd's own `MemoryMax=` are silently discarded
+# (`docker run` says so, once, in a warning nobody reads). The flag is kept
+# because it starts working the moment that is fixed — see docs/DEPLOY.md — but
+# do not mistake it for a live guardrail today.
+Environment="JAVA_OPTS_KC_HEAP=-Xms256m -Xmx512m"
+
+# `docker run` in the foreground, so systemd supervises the container rather
+# than the client that started it.
+ExecStartPre=-/usr/bin/docker rm -f spiritbound-auth
+ExecStart=/usr/bin/docker run --rm --name spiritbound-auth \
+  --publish 127.0.0.1:8080:8080 \
+  --memory 1200m \
+  --env KC_HOSTNAME=https://auth.spiritbound.timon-borter.ch \
+  --env KC_HTTP_ENABLED=true \
+  --env KC_PROXY_HEADERS=xforwarded \
+  --env KC_DB_URL_HOST \
+  --env KC_DB_URL_DATABASE \
+  --env KC_DB_USERNAME \
+  --env KC_DB_PASSWORD \
+  --env KC_BOOTSTRAP_ADMIN_USERNAME \
+  --env KC_BOOTSTRAP_ADMIN_PASSWORD \
+  --env JAVA_OPTS_KC_HEAP \
+  spiritbound-auth:local
+ExecStop=/usr/bin/docker stop --timeout 30 spiritbound-auth
+Restart=on-failure
+
+# Keycloak will not start without its database, and that database is on
+# another machine. Retrying every five seconds against a box that is down
+# achieves nothing but log volume.
+RestartSec=30
+
+# Published on loopback only; Caddy is the single public surface, exactly as
+# the database is. Never forward 8080.
+
+[Install]
+WantedBy=default.target
