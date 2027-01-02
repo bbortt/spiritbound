@@ -699,6 +699,9 @@ So: once anyone has an account, change the realm through the admin console and
 export it back into the file.
 Never by dropping it.
 
+The login theme is such a change for a realm that existed before the theme did.
+Once the new image runs, open the realm `spiritbound` in the admin console, go to **Realm settings → Themes**, set **Login theme** to `spiritbound` and save.
+
 **Export from the admin console, never with `kc.sh export`.**
 A full export writes the realm's private signing keys into the file, and by
 default its users along with their password hashes.

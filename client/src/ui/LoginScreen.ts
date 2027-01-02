@@ -13,6 +13,9 @@
  * when nothing else has loaded.
  */
 
+import { realizes, SwTraceables } from '../../../src/clew/traceables/clew';
+import { PALETTE } from '../palette';
+
 const OVERLAY_ID = 'sb-login-screen';
 
 export type LoginScreenOptions = {
@@ -41,7 +44,12 @@ export function showLoginScreen(options: LoginScreenOptions): void {
   // Covers the canvas rather than replacing it: a refused connection leaves a
   // game already running underneath, and tearing it down here would lose
   // whatever it is still holding.
+  const colours = realizes(
+    SwTraceables.SW_101_THE_SIGN_IN_SCREENS_SHARE_THE_LANDING_PAGES_COLOURS,
+    { background: PALETTE.night, color: PALETTE.paper },
+  );
   _style(overlay, {
+    ...colours,
     position: 'fixed',
     inset: '0',
     display: 'flex',
@@ -51,9 +59,7 @@ export function showLoginScreen(options: LoginScreenOptions): void {
     gap: '1.25rem',
     padding: '2rem',
     'text-align': 'center',
-    background: '#1a1a2e',
-    color: '#e8e8f0',
-    font: '16px/1.5 system-ui, sans-serif',
+    font: '18px/1.5 Georgia, serif',
     'z-index': '1000',
   });
 
@@ -61,9 +67,9 @@ export function showLoginScreen(options: LoginScreenOptions): void {
   headline.textContent = options.headline;
   _style(headline, {
     margin: '0',
-    'font-size': '1.75rem',
-    'font-weight': '600',
-    'letter-spacing': '0.02em',
+    color: PALETTE.brightLight,
+    'font-size': '2.25rem',
+    'font-weight': '400',
   });
   overlay.append(headline);
 
@@ -73,7 +79,6 @@ export function showLoginScreen(options: LoginScreenOptions): void {
     _style(detail, {
       margin: '0',
       'max-width': '38rem',
-      color: '#a8a8c0',
     });
     overlay.append(detail);
   }
@@ -84,12 +89,10 @@ export function showLoginScreen(options: LoginScreenOptions): void {
     button.textContent = options.actionLabel;
     _style(button, {
       padding: '0.75rem 1.75rem',
-      border: '1px solid #4a4a7a',
-      'border-radius': '0.375rem',
-      background: '#2a2a4e',
-      color: '#e8e8f0',
+      border: '0',
+      background: PALETTE.spiritLight,
+      color: PALETTE.night,
       font: 'inherit',
-      'font-weight': '600',
       cursor: 'pointer',
     });
     button.addEventListener('click', options.onAction);

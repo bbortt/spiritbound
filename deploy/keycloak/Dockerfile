@@ -33,6 +33,8 @@ FROM quay.io/keycloak/keycloak:26.8.4@sha256:d6fa62cdbf02f731d58ecc23d26dc90d369
 
 COPY --from=builder /opt/keycloak/ /opt/keycloak/
 
+COPY themes/spiritbound /opt/keycloak/themes/spiritbound
+
 # Baked in rather than bind-mounted: the realm is part of the artifact, and a
 # container started by hand without the mount would otherwise come up with no
 # realm at all and look fine. Note that `--import-realm` only *creates* — it

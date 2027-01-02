@@ -11,6 +11,8 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   test: {
     exclude: ['**/node_modules/**', '**/*.integration.test.ts'],
+    // Stylesheets load empty by default, and palette.test.ts reads this one.
+    css: { include: /spiritbound\.css/ },
     coverage: {
       provider: 'v8',
       // lcov is what the Sonar step reads
