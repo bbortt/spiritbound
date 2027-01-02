@@ -33,11 +33,19 @@
   background: rgb(13 15 28 / 92%);
 }
 
+/* The one text that is not on the form's dark panel: `__header` is a sibling of
+   `__main`, so the title sits straight on the drawing. Below 1200px the column
+   is centred, which puts it over the middle of the picture. The shadow is what
+   carries it there — gold on ink is a contrast the wash cannot be relied on
+   for, because what is behind a given letter depends on the crop. */
 #kc-header-wrapper {
   color: var(--bright-light) !important;
   font: 400 clamp(44px, 5vw, 72px) / 1.1 Georgia, serif;
   letter-spacing: 0;
   text-transform: capitalize;
+  text-shadow:
+    0 2px 12px var(--night),
+    0 0 4px var(--night);
 }
 
 .pf-v5-c-form-control {
@@ -47,10 +55,15 @@
   --pf-v5-c-form-control--before--BorderRightColor: var(--mist);
   --pf-v5-c-form-control--before--BorderLeftColor: var(--mist);
   --pf-v5-c-form-control--after--BorderBottomColor: var(--mist);
-}
 
-.pf-v5-c-form-control:focus-within {
-  --pf-v5-c-form-control--after--BorderBottomColor: var(--paper);
+  /* The focus colour goes in PatternFly's own focus variable rather than in a
+     `:focus-within` rule of ours. Both would set the same underline, at the
+     same specificity — but this file loads after patternfly.min.css, so our
+     rule would also beat `.pf-m-error`, which PatternFly deliberately orders
+     *after* its focus rule so that an invalid field keeps its colour. Feeding
+     the variable leaves that ordering intact: a focused error field stays
+     ember. */
+  --pf-v5-c-form-control--focus--after--BorderBottomColor: var(--paper);
 }
 
 /* Browsers paint saved logins in their own pale blue. */
@@ -64,13 +77,20 @@ input:-webkit-autofill {
   --pf-v5-c-button--m-control--Color: var(--paper);
 }
 
+/* Variables, not `background` and `color`: PatternFly paints this button from
+   `--pf-v5-c-button--m-primary--BackgroundColor`, and greys a disabled one with
+   a plain `background-color` on `:disabled`. Declaring the painted property
+   here would win over that — same specificity, later file — and a button
+   disabled on submit would stay full gold. */
 .pf-v5-c-button.pf-m-primary {
-  color: var(--night);
-  background: var(--spirit-light);
-}
-
-.pf-v5-c-button.pf-m-primary:hover {
-  background: var(--bright-light);
+  --pf-v5-c-button--m-primary--Color: var(--night);
+  --pf-v5-c-button--m-primary--BackgroundColor: var(--spirit-light);
+  --pf-v5-c-button--m-primary--hover--Color: var(--night);
+  --pf-v5-c-button--m-primary--hover--BackgroundColor: var(--bright-light);
+  --pf-v5-c-button--m-primary--focus--Color: var(--night);
+  --pf-v5-c-button--m-primary--focus--BackgroundColor: var(--bright-light);
+  --pf-v5-c-button--m-primary--active--Color: var(--night);
+  --pf-v5-c-button--m-primary--active--BackgroundColor: var(--bright-light);
 }
 
 :focus-visible {
