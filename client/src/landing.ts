@@ -2,6 +2,7 @@
 // Copyright (c) 2026 Timon Borter. See LICENSE at the repository root.
 
 import { realizes, SwTraceables } from '../../src/clew/traceables/clew';
+import { PALETTE } from './palette';
 
 type Background = {
   file: string;
@@ -28,8 +29,8 @@ export const pickBackground = realizes(
 
 const CSS = `
 .sb-landing {
-  position: fixed; inset: 0; overflow: auto; background: #0d0f1c;
-  color: #ece6d4; font: 20px/1.5 Georgia, serif;
+  position: fixed; inset: 0; overflow: auto; background: ${PALETTE.night};
+  color: ${PALETTE.paper}; font: 20px/1.5 Georgia, serif;
 }
 .sb-landing img {
   position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover;
@@ -39,20 +40,20 @@ const CSS = `
   padding: max(28px, 7vmin) max(24px, 5vw);
 }
 .sb-landing h1 {
-  margin: 0; color: #e0c56a; font-weight: 400; line-height: 1.1;
+  margin: 0; color: ${PALETTE.brightLight}; font-weight: 400; line-height: 1.1;
   font-size: clamp(44px, 5vw, 96px);
 }
 .sb-landing p { margin: 16px 0 24px; }
 .sb-landing button {
   min-height: 48px; padding: 8px 28px; border: 0; cursor: pointer;
-  font: inherit; color: #0d0f1c; background: #c9a227;
+  font: inherit; color: ${PALETTE.night}; background: ${PALETTE.spiritLight};
 }
-.sb-landing button:hover { background: #e0c56a; }
+.sb-landing button:hover { background: ${PALETTE.brightLight}; }
 .sb-landing button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 .sb-landing a { display: block; width: max-content; margin-top: 20px; color: inherit; }
-.sb-landing.light { background: #f6efdf; color: #1d1b26; }
+.sb-landing.light { background: #f6efdf; color: ${PALETTE.ink}; }
 .sb-landing.light h1 { color: inherit; }
-.sb-landing.light button:focus-visible { outline-color: #1d1b26; }
+.sb-landing.light button:focus-visible { outline-color: ${PALETTE.ink}; }
 /* Too narrow for the text to sit beside the subject: it goes above instead. */
 @media (max-aspect-ratio: 1) {
   .sb-landing img {

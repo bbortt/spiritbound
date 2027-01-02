@@ -1,0 +1,86 @@
+/* Colours from docs/COLOURS.md; client/src/palette.test.ts compares them. */
+:root.login-pf {
+  --night: #0d0f1c;
+  --dusk: #323544;
+  --mist: #6f7291;
+  --paper: #ece6d4;
+  --spirit-light: #c9a227;
+  --bright-light: #e0c56a;
+  --ember: #e59a8c;
+
+  --keycloak-bg-logo-url: url("../img/shrine.webp");
+  --keycloak-card-top-color: var(--mist);
+
+  color-scheme: dark;
+  --pf-v5-global--FontFamily--text: Georgia, serif;
+  --pf-v5-global--FontFamily--heading: Georgia, serif;
+  --pf-v5-global--Color--100: var(--paper);
+  --pf-v5-global--Color--200: var(--paper);
+  --pf-v5-global--link--Color: var(--paper);
+  --pf-v5-global--link--Color--hover: var(--bright-light);
+  --pf-v5-global--danger-color--100: var(--ember);
+  --pf-v5-global--danger-color--200: var(--ember);
+  --pf-v5-global--primary-color--100: var(--paper);
+}
+
+.login-pf body {
+  background-color: var(--night);
+  background-position: 66% center;
+}
+
+.pf-v5-c-login__main {
+  color: var(--paper);
+  background: rgb(13 15 28 / 92%);
+}
+
+#kc-header-wrapper {
+  color: var(--bright-light) !important;
+  font: 400 clamp(44px, 5vw, 72px) / 1.1 Georgia, serif;
+  letter-spacing: 0;
+  text-transform: capitalize;
+}
+
+.pf-v5-c-form-control {
+  --pf-v5-c-form-control--BackgroundColor: var(--dusk);
+  --pf-v5-c-form-control--Color: var(--paper);
+  --pf-v5-c-form-control--before--BorderTopColor: var(--mist);
+  --pf-v5-c-form-control--before--BorderRightColor: var(--mist);
+  --pf-v5-c-form-control--before--BorderLeftColor: var(--mist);
+  --pf-v5-c-form-control--after--BorderBottomColor: var(--mist);
+}
+
+.pf-v5-c-form-control:focus-within {
+  --pf-v5-c-form-control--after--BorderBottomColor: var(--paper);
+}
+
+/* Browsers paint saved logins in their own pale blue. */
+input:-webkit-autofill {
+  box-shadow: inset 0 0 0 99px var(--dusk);
+  -webkit-text-fill-color: var(--paper);
+}
+
+.pf-v5-c-button.pf-m-control {
+  --pf-v5-c-button--m-control--BackgroundColor: var(--dusk);
+  --pf-v5-c-button--m-control--Color: var(--paper);
+}
+
+.pf-v5-c-button.pf-m-primary {
+  color: var(--night);
+  background: var(--spirit-light);
+}
+
+.pf-v5-c-button.pf-m-primary:hover {
+  background: var(--bright-light);
+}
+
+:focus-visible {
+  outline: 3px solid var(--paper);
+  outline-offset: 2px;
+}
+
+/* Beside the shrine rather than on top of it, where there is room. */
+@media (min-width: 1200px) {
+  .pf-v5-c-login__container {
+    justify-content: start;
+  }
+}

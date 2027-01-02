@@ -1,6 +1,6 @@
 {
   "realm": "spiritbound",
-  "displayName": "spiritbound",
+  "displayName": "Spiritbound",
   "enabled": true,
   "sslRequired": "external",
   "registrationAllowed": false,
@@ -18,7 +18,7 @@
   "maxDeltaTimeSeconds": 43200,
   "quickLoginCheckMilliSeconds": 1000,
   "minimumQuickLoginWaitSeconds": 60,
-  "loginTheme": "keycloak.v2",
+  "loginTheme": "spiritbound",
   "accessTokenLifespan": 300,
   "ssoSessionIdleTimeout": 1800,
   "ssoSessionMaxLifespan": 36000,

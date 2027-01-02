@@ -83,6 +83,7 @@ requirements are recorded and how code proves it satisfies them.
 - **`docs/DATA_MODEL.puml`** — SpacetimeDB schema (PlantUML).
   Tables, enums, relationships, all rules live in plain TS functions.
 - **`docs/ARCHITECTURE.md`** — ADR-style log of system-structure decisions (where logic lives, how systems communicate). `docs/spec/architecture.md` is the current-state narrative clew's ARCH/CON specs check against.
+- **`docs/COLOURS.md`** — the colours of everything before the game: landing page, sign-in, favicon.
 - **`docs/BALANCE.md`** — shared numeric reference for `ability-balancer` / `item-balancer` (XP curves, combat constants, drop rates).
 
 ## Skills (Claude Code context owners)
